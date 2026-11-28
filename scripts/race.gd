@@ -761,7 +761,7 @@ func _car() -> void:
 	var grid_lanes: Array = [float(lanes[0]), -float(lanes[0])] if lanes.size() == 1 else [float(lanes[0]), float(lanes[1])]
 	var rival_i := 0
 	var rival_stats := _rival_stats()
-	var hard_race := Game.difficulty() == 2 and not free
+	var hard_race := _hard_slip()
 	for slot in range(8):
 		var row: int = slot / 2
 		var s: float = START_S + float(3 - row) * 10.0
@@ -819,6 +819,13 @@ func _my_slot() -> int:
 # de tegenstanders. Bij uitsturen op Moeilijk valt het voordeel snel weg, terwijl
 # de opgebouwde snelheid de speler nog tijd geeft om de inhaalactie af te maken.
 const SLIP_RANGE := 45.0
+
+# De extra sterke slipstream van Moeilijk is er om de (opgevoerde) tegenstanders bij te
+# kunnen houden. Bij samen racen zijn er geen tegenstanders van de computer, en hun
+# snelheid werd berekend uit je eigen garage-auto: met gelijke auto's ging de John
+# Hatchback (166 km/u) achter iemand aan opeens 260.
+func _hard_slip() -> bool:
+	return Game.difficulty() == 2 and not free and not Game.mp_active()
 func _slipstream(delta: float) -> void:
 	var racers: Array = [car]
 	for d in rivals:
@@ -826,7 +833,7 @@ func _slipstream(delta: float) -> void:
 	if police != null and is_instance_valid(police.car):
 		racers.append(police.car)
 	var others: Array = obstacles()
-	var hard_race := Game.difficulty() == 2 and not free
+	var hard_race := _hard_slip()
 	for a in racers:
 		var target := 0.0
 		var va: float = absf(a.drive_speed)
