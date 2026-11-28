@@ -211,7 +211,7 @@ func _traffic_limit(v: float) -> float:
             limit = minf(limit, beside - 4.0)
     var blocked := false
     for o in race.obstacles():
-        if o == car:
+        if o == car or _aside(o):
             continue
         var rel: Vector3 = o.global_position - car.global_position
         var ahead: float = rel.dot(fwd)
@@ -251,7 +251,7 @@ func _oncoming_in(l: float, v: float) -> bool:
     var fwd: Vector3 = route.dir_at(s)
     var right: Vector3 = route.right_at(s)
     for o in race.obstacles():
-        if o == car or not (o.has_method("setup") and o.get("oncoming") == true):
+        if o == car or _aside(o) or not (o.has_method("setup") and o.get("oncoming") == true):
             continue
         var rel: Vector3 = o.global_position - center
         if absf(rel.dot(right)) > 2.6:
@@ -267,7 +267,7 @@ func _beside_speed(l: float) -> float:
     var fwd: Vector3 = route.dir_at(s)
     var right: Vector3 = route.right_at(s)
     for o in race.obstacles():
-        if o == car:
+        if o == car or _aside(o):
             continue
         var rel: Vector3 = o.global_position - center
         if absf(rel.dot(right)) < 2.6 and absf(rel.dot(fwd)) < 7.0:
@@ -282,7 +282,7 @@ func _lane_clear(l: float, v: float) -> bool:
     var fwd: Vector3 = route.dir_at(s)
     var right: Vector3 = route.right_at(s)
     for o in race.obstacles():
-        if o == car:
+        if o == car or _aside(o):
             continue
         var rel: Vector3 = o.global_position - center
         var ahead: float = rel.dot(fwd)
@@ -306,7 +306,7 @@ func _lane_speed(l: float, v: float) -> float:
     var right: Vector3 = route.right_at(s)
     var best: float = 99.0
     for o in race.obstacles():
-        if o == car:
+        if o == car or _aside(o):
             continue
         var rel: Vector3 = o.global_position - center
         var ahead: float = rel.dot(fwd)
@@ -322,6 +322,10 @@ func _lane_speed(l: float, v: float) -> float:
         if ahead >= 7.0 and ahead < 25.0 + v * 0.9:
             best = minf(best, maxf(0.0, _speed_of(o) + (ahead - 10.0) * 0.8))
     return best
+
+# een gevallen scooter/motorrijder ligt aan de kant: geen voorligger
+func _aside(o: Node) -> bool:
+    return o.has_method("out_of_lane") and o.out_of_lane()
 
 func _speed_of(o: Node) -> float:
     if o is ArcadeCar:

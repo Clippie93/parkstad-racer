@@ -11,6 +11,7 @@ var s_max := 0.0
 var top := 10.0         # kruissnelheid; `speed` is de snelheid van dit moment
 var oncoming := false
 var lane := 3.4
+var aside := 0.0        # na een val ligt hij aan de kant van de weg, buiten de rijstrook
 
 func setup_road(r, start_s: float, end_s: float, v: float, against: bool, on_lane: float, variant: String, paint: Color, seed_n: int) -> void:
     route = r
@@ -46,9 +47,11 @@ func _process(delta: float) -> void:
         down_time -= delta
         speed = 0.0
         fall = move_toward(fall, 1.45 if down_time > 0.8 else 0.0, delta * 4.0)
+        aside = move_toward(aside, 1.5, delta * 4.0)
         _apply()
         return
     fall = move_toward(fall, 0.0, delta * 4.0)
+    aside = move_toward(aside, 0.0, delta * 0.7)
     var target: float = minf(top, _room_ahead() * 0.8)
     speed = move_toward(speed, maxf(target, 0.0), (9.0 if target < speed else 4.0) * delta)
     if oncoming:
@@ -67,6 +70,12 @@ func _process(delta: float) -> void:
     for w in wheels:
         (w as Node3D).rotation.x = roll
     _apply()
+
+# Ligt hij (of staat hij nog aan de kant na een val)? Dan sturen de tegenstanders er
+# gewoon langs in plaats van erachter te wachten (ze stonden dan seconden stil en reden
+# soms zelfs achteruit).
+func out_of_lane() -> bool:
+    return down_time > 0.0 or aside > 0.35
 
 # vrije weg voor hem: tot een stopstreep bij rood, of tot een voorligger in zijn strook
 func _room_ahead() -> float:
@@ -92,7 +101,7 @@ func _ahead(s2: float) -> float:
     return d
 
 func _apply() -> void:
-    var p: Vector3 = route.pos_at(s) + route.right_at(s) * side * lane
+    var p: Vector3 = route.pos_at(s) + route.right_at(s) * side * (lane + aside)
     var b: Basis = route.basis_at(s)
     if oncoming:
         b = b.rotated(Vector3.UP, PI)
