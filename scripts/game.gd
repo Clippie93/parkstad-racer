@@ -83,7 +83,9 @@ func net() -> Node:
 # Instellingen van de kamer (kiest de host, fase 2): level en autoregel
 # ("own" = ieder zijn eigen auto uit de garage, "equal" = iedereen de John Hatchback
 # zonder upgrades, in de eigen kleur).
-var lobby := {"level": 0, "rule": "own"}
+# "ai": tegenstanders van de computer op de lege startplekken (0 = uit, 1 = makkelijk,
+# 2 = normaal, 3 = moeilijk); de host rekent ze uit en stuurt hun posities door.
+var lobby := {"level": 0, "rule": "own", "ai": 2}
 # De multiplayer-race die nu loopt (leeg = gewone race): level, regel en de startvolgorde.
 var mp := {}
 
@@ -91,7 +93,7 @@ func mp_active() -> bool:
     return not mp.is_empty() and in_room()
 
 func send_lobby() -> void:
-    net().send_json({"t": "lobby", "level": int(lobby["level"]), "rule": String(lobby["rule"])})
+    net().send_json({"t": "lobby", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2))})
 
 # Host: iedereen in de kamer start dit level (ook de host zelf).
 func start_mp_race() -> void:
@@ -99,7 +101,7 @@ func start_mp_race() -> void:
         return
     var ids: Array = net().players.keys()
     ids.sort()
-    var msg := {"t": "start", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "grid": ids}
+    var msg := {"t": "start", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "grid": ids}
     net().send_json(msg)
     _begin_mp(msg)
 
@@ -107,13 +109,13 @@ func _begin_mp(msg: Dictionary) -> void:
     var grid: Array = []
     for x in msg.get("grid", []):
         grid.append(int(x))
-    mp = {"level": int(msg["level"]), "rule": String(msg.get("rule", "own")), "grid": grid}
+    mp = {"level": int(msg["level"]), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "grid": grid}
     start_level(int(msg["level"]))
 
 func _on_net_message(_from: int, msg: Dictionary) -> void:
     match String(msg.get("t", "")):
         "lobby":
-            lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own"))}
+            lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0))}
         "start":
             # alleen als je bij het startsein in de kamer zat
             if (msg.get("grid", []) as Array).has(float(net().my_id)) or (msg.get("grid", []) as Array).has(net().my_id):

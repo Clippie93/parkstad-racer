@@ -1,6 +1,6 @@
 # Plan: multiplayer (na v1.1)
 
-Stand: 25-11. Fase 0, 1 en 2 zijn gebouwd en met twee Godot-vensters getest; de test op de iPhone samen met de Mac moet nog (live zetten).
+Stand: 29-11. Fase 0 t/m 2 zijn getest op de iPhone samen met Claude als speler op de Mac (28-11: soepel, alleen heel af en toe een klein tikje). Fase 3 is gebouwd en met twee spelers op de Mac via de echte server getest.
 
 ## Jouw keuzes (25-11)
 
@@ -115,6 +115,16 @@ is het waar mogelijk sneller.
    gelijk op beide schermen.
 3. **AI en wereld:** AI-tegenstanders van de host, flitspaal-berichten, prijzengeld,
    controleren dat het verkeer bij iedereen gelijk loopt.
+   **Gebouwd (29-11):** de host kiest in de kamer "Tegenstanders van de computer" (geen,
+   makkelijk, normaal, moeilijk). Ze staan op de lege startplekken achter de spelers; alleen
+   het spel van de host rijdt ze (met dezelfde AI als in de single player, die ook de andere
+   spelers ziet en inhaalt) en stuurt ze 10 keer per seconde in één bericht door (41 bytes
+   per auto). De anderen tonen ze als spookauto's met een witte naam, in de stand en de
+   uitslag; de finishvolgorde gaat mee als bericht. Met gelijke auto's rekenen ze met de
+   startauto. Flitspaal omver en scooter/motor aangereden gaan als bericht naar de anderen.
+   Gemeten: het verkeer staat na ruim een minuut bij beide spelers hoogstens 0,3 m uit
+   elkaar; de uitslag van een race met 2 spelers en 6 tegenstanders was op beide schermen
+   gelijk. Samen racen gebruikt de gewone slipstream (+10%), niet de extra sterke van Moeilijk.
 4. **Afwerken:** wegvallen en opnieuw verbinden (ook als je op de iPhone even een andere
    app opent), modus gelijke auto's, testen met 8 (met nep-spelers).
 5. **Eventueel:** peer-to-peer (WebRTC) erbij, met de server als terugval.

@@ -736,22 +736,41 @@ func _apply_stats(c: ArcadeCar, st: Dictionary) -> void:
 
 # Tegenstanders: de startauto, per level iets sterker, plus een deel van het voordeel
 # van jouw auto (DIFF_CATCHUP).
+# Niveau van de tegenstanders van de computer: je eigen moeilijkheid, of bij samen racen
+# wat de host in de kamer koos.
+func ai_diff() -> int:
+	if Game.mp_active():
+		return clampi(int(Game.mp.get("ai", 0)) - 1, 0, 2)
+	return Game.difficulty()
+
+# Hoe ver de voorste speler is (voor de inhaalhulp van de tegenstanders): jij, of bij samen
+# racen de voorste van de spelers.
+func lead_progress() -> float:
+	var p: float = player_progress()
+	if net_ghosts != null:
+		for row in net_ghosts.rows():
+			if not row.get("ai", false):
+				p = maxf(p, float(row["progress"]))
+	return p
+
 func _rival_stats() -> Dictionary:
 	var base: Dictionary = Game.Catalog.CARS[0]
 	var mine: Dictionary = Game.car_stats(Game.selected_car())
-	var share: float = DIFF_CATCHUP[Game.difficulty()]
-	var hard: float = float(level.hard_boost) if Game.difficulty() == 2 and level != null else 1.0
+	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
+		mine = base   # samen racen met gelijke auto's: iedereen de startauto zonder upgrades
+	var share: float = DIFF_CATCHUP[ai_diff()]
+	var hard: float = float(level.hard_boost) if ai_diff() == 2 and level != null else 1.0
 	var out := {}
 	for k in ["speed", "accel", "grip", "brake"]:
 		var boost: float = LEVEL_BOOST_SPEED if k == "speed" else LEVEL_BOOST
-		var f: float = (1.0 + boost * float(Game.current_index)) * DIFF_CAR[Game.difficulty()] * hard
+		var f: float = (1.0 + boost * float(Game.current_index)) * DIFF_CAR[ai_diff()] * hard
 		var extra: float = maxf(float(mine[k]) - float(base[k]), 0.0)
 		out[k] = float(base[k]) * f + extra * share
 	# Makkelijk en Normaal: op de rechte stukken nooit (veel) sneller dan jouw auto, anders
 	# rijdt een koploper in de finale (lange rechte stukken) onbereikbaar weg met de
 	# startauto (jouw test, 25-11). In bochten blijven ze sterker (grip, acceleratie, remmen).
-	if Game.difficulty() < 2:
-		out["speed"] = minf(float(out["speed"]), float(mine["speed"]) * (1.0 + SPEED_MARGIN[Game.difficulty()]))
+	if ai_diff() < 2:
+		out["speed"] = minf(float(out["speed"]), float(mine["speed"]) * (1.0 + SPEED_MARGIN[ai_diff()]))
 	return out
 
 # Startopstelling: 4 rijen van 2, de speler op PLAYER_SLOT, de tegenstanders ervoor/ernaast.
@@ -781,7 +800,11 @@ func _car() -> void:
 			car.add_child(CarAudio.new())
 			player_s = s
 			continue
-		if free or Game.mp_active():
+		if free:
+			continue
+		# samen racen: de spelers staan vooraan; de host zet de lege plekken vol met
+		# tegenstanders van de computer (als dat in de kamer is gekozen) en stuurt ze door
+		if Game.mp_active() and (slot < (Game.mp["grid"] as Array).size() or not Game.net().is_host() or int(Game.mp.get("ai", 0)) == 0):
 			continue
 		var info: Array = RIVALS[rival_i]
 		rival_i += 1
@@ -800,7 +823,7 @@ func _car() -> void:
 		var d := RivalDriver.new()
 		d.name = "Driver"
 		d.driver_name = info[0]
-		d.skill = float(info[2]) * DIFF_SKILL[Game.difficulty()]
+		d.skill = float(info[2]) * DIFF_SKILL[ai_diff()]
 		rc.add_child(d)
 		# eerste strook = waar hij normaal rijdt. Op een gewone weg is dat altijd rechts;
 		# de linkerstrook (tegenrijbaan) is alleen om in te halen.
@@ -858,8 +881,8 @@ func player_progress() -> float:
 	return float(player_lap) * level.route.length + player_s
 
 func catch_up_boost() -> float:
-	var k: float = CATCH_UP[Game.difficulty()]
-	if Game.difficulty() == 2:
+	var k: float = CATCH_UP[ai_diff()]
+	if ai_diff() == 2:
 		k = maxf(k, float(level.hard_catch_up))
 	return k
 
@@ -870,6 +893,9 @@ func obstacles() -> Array:
 	out.append_array(traffic)
 	if police != null and is_instance_valid(police.car):
 		out.append(police.car)
+	# samen racen: de andere spelers en de tegenstanders van de host (spookauto's)
+	if net_ghosts != null:
+		out.append_array(net_ghosts.cars())
 	return out
 
 # Waar een tegenstander als gefinisht telt: zijn midden op dezelfde plek als het jouwe op
@@ -879,6 +905,8 @@ func finish_s() -> float:
 
 func on_rival_finished(d) -> void:
 	finish_order.append(d.driver_name)
+	if net_ghosts != null:
+		net_ghosts.send_ai_finish(d)
 
 func _gap_record(n: String, prog: float) -> void:
 	if not gap_hist.has(n):
@@ -1186,7 +1214,7 @@ func _finish_mp() -> void:
 	net_ghosts.send_finish(elapsed)
 	_race_event("finish", pos)
 	Sfx.play(self, "finish" if pos <= 3 else "fail", -3.0)
-	var n: int = (Game.mp["grid"] as Array).size()
+	var n: int = standings().size()
 	var lines := [
 		["GEWONNEN!" if pos == 1 else "FINISH!  %de VAN %d" % [pos, n], 42, Color("f3df68") if pos <= 3 else Color.WHITE],
 		["%s   %s   -   samen in kamer %s" % [level.level_title, Game.format_time(elapsed), Game.net().code], 24, Color.WHITE],
@@ -1715,6 +1743,29 @@ func camera_destroyed(cam: Node3D, body: Node) -> void:
 	if n == "":
 		n = "de politie" if police != null and body == police.car else "een verkeersdeelnemer"
 	flits_sloop.append([_camera_place(cam), n])
+
+# Samen racen: een flitspaal die hier omver ging, valt bij de anderen ook om.
+func camera_net_knock(cam: Node3D, dir: Vector3, body: Node) -> void:
+	if net_ghosts == null or not Game.mp_active():
+		return
+	var who: String = Game.player_name() if body == car else racer_name(body)
+	net_ghosts.send_camera(cam.global_position, dir, who)
+
+# Samen racen: een scooter of motor die hier valt, valt bij de anderen ook.
+func rider_net_hit(rider: Node) -> void:
+	if net_ghosts != null and Game.mp_active():
+		var i: int = traffic.find(rider)
+		if i >= 0:
+			net_ghosts.send_rider(i)
+
+func rider_remote_fall(i: int) -> void:
+	if i >= 0 and i < traffic.size() and traffic[i].has_method("remote_fall"):
+		traffic[i].remote_fall()
+
+# Bericht van een ander: die paal valt hier ook om (en komt in het sloopklassement).
+func camera_remote_knock(cam: Node3D, dir: Vector3, who: String) -> void:
+	if cam.knock_remote(dir) and who != "" and (state == State.RACING or state == State.FINISHED):
+		flits_sloop.append([_camera_place(cam), who])
 
 # Melding van een flitspaal.
 func flash_message(text: String) -> void:

@@ -14,6 +14,13 @@ var pivot: Node3D          # alles wat omvalt
 var fall_t := -1.0
 var fall_axis := Vector3.RIGHT
 var down := false
+static var all: Array = []   # samen racen: paal terugvinden bij een bericht van een ander
+
+func _enter_tree() -> void:
+    all.append(self)
+
+func _exit_tree() -> void:
+    all.erase(self)
 
 func setup(r, limit_kmh: float, reach: float) -> void:
     race = r
@@ -70,18 +77,33 @@ func _on_measure(body: Node3D) -> void:
 func _on_hit(body: Node3D) -> void:
     if down or not (body is ArcadeCar):
         return
-    down = true
-    fall_t = 0.0
     # omvallen in de rijrichting van de auto
     var dir: Vector3 = Vector3(body.velocity.x, 0, body.velocity.z)
     if dir.length() < 0.5:
         dir = -body.global_transform.basis.z
-    dir = (global_transform.basis.inverse() * dir.normalized())
-    fall_axis = Vector3.UP.cross(dir).normalized()
+    _fall(dir)
+    # samen racen: bij de anderen valt hij ook om
+    if race != null and race.has_method("camera_net_knock"):
+        race.camera_net_knock(self, dir, body)
     if race != null and race.has_method("camera_destroyed"):
         race.camera_destroyed(self, body)
     if not body.ai and race != null and race.has_method("camera_knocked"):
         race.camera_knocked(KNOCK_BONUS)
+
+func _fall(dir_world: Vector3) -> void:
+    down = true
+    fall_t = 0.0
+    var dir: Vector3 = global_transform.basis.inverse() * Vector3(dir_world.x, 0, dir_world.z).normalized()
+    fall_axis = Vector3.UP.cross(dir).normalized()
+
+# Een andere speler (of een tegenstander van de host) reed hem om: alleen omvallen.
+func knock_remote(dir_world: Vector3) -> bool:
+    if down:
+        return false
+    if dir_world.length() < 0.1:
+        dir_world = Vector3.FORWARD
+    _fall(dir_world)
+    return true
 
 func _process(delta: float) -> void:
     if flash_t > 0.0:

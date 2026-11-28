@@ -33,6 +33,7 @@ var together_leave: Button
 var lobby_box: Control          # instellingen van de kamer (host kiest, de rest ziet ze)
 var lobby_level: OptionButton
 var lobby_rule: OptionButton
+var lobby_ai: OptionButton
 var lobby_start: Button
 var lobby_info: Label
 var first_level: Button
@@ -772,8 +773,8 @@ func _together_page() -> Control:
     tag.position = tag_bg.position + Vector2(8, 1)
     page.add_child(tag)
     var info := _label("Maak een kamer en geef de code aan je vrienden, of doe mee met hun code. De host " +
-        "(wie de kamer maakte) kiest rechts het level en start de race voor iedereen. Nog in de testfase: " +
-        "je rijdt door elkaar heen en er doen nog geen tegenstanders van de computer mee.", 17, Color("cfd3d6"))
+        "(wie de kamer maakte) kiest rechts het level, de auto's en of er tegenstanders van de computer " +
+        "meedoen, en start de race voor iedereen. Nog in de testfase: je rijdt door elkaar heen.", 17, Color("cfd3d6"))
     info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     info.custom_minimum_size = Vector2(780, 0)
     info.position = Vector2(LIST_X, Header.CONTENT_Y + 46.0)
@@ -852,12 +853,25 @@ func _together_page() -> Control:
         Game.lobby["rule"] = "equal" if idx == 1 else "own"
         Game.send_lobby())
     lobby_box.add_child(lobby_rule)
+    var al := _label("Tegenstanders van de computer", 18, Color("cfd3d6"))
+    al.position = Vector2(0, 214)
+    lobby_box.add_child(al)
+    lobby_ai = OptionButton.new()
+    lobby_ai.position = Vector2(0, 240)
+    lobby_ai.custom_minimum_size = Vector2(360, 44)
+    lobby_ai.add_theme_font_size_override("font_size", 18)
+    for t in ["Geen", "Makkelijk", "Normaal", "Moeilijk"]:
+        lobby_ai.add_item(t)
+    lobby_ai.item_selected.connect(func(idx: int):
+        Game.lobby["ai"] = idx
+        Game.send_lobby())
+    lobby_box.add_child(lobby_ai)
     lobby_start = _card_button("Start de race", func(): Game.start_mp_race())
-    lobby_start.position = Vector2(0, 230)
+    lobby_start.position = Vector2(0, 312)
     lobby_start.custom_minimum_size = Vector2(360, 56)
     lobby_box.add_child(lobby_start)
     lobby_info = _label("", 17, Color("8d96a0"))
-    lobby_info.position = Vector2(0, 296)
+    lobby_info.position = Vector2(0, 378)
     lobby_info.custom_minimum_size = Vector2(360, 0)
     lobby_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     lobby_box.add_child(lobby_info)
@@ -938,9 +952,11 @@ func _refresh_together() -> void:
         var host: bool = net.is_host()
         lobby_level.disabled = not host
         lobby_rule.disabled = not host
+        lobby_ai.disabled = not host
         lobby_start.visible = host
         lobby_level.select(lobby_level.get_item_index(int(Game.lobby["level"])))
         lobby_rule.select(1 if String(Game.lobby["rule"]) == "equal" else 0)
+        lobby_ai.select(clampi(int(Game.lobby.get("ai", 0)), 0, 3))
         lobby_info.text = ("Iedereen in de kamer start tegelijk. Je verdient prijzengeld, maar geen medailles." if host
             else "De host kiest het level en start de race.")
     if not Game.in_room():

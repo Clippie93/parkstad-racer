@@ -353,7 +353,7 @@ func _catch_up() -> void:
     var k: float = race.catch_up_boost()
     if k <= 0.0 or base_top <= 0.0:
         return
-    var gap: float = race.player_progress() - progress()
+    var gap: float = race.lead_progress() - progress()
     var f: float = 1.0 + k * clampf(gap / 150.0, 0.0, 1.0)
     car.max_forward_speed = base_top * f
     car.acceleration = base_accel * f

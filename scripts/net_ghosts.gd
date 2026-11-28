@@ -7,6 +7,8 @@ extends Node
 # snelheid x (servertijd nu - servertijd van het bericht), en daar vloeiend naartoe. Zo
 # staan ze ook goed naast het verkeer (dat op elk scherm op dezelfde plek rijdt).
 const CarLook = preload("res://scripts/car_look.gd")
+const GhostCar = preload("res://scripts/net_ghost_car.gd")
+const SpeedCamera = preload("res://scripts/speed_camera.gd")
 
 const SEND_EVERY := 1.0 / 15.0
 const LOOK_EVERY := 5.0          # uiterlijk (auto, kleur, naam) af en toe opnieuw sturen
@@ -14,6 +16,10 @@ const PREDICT_MAX := 0.35        # hoogstens zo ver vooruit voorspellen (s)
 const SNAP_DIST := 12.0          # verder ernaast: meteen naar de juiste plek
 const STALE := 2.0               # zo lang niets gehoord: spookauto verbergen
 const VERSION := 2               # 2: met afgelegde afstand (voor de stand)
+# Tegenstanders van de computer (fase 3): de host rekent ze uit en stuurt ze allemaal in
+# één bericht, 10 keer per seconde. De anderen tonen ze als spookauto's.
+const AI_VERSION := 3
+const AI_SEND_EVERY := 0.1
 
 var race: Node
 var net: Node
@@ -30,6 +36,10 @@ var go_at := -1.0                # servertijd (ms) van GO; -1 = nog niet bekend
 var loaded := {}                 # host: wie is klaar met laden
 var _my_loaded_t := -1.0
 var finished := {}               # id -> racetijd (s) van andere spelers die binnen zijn
+var ai := []                     # spookauto's van de tegenstanders van de host (zelfde velden als ghosts)
+var ai_finished := {}            # naam -> racetijd
+var _ai_send_t := 0.0
+var _ai_look_t := 0.0
 
 func setup(r: Node) -> void:
 	race = r
@@ -57,6 +67,10 @@ func setup(r: Node) -> void:
 func _exit_tree() -> void:
 	for id in ghosts.keys():
 		_drop(id)
+	for g in ai:
+		if g["node"] != null and is_instance_valid(g["node"]):
+			g["node"].queue_free()
+	ai.clear()
 	if net != null:
 		for sig in [net.state, net.message, net.left, net.joined]:
 			for c in sig.get_connections():
@@ -92,6 +106,63 @@ func _send_state() -> void:
 	net.send_state(b.data_array)
 	sent += 1
 
+# Host: uiterlijk en namen van zijn tegenstanders van de computer.
+func _send_ai_look() -> void:
+	var list := []
+	for d in race.rivals:
+		var c = d.car
+		list.append([String(d.driver_name), String(c.car_style), (c.body_color as Color).to_html(false),
+			(c.stripe_color as Color).to_html(false), int(c.race_number)])
+	net.send_json({"t": "ai", "level": Game.current_index, "list": list})
+
+# Host: alle tegenstanders in één bericht.
+func _send_ai_state() -> void:
+	var b := StreamPeerBuffer.new()
+	b.put_u8(AI_VERSION)
+	b.put_u8(Game.current_index)
+	b.put_double(net.server_time_ms())
+	b.put_u8(race.rivals.size())
+	for d in race.rivals:
+		var c: Node3D = d.car
+		var p: Vector3 = c.global_position
+		var v: Vector3 = c.velocity
+		for f in [p.x, p.y, p.z, v.x, v.y, v.z, c.global_rotation.y]:
+			b.put_float(f)
+		var tilt: Node3D = c.get("tilt")
+		b.put_float(tilt.rotation.x if tilt != null else 0.0)
+		b.put_float(tilt.rotation.z if tilt != null else 0.0)
+		b.put_float(d.progress())
+		b.put_u8(clampi(int(d.lap), 0, 255))
+	net.send_state(b.data_array)
+
+# Scooter of motor aangereden: bij iedereen laten vallen (nummer in race.traffic, dat is
+# overal gelijk opgebouwd).
+func send_rider(i: int) -> void:
+	net.send_json({"t": "rider", "i": i, "level": Game.current_index})
+
+# Flitspaal omver: bij iedereen omvallen.
+func send_camera(pos: Vector3, dir: Vector3, who: String) -> void:
+	net.send_json({"t": "cam", "x": pos.x, "z": pos.z, "dx": dir.x, "dz": dir.z, "who": who})
+
+func _on_camera(msg: Dictionary) -> void:
+	var p := Vector3(float(msg.get("x", 0.0)), 0.0, float(msg.get("z", 0.0)))
+	var best: Node3D = null
+	var bd := 4.0
+	for c in SpeedCamera.all:
+		if not is_instance_valid(c):
+			continue
+		var d: float = Vector2(c.global_position.x - p.x, c.global_position.z - p.z).length()
+		if d < bd:
+			bd = d
+			best = c
+	if best != null:
+		race.camera_remote_knock(best, Vector3(float(msg.get("dx", 0.0)), 0.0, float(msg.get("dz", 0.0))), String(msg.get("who", "")))
+
+# Host: een tegenstander is binnen (de finishvolgorde is bij iedereen gelijk).
+func send_ai_finish(d) -> void:
+	if mp() and net.is_host():
+		net.send_json({"t": "aifin", "name": String(d.driver_name), "time": float(d.finish_time)})
+
 # ---------------------------------------------------------------- ontvangen
 func _on_message(from: int, msg: Dictionary) -> void:
 	match String(msg.get("t", "")):
@@ -106,6 +177,23 @@ func _on_message(from: int, msg: Dictionary) -> void:
 				finished[from] = float(msg.get("time", 0.0))
 				race.finish_order.append(name_of(from))
 			return
+		"ai":
+			if not net.is_host():
+				_ai_look(msg)
+			return
+		"cam":
+			_on_camera(msg)
+			return
+		"rider":
+			if int(msg.get("level", -1)) == Game.current_index:
+				race.rider_remote_fall(int(msg.get("i", -1)))
+			return
+		"aifin":
+			var nm := String(msg.get("name", ""))
+			if not net.is_host() and nm != "" and not ai_finished.has(nm):
+				ai_finished[nm] = float(msg.get("time", 0.0))
+				race.finish_order.append(nm)
+			return
 		"car":
 			pass
 		_:
@@ -119,6 +207,9 @@ func _on_message(from: int, msg: Dictionary) -> void:
 		_build(from)
 
 func _on_state(from: int, data: PackedByteArray) -> void:
+	if data.size() > 0 and data[0] == AI_VERSION:
+		_on_ai_state(from, data)
+		return
 	if data.size() < 51 or data[0] != VERSION:
 		return
 	var b := StreamPeerBuffer.new()
@@ -149,6 +240,59 @@ func _on_state(from: int, data: PackedByteArray) -> void:
 	g["heard"] = Time.get_ticks_msec()
 	g["got"] += 1
 
+# Spookauto's voor de tegenstanders van de host (opnieuw opbouwen als het uiterlijk anders is).
+func _ai_look(msg: Dictionary) -> void:
+	if int(msg.get("level", -1)) != Game.current_index:
+		return
+	var list: Array = msg.get("list", [])
+	for i in list.size():
+		var e: Array = list[i]
+		var look := [String(e[1]), String(e[2]), String(e[3]), String(e[0]), int(e[4])]
+		if i >= ai.size():
+			ai.append({"node": null, "look": [], "p": Vector3.ZERO, "v": Vector3.ZERO, "yaw": 0.0,
+				"rx": 0.0, "rz": 0.0, "t": 0.0, "level": Game.current_index, "lap": 0, "got": 0, "heard": 0,
+				"placed": false, "progress": 0.0})
+		if ai[i]["look"] != look:
+			ai[i]["look"] = look
+			if ai[i]["node"] != null and is_instance_valid(ai[i]["node"]):
+				ai[i]["node"].queue_free()
+			ai[i]["node"] = _make_car(look[0], Color(look[1]), Color(look[2]), int(look[4]), look[3], Color("e8ecef"))
+			ai[i]["placed"] = false
+
+func _on_ai_state(from: int, data: PackedByteArray) -> void:
+	if from != net.host_id or net.is_host() or data.size() < 11:
+		return
+	var b := StreamPeerBuffer.new()
+	b.data_array = data
+	b.seek(1)
+	if b.get_u8() != Game.current_index:
+		return
+	var t: float = b.get_double()
+	var n: int = b.get_u8()
+	if data.size() < 11 + n * 41:
+		return
+	for i in n:
+		var p := Vector3(b.get_float(), b.get_float(), b.get_float())
+		var v := Vector3(b.get_float(), b.get_float(), b.get_float())
+		var yaw: float = b.get_float()
+		var rx: float = b.get_float()
+		var rz: float = b.get_float()
+		var prog: float = b.get_float()
+		var lap: int = b.get_u8()
+		if i >= ai.size():
+			continue
+		var g: Dictionary = ai[i]
+		g["p"] = p
+		g["v"] = v
+		g["yaw"] = yaw
+		g["rx"] = rx
+		g["rz"] = rz
+		g["progress"] = prog
+		g["lap"] = lap
+		g["t"] = t
+		g["heard"] = Time.get_ticks_msec()
+		g["got"] += 1
+
 func _on_joined(_id: int, _name: String) -> void:
 	_send_look()
 
@@ -175,14 +319,19 @@ func _build(id: int) -> void:
 	if g["node"] != null and is_instance_valid(g["node"]):
 		g["node"].queue_free()
 	var look: Array = g["look"]
-	var root := Node3D.new()
-	root.name = "Ghost_%d" % id
+	# spelernummer als startnummer
+	g["node"] = _make_car(look[0], Color(look[1]), Color(look[2]), id, look[3], Color("f3df68"))
+	g["placed"] = false
+
+func _make_car(style: String, color: Color, stripe: Color, number: int, label: String, label_color: Color) -> Node3D:
+	var root := GhostCar.new()
+	root.name = "Ghost"
 	var tilt := Node3D.new()
 	tilt.name = "Tilt"
 	root.add_child(tilt)
-	CarLook.build(tilt, Color(look[1]), Color(look[2]), look[0], id)     # spelernummer als startnummer
+	CarLook.build(tilt, color, stripe, style, number)
 	var lab := Label3D.new()
-	lab.text = look[3]
+	lab.text = label
 	lab.font_size = 56
 	lab.pixel_size = 0.01
 	lab.outline_size = 12
@@ -190,12 +339,11 @@ func _build(id: int) -> void:
 	lab.no_depth_test = true
 	lab.fixed_size = false
 	lab.position = Vector3(0, 2.6, 0)
-	lab.modulate = Color("f3df68")
+	lab.modulate = label_color
 	root.add_child(lab)
 	root.visible = false
 	race.world.add_child(root)
-	g["node"] = root
-	g["placed"] = false
+	return root
 
 # ---------------------------------------------------------------- elk beeldje
 func _process(delta: float) -> void:
@@ -212,29 +360,21 @@ func _process(delta: float) -> void:
 	if _look_t <= 0.0:
 		_look_t = LOOK_EVERY
 		_send_look()
+	if mp() and net.is_host() and not race.rivals.is_empty():
+		_ai_send_t -= delta
+		if _ai_send_t <= 0.0:
+			_ai_send_t = AI_SEND_EVERY
+			_send_ai_state()
+		_ai_look_t -= delta
+		if _ai_look_t <= 0.0:
+			_ai_look_t = LOOK_EVERY
+			_send_ai_look()
 	var now: float = net.server_time_ms()
 	var k: float = 1.0 - exp(-14.0 * delta)
 	for id in ghosts:
-		var g: Dictionary = ghosts[id]
-		var n: Node3D = g["node"]
-		if n == null or not is_instance_valid(n):
-			continue
-		var fresh: bool = Time.get_ticks_msec() - int(g["heard"]) < int(STALE * 1000.0)
-		n.visible = fresh and int(g["level"]) == Game.current_index and int(g["got"]) > 0 and in_race(id)
-		if not n.visible:
-			continue
-		var ahead: float = clampf((now - float(g["t"])) / 1000.0, 0.0, PREDICT_MAX)
-		var target: Vector3 = g["p"] + g["v"] * ahead
-		if not g["placed"] or n.global_position.distance_to(target) > SNAP_DIST:
-			n.global_position = target
-			n.rotation.y = g["yaw"]
-			g["placed"] = true
-		else:
-			n.global_position = n.global_position.lerp(target, k)
-			n.rotation.y = lerp_angle(n.rotation.y, g["yaw"], k)
-		var tilt: Node3D = n.get_node("Tilt")
-		tilt.rotation.x = lerpf(tilt.rotation.x, g["rx"], k)
-		tilt.rotation.z = lerpf(tilt.rotation.z, g["rz"], k)
+		_place(ghosts[id], in_race(id), now, k)
+	for g in ai:
+		_place(g, true, now, k)
 	if status != null:
 		var here := 1
 		for id in ghosts:
@@ -245,6 +385,44 @@ func _process(delta: float) -> void:
 	if _stats_t <= 0.0:
 		_stats_t = 5.0
 		print(stats_text())
+
+# Spookauto op de voorspelde plek van nu zetten (vloeiend erheen).
+func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
+	var n = g["node"]
+	if n == null or not is_instance_valid(n):
+		return
+	var fresh: bool = Time.get_ticks_msec() - int(g["heard"]) < int(STALE * 1000.0)
+	n.visible = fresh and int(g["level"]) == Game.current_index and int(g["got"]) > 0 and racing
+	if not n.visible:
+		n.speed = 0.0
+		return
+	var ahead: float = clampf((now - float(g["t"])) / 1000.0, 0.0, PREDICT_MAX)
+	var target: Vector3 = g["p"] + g["v"] * ahead
+	if not g["placed"] or n.global_position.distance_to(target) > SNAP_DIST:
+		n.global_position = target
+		n.rotation.y = g["yaw"]
+		g["placed"] = true
+	else:
+		n.global_position = n.global_position.lerp(target, k)
+		n.rotation.y = lerp_angle(n.rotation.y, g["yaw"], k)
+	n.speed = (g["v"] as Vector3).length()
+	var tilt: Node3D = n.get_node("Tilt")
+	tilt.rotation.x = lerpf(tilt.rotation.x, g["rx"], k)
+	tilt.rotation.z = lerpf(tilt.rotation.z, g["rz"], k)
+
+# Zichtbare spookauto's (spelers en tegenstanders van de host), voor de tegenstanders van
+# de computer en de slipstream.
+func cars() -> Array:
+	var out: Array = []
+	for id in ghosts:
+		var n = ghosts[id]["node"]
+		if n != null and is_instance_valid(n) and n.visible:
+			out.append(n)
+	for g in ai:
+		var n = g["node"]
+		if n != null and is_instance_valid(n) and n.visible:
+			out.append(n)
+	return out
 
 # Metingen voor fase 1: per spookauto hoe oud de berichten bij aankomst zijn en hoe
 # regelmatig ze komen (gemiddeld en de grootste gat).
@@ -324,8 +502,16 @@ func rows() -> Array:
 		var done: bool = finished.has(i)
 		out.append({"name": name_of(i), "progress": float(g["progress"]), "finished": done,
 			"time": float(finished.get(i, 0.0)), "lap": int(g["lap"]), "start": race.START_S})
+	# tegenstanders van de host (bij de host zelf staan ze al in de stand als gewone tegenstanders)
+	if not net.is_host():
+		for g in ai:
+			if (g["look"] as Array).is_empty():
+				continue
+			var nm := String(g["look"][3])
+			out.append({"name": nm, "progress": float(g["progress"]), "finished": ai_finished.has(nm),
+				"time": float(ai_finished.get(nm, 0.0)), "lap": int(g["lap"]), "start": race.START_S, "ai": true})
 	return out
 
-# Plaats van wie al binnen is: aantal anderen dat eerder finishte + 1.
+# Plaats van wie al binnen is: aantal anderen (spelers en tegenstanders) dat eerder finishte + 1.
 func finish_position() -> int:
-	return finished.size() + 1
+	return race.finish_order.size() + 1

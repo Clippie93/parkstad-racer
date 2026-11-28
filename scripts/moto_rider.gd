@@ -35,6 +35,17 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
     TrafficCar.all.erase(self)
 
+# Samen racen: valt hij hier, dan bij de anderen ook (anders rijdt hij daar door en loopt
+# het verkeer erachter niet meer gelijk).
+func _net_hit() -> void:
+    var race := get_tree().current_scene
+    if race != null and race.has_method("rider_net_hit"):
+        race.rider_net_hit(self)
+
+func remote_fall() -> void:
+    if down_time <= 0.0:
+        down_time = 4.0
+
 func _report_hit() -> void:
     var race := get_tree().current_scene
     if race != null and race.has_method("rider_hit"):

@@ -425,8 +425,13 @@ func _on_hit(body: Node3D) -> void:
     down_time = 4.0
     body.drive_speed *= 0.8
     body.bumped.emit(absf(body.drive_speed))
+    _net_hit()
     if not body.ai:
         _report_hit()
+
+# samen racen: zie moto_rider.gd (fietsers op het fietspad hoeven niet over de lijn)
+func _net_hit() -> void:
+    pass
 
 func _report_hit() -> void:
     var race := get_tree().current_scene
