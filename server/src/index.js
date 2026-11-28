@@ -4,7 +4,9 @@
 // door tussen de spelers in een kamer. Elke kamer is een eigen Durable Object.
 //
 //   GET  /new              -> {"code": "ABCD"}  een nieuwe, vrije kamercode
-//   GET  /room/ABCD?name=X -> WebSocket naar die kamer
+//   GET  /room/ABCD?name=X&key=K -> WebSocket naar die kamer. Met dezelfde key (een
+//                             willekeurige code van het spel) kom je na een weggevallen
+//                             verbinding terug op je eigen plek (zelfde nummer, host blijft host)
 //   POST /report           -> probleemrapport van het spel opslaan (JSON, max 16 kB; geen
 //                             naam of IP-adres, alleen technische gegevens)
 //   GET  /reports?n=50     -> de laatste rapporten (alleen met Authorization: Bearer <REPORT_KEY>)
@@ -23,6 +25,8 @@
 //   {"t":"join","id":2,"name":"Bram"}     iemand komt erbij
 //   {"t":"leave","id":2}                  iemand is weg
 //   {"t":"host","id":3}                   nieuwe host (de vorige is weg)
+//   {"t":"away","id":2}                   verbinding van 2 weg; zijn plek blijft GRACE_MS bewaard
+//   {"t":"back","id":2,"name":"Bram"}     2 is terug op zijn eigen plek (zelfde nummer)
 //   {"t":"pong","c":<jouw tijd>,"s":<servertijd ms>}   antwoord op {"t":"ping","c":...}
 //   {"t":"error","reason":"full"}          de kamer is vol (8 spelers)
 //
@@ -37,6 +41,9 @@ import DASHBOARD from "./dashboard.html";
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";   // geen I en O: niet te verwarren met 1 en 0
 const MAX_PLAYERS = 8;
 const CLAIM_MS = 10 * 60 * 1000;              // een nieuwe code blijft 10 minuten gereserveerd
+// Valt een verbinding weg (op de iPhone even naar een andere app), dan blijft de plek zo
+// lang bewaard; komt de speler binnen die tijd terug, dan merken de anderen er weinig van.
+const GRACE_MS = 60 * 1000;
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
 const REPORT_MAX = 16 * 1024;
@@ -290,30 +297,58 @@ export class Room extends DurableObject {
 		const pair = new WebSocketPair();
 		const [client, server] = Object.values(pair);
 		this.ctx.acceptWebSocket(server);
-		const others = this.players().filter((p) => p.ws !== server);
-		if (others.length >= MAX_PLAYERS) {
+		const key = (url.searchParams.get("key") || "").slice(0, 40);
+		let others = this.players().filter((p) => p.ws !== server);
+		const away = (await this.ctx.storage.get("away")) || {};
+		let id = 0;
+		if (key) {
+			// zelfde speler, oude verbinding nog niet dicht (telefoon was even weg): overnemen
+			const old = others.find((p) => p.key === key);
+			if (old) {
+				id = old.id;
+				old.ws.serializeAttachment(null);
+				try {
+					old.ws.close(4001, "replaced");
+				} catch (e) {
+					// al dicht
+				}
+				others = others.filter((p) => p !== old);
+			} else {
+				for (const [k, v] of Object.entries(away)) {
+					if (v.key === key) id = Number(k);
+				}
+				if (id) {
+					delete away[id];
+					await this.ctx.storage.put("away", away);
+				}
+			}
+		}
+		const resumed = id !== 0;
+		if (!resumed && others.length + Object.keys(away).length >= MAX_PLAYERS) {
 			server.send(JSON.stringify({ t: "error", reason: "full" }));
 			server.close(4000, "full");
 			return new Response(null, { status: 101, webSocket: client });
 		}
-		// laagste vrije nummer, 1 t/m 8
-		const taken = new Set(others.map((p) => p.id));
-		let id = 1;
-		while (taken.has(id)) id++;
+		// laagste vrije nummer, 1 t/m 8 (plekken van wie even weg is tellen mee)
+		const taken = new Set(others.map((p) => p.id).concat(Object.keys(away).map(Number)));
+		if (!id) {
+			id = 1;
+			while (taken.has(id)) id++;
+		}
 		const name = (url.searchParams.get("name") || "Speler " + id).slice(0, 20);
-		server.serializeAttachment({ id, name });
+		server.serializeAttachment({ id, name, key });
 
 		let host = (await this.ctx.storage.get("host")) || 0;
-		if (!taken.has(host)) {
+		if (!taken.has(host) && host !== id) {
 			host = id;
 			await this.ctx.storage.put("host", host);
 		}
 		await this.ctx.storage.put("code", code);
-		server.send(JSON.stringify({
-			t: "welcome", id, host, code,
-			players: others.map((p) => ({ id: p.id, name: p.name })).concat([{ id, name }]),
-		}));
-		this.broadcast(server, JSON.stringify({ t: "join", id, name }));
+		const list = others.map((p) => ({ id: p.id, name: p.name }))
+			.concat(Object.entries(away).map(([k, v]) => ({ id: Number(k), name: v.name, away: true })))
+			.concat([{ id, name }]);
+		server.send(JSON.stringify({ t: "welcome", id, host, code, players: list }));
+		this.broadcast(server, JSON.stringify({ t: resumed ? "back" : "join", id, name }));
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
@@ -340,6 +375,12 @@ export class Room extends DurableObject {
 			}
 			if (msg.t === "ping") {
 				ws.send(JSON.stringify({ t: "pong", c: msg.c, s: Date.now() }));
+				return;
+			}
+			if (msg.t === "bye") {
+				// bewust weg (Kamer verlaten): de plek niet bewaren
+				ws.serializeAttachment({ ...me, bye: true });
+				await this.leave(ws);
 				return;
 			}
 			msg.from = me.id;
@@ -377,18 +418,49 @@ export class Room extends DurableObject {
 		}
 		if (!me) return;
 		ws.serializeAttachment(null);
+		if (me.key && !me.bye) {
+			// plek even bewaren: misschien komt hij zo terug (zie GRACE_MS)
+			const away = (await this.ctx.storage.get("away")) || {};
+			const grace = Number(this.env.GRACE_MS) || GRACE_MS;   // GRACE_MS in de omgeving: voor de test
+			away[me.id] = { key: me.key, name: me.name, until: Date.now() + grace };
+			await this.ctx.storage.put("away", away);
+			await this.ctx.storage.setAlarm(Math.min(...Object.values(away).map((a) => a.until)));
+			this.broadcast(ws, JSON.stringify({ t: "away", id: me.id }));
+			return;
+		}
+		await this.drop(me.id, ws);
+	}
+
+	// Iemand is echt weg: melden, en zo nodig een nieuwe host (bij voorkeur iemand die verbonden is).
+	async drop(id, ws = null) {
+		this.broadcast(ws, JSON.stringify({ t: "leave", id }));
 		const rest = this.players().filter((p) => p.ws !== ws && p.id);
-		this.broadcast(ws, JSON.stringify({ t: "leave", id: me.id }));
-		if (rest.length === 0) {
+		const away = (await this.ctx.storage.get("away")) || {};
+		const awayIds = Object.keys(away).map(Number);
+		if (rest.length === 0 && awayIds.length === 0) {
 			// lege kamer: alles weg, de code is daarna weer vrij
 			await this.ctx.storage.deleteAll();
 			return;
 		}
 		const host = (await this.ctx.storage.get("host")) || 0;
-		if (host === me.id) {
-			const next = Math.min(...rest.map((p) => p.id));
+		if (host === id) {
+			const next = rest.length > 0 ? Math.min(...rest.map((p) => p.id)) : Math.min(...awayIds);
 			await this.ctx.storage.put("host", next);
 			this.broadcast(ws, JSON.stringify({ t: "host", id: next }));
+		}
+	}
+
+	// Plekken waarvan de bewaartijd om is: die spelers zijn nu echt weg.
+	async alarm() {
+		const away = (await this.ctx.storage.get("away")) || {};
+		const now = Date.now();
+		const gone = Object.entries(away).filter(([, v]) => v.until <= now).map(([k]) => Number(k));
+		for (const id of gone) delete away[id];
+		await this.ctx.storage.put("away", away);
+		for (const id of gone) await this.drop(id);
+		const left = Object.values(away);
+		if (left.length > 0 && (await this.ctx.storage.get("away")) !== undefined) {
+			await this.ctx.storage.setAlarm(Math.min(...left.map((a) => a.until)));
 		}
 	}
 }

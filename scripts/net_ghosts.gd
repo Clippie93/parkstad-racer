@@ -48,6 +48,7 @@ func setup(r: Node) -> void:
 	net.message.connect(_on_message)
 	net.joined.connect(_on_joined)
 	net.left.connect(_on_left)
+	net.rejoined.connect(_send_look)
 	_send_look()
 	# statusregel bovenin: kamer, aantal spelers en ping
 	var layer := CanvasLayer.new()
@@ -72,7 +73,7 @@ func _exit_tree() -> void:
 			g["node"].queue_free()
 	ai.clear()
 	if net != null:
-		for sig in [net.state, net.message, net.left, net.joined]:
+		for sig in [net.state, net.message, net.left, net.joined, net.rejoined]:
 			for c in sig.get_connections():
 				if c["callable"].get_object() == self:
 					sig.disconnect(c["callable"])
@@ -293,8 +294,22 @@ func _on_ai_state(from: int, data: PackedByteArray) -> void:
 		g["heard"] = Time.get_ticks_msec()
 		g["got"] += 1
 
+# Iemand komt erbij, of is terug na een weggevallen verbinding: wat hij gemist kan hebben
+# opnieuw sturen (de ontvangers negeren wat ze al weten).
 func _on_joined(_id: int, _name: String) -> void:
 	_send_look()
+	if not mp():
+		return
+	if race.state == race.State.FINISHED:
+		send_finish(race.elapsed)
+	if net.is_host():
+		if go_at >= 0.0:
+			net.send_json({"t": "go", "at": go_at})
+		if not race.rivals.is_empty():
+			_send_ai_look()
+		for d in race.rivals:
+			if d.finished:
+				send_ai_finish(d)
 
 func _on_left(id: int) -> void:
 	_drop(id)
@@ -380,7 +395,7 @@ func _process(delta: float) -> void:
 		for id in ghosts:
 			if int(ghosts[id]["level"]) == Game.current_index:
 				here += 1
-		status.text = "Samen  %s  ·  %d in dit level  ·  ping %d ms" % [net.code, here, int(net.rtt_ms)]
+		status.text = ("Samen  %s  ·  verbinding herstellen..." % net.code) if net.reconnecting else "Samen  %s  ·  %d in dit level  ·  ping %d ms" % [net.code, here, int(net.rtt_ms)]
 	_stats_t -= delta
 	if _stats_t <= 0.0:
 		_stats_t = 5.0

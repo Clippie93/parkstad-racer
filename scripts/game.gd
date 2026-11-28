@@ -122,7 +122,8 @@ func _on_net_message(_from: int, msg: Dictionary) -> void:
                 _begin_mp(msg)
 
 func in_room() -> bool:
-    return _net != null and _net.is_open() and _net.my_id != 0
+    # tijdens het opnieuw verbinden (even weg op de telefoon) zit je nog gewoon in de kamer
+    return _net != null and _net.my_id != 0 and (_net.is_open() or _net.reconnecting)
 
 # Naam van het actieve profiel, voor de andere spelers.
 func player_name() -> String:

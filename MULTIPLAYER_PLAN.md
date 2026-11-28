@@ -127,6 +127,18 @@ is het waar mogelijk sneller.
    gelijk. Samen racen gebruikt de gewone slipstream (+10%), niet de extra sterke van Moeilijk.
 4. **Afwerken:** wegvallen en opnieuw verbinden (ook als je op de iPhone even een andere
    app opent), modus gelijke auto's, testen met 8 (met nep-spelers).
+   **Opnieuw verbinden gebouwd (29-11):** het spel stuurt een willekeurige `key` mee; valt de
+   verbinding weg, dan houdt de server de plek 60 s vast (melding "away" aan de anderen; de
+   host blijft host) en verbindt het spel vanzelf opnieuw (na 0,2 s, dan elke 1-4 s). Terug
+   met dezelfde key = zelfde nummer ("back"); staat de oude verbinding nog open, dan wordt
+   die overgenomen. Het spel merkt een dode verbinding aan een beeldje van meer dan 2 s
+   (app was weg) of 6 s zonder pong. "Kamer verlaten" stuurt "bye": dan meteen weg.
+   Na terugkomen sturen de anderen opnieuw wat je gemist kunt hebben (GO, finishes,
+   tegenstanders) en loopt je racetijd weer gelijk met de serverklok. In de kamer staat
+   "even weg" achter wie er tijdelijk niet is. Getest: server 21 controles (`npm test`,
+   met `--var GRACE_MS:3000` ook het verlopen van de plek), en een race met twee bots via
+   de lokale server waarin de gast 8 s stillag: zelfde nummer terug, racetijd van 10,0
+   naar 18,6 s, uitslag op beide schermen gelijk.
 5. **Eventueel:** peer-to-peer (WebRTC) erbij, met de server als terugval.
 
 ## Risico's

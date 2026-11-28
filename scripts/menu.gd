@@ -964,14 +964,14 @@ func _refresh_together() -> void:
             together_status.text = "Niet in een kamer."
         together_players.text = ""
         return
-    together_status.text = "Kamer %s  ·  jij bent speler %d%s  ·  ping %d ms" % [net.code, net.my_id,
-        " (host)" if net.is_host() else "", int(net.rtt_ms)]
+    together_status.text = "Kamer %s  ·  jij bent speler %d%s  ·  %s" % [net.code, net.my_id,
+        " (host)" if net.is_host() else "", "verbinding herstellen..." if net.reconnecting else "ping %d ms" % int(net.rtt_ms)]
     var lines: Array = []
     var ids: Array = net.players.keys()
     ids.sort()
     for id in ids:
-        lines.append("%d.  %s%s%s" % [id, net.players[id], "  (host)" if id == net.host_id else "",
-            "  ·  jij" if id == net.my_id else ""])
+        lines.append("%d.  %s%s%s%s" % [id, net.players[id], "  (host)" if id == net.host_id else "",
+            "  ·  jij" if id == net.my_id else "", "  ·  even weg" if net.away.has(id) else ""])
     together_players.text = "\n".join(lines)
 
 func _label(text: String, size: int, color: Color) -> Label:

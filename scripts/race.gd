@@ -1097,6 +1097,13 @@ func _process(delta: float) -> void:
 				return
 			elapsed += delta
 			race_clock += delta
+			# samen racen: de racetijd loopt met de klok van de server mee, ook als het spel
+			# even stillag (telefoon in een andere app); anders zou je tijd achterlopen
+			if Game.mp_active() and net_ghosts != null and net_ghosts.go_at >= 0.0:
+				var real: float = (Game.net().server_time_ms() - net_ghosts.go_at) / 1000.0
+				if real > elapsed + 0.5:
+					race_clock += real - elapsed
+					elapsed = real
 			if not Game.mp_active():
 				time_left -= delta
 				if time_left <= 0.0:

@@ -5,9 +5,9 @@
 const BASE = process.env.SERVER || "http://127.0.0.1:8787";
 const WS_BASE = BASE.replace(/^http/, "ws");
 
-function connect(code, name) {
+function connect(code, name, key = "") {
 	return new Promise((resolve, reject) => {
-		const ws = new WebSocket(`${WS_BASE}/room/${code}?name=${encodeURIComponent(name)}`);
+		const ws = new WebSocket(`${WS_BASE}/room/${code}?name=${encodeURIComponent(name)}` + (key ? `&key=${key}` : ""));
 		ws.binaryType = "arraybuffer";
 		ws.inbox = [];
 		ws.onmessage = (e) => ws.inbox.push(e.data);
@@ -66,5 +66,45 @@ check(texts(b).some((m) => m.t === "host" && m.id === 2), "speler 2 wordt de nie
 
 for (const ws of [b, ninth, ...extra]) ws.close();
 await sleep(200);
+
+// opnieuw verbinden (met key): plek blijft bewaard, zelfde nummer, host blijft host
+{
+	const { code: c2 } = await (await fetch(`${BASE}/new`)).json();
+	const h = await connect(c2, "Host", "keyH");
+	const g = await connect(c2, "Gast", "keyG");
+	await sleep(200);
+	h.close();     // verbinding weg (geen "bye")
+	await sleep(300);
+	check(texts(g).some((m) => m.t === "away" && m.id === 1), "weggevallen host: anderen horen 'away'");
+	check(!texts(g).some((m) => m.t === "leave"), "nog geen 'leave' binnen de bewaartijd");
+	check(!texts(g).some((m) => m.t === "host"), "host blijft host zolang zijn plek bewaard is");
+	const n = await connect(c2, "Nieuw", "keyN");
+	await sleep(200);
+	const wn = texts(n).find((m) => m.t === "welcome");
+	check(wn && wn.id === 3 && wn.players.some((p) => p.id === 1 && p.away), "nieuwe speler krijgt niet de bewaarde plek");
+	const h2 = await connect(c2, "Host", "keyH");
+	await sleep(200);
+	const wh = texts(h2).find((m) => m.t === "welcome");
+	check(wh && wh.id === 1 && wh.host === 1, "terug met dezelfde key: zelfde nummer en nog steeds host");
+	check(texts(g).some((m) => m.t === "back" && m.id === 1), "anderen horen 'back'");
+	// oude verbinding nog open en dezelfde key komt binnen: overnemen
+	const g2 = await connect(c2, "Gast", "keyG");
+	await sleep(300);
+	const wg = texts(g2).find((m) => m.t === "welcome");
+	check(wg && wg.id === 2, "dubbele verbinding met dezelfde key neemt de plek over");
+	check(!texts(h2).some((m) => m.t === "leave" && m.id === 2), "geen 'leave' bij overnemen");
+	// bewust weg (bye): meteen leave
+	n.send(JSON.stringify({ t: "bye" }));
+	await sleep(300);
+	check(texts(h2).some((m) => m.t === "leave" && m.id === 3), "'bye' = meteen weg");
+	// bewaartijd om (GRACE_MS in de testomgeving kort): leave
+	if (process.env.GRACE_TEST) {
+		g2.close();
+		await sleep(Number(process.env.GRACE_TEST));
+		check(texts(h2).some((m) => m.t === "leave" && m.id === 2), "na de bewaartijd: 'leave'");
+	}
+	for (const ws of [h2, g2, g, n]) ws.close();
+	await sleep(200);
+}
 console.log(failed === 0 ? "\nAlles goed." : `\n${failed} fout(en).`);
 process.exit(failed === 0 ? 0 : 1);
