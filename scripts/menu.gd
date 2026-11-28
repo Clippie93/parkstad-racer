@@ -792,6 +792,15 @@ func _together_page() -> Control:
     together_code.add_theme_font_size_override("font_size", 24)
     together_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
     together_code.text_submitted.connect(func(_t): _join_room())
+    if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
+        # iOS laat bij een tekstveld in het spel geen toetsenbord zien: op het vakje tikken
+        # opent het venstertje van de browser (net als bij de profielnaam)
+        together_code.focus_mode = Control.FOCUS_NONE
+        together_code.gui_input.connect(func(e: InputEvent):
+            # alleen de muisklik (een tik komt ook als muisklik binnen), anders twee keer
+            if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+                together_code.accept_event()
+                _ask_code())
     page.add_child(together_code)
     var join := _card_button("Meedoen", _join_room)
     join.position = Vector2(LIST_X + 380.0, y)
@@ -893,16 +902,31 @@ func _join_room() -> void:
     var code := together_code.text.strip_edges().to_upper()
     # op de telefoon (web) het venstertje van de browser: daar komt het toetsenbord wel
     if code.length() != 4 and OS.has_feature("web") and DisplayServer.is_touchscreen_available():
-        var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify("Code van de kamer (4 letters):"), JSON.stringify("")], true)
-        if r == null:
-            return
-        code = String(r).strip_edges().to_upper()
-        together_code.text = code
+        _ask_code()
+        return
     if code.length() != 4:
         toast.text = "Een kamercode heeft 4 letters."
         return
     together_status.text = "Verbinden met %s..." % code
     Game.net().join(code, Game.player_name())
+
+# Telefoon (web): code vragen in het venstertje van de browser (daar komt het toetsenbord
+# wel) en meteen meedoen.
+var _asking_code := false
+func _ask_code() -> void:
+    if _asking_code:
+        return
+    _asking_code = true
+    var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify("Code van de kamer (4 letters):"), JSON.stringify(together_code.text)], true)
+    _asking_code = false
+    if r == null:
+        return
+    var code := String(r).strip_edges().to_upper()
+    together_code.text = code
+    if code.length() == 4:
+        _join_room()
+    else:
+        toast.text = "Een kamercode heeft 4 letters."
 
 func _refresh_together() -> void:
     if together_status == null:
