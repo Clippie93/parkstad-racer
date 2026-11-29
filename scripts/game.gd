@@ -91,6 +91,7 @@ var lobby := {"level": 0, "rule": "own", "ai": 2, "at": 0.0}
 const COUNTDOWN_MS := 5000.0
 const Sfx = preload("res://scripts/sfx.gd")
 var _cd_last := -1
+var _started_ms := -100000
 var _cd_label: Label = null
 # De multiplayer-race die nu loopt (leeg = gewone race): level, regel en de startvolgorde.
 var mp := {}
@@ -103,7 +104,8 @@ func send_lobby() -> void:
 
 # Host: aftellen starten (of stoppen). Na COUNTDOWN_MS start de race vanzelf (zie _process).
 func toggle_countdown() -> void:
-    if not net().is_host():
+    # niet vlak na een start (de race laadt nog): anders telt de volgende al af tijdens het rijden
+    if not net().is_host() or not _in_menu() or Time.get_ticks_msec() - _started_ms < 3000:
         return
     lobby["at"] = 0.0 if countdown_left() >= 0.0 else net().server_time_ms() + COUNTDOWN_MS
     send_lobby()
@@ -187,6 +189,7 @@ func _begin_mp(msg: Dictionary) -> void:
     for x in msg.get("grid", []):
         grid.append(int(x))
     lobby["at"] = 0.0
+    _started_ms = Time.get_ticks_msec()
     mp = {"level": int(msg["level"]), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "grid": grid}
     start_level(int(msg["level"]))
 
