@@ -1053,7 +1053,7 @@ func _refresh_together() -> void:
         if left > 0.0:
             count = "Race start over %d..." % ceili(left)
         elif left == 0.0 and not wait.is_empty():
-            count = "Wacht op %s (even weg)..." % ", ".join(wait)
+            count = "Wacht op %s..." % ", ".join(wait)
         elif left == 0.0:
             count = "Starten..."
         lobby_start.text = ("Stoppen  (%d)" % ceili(left) if left > 0.0 else "Stoppen") if left >= 0.0 else "Start de race"
@@ -1061,8 +1061,8 @@ func _refresh_together() -> void:
         lobby_count.visible = not host and count != ""
         if host and count != "":
             lobby_info.text = count
-        elif host and left < 0.0 and not wait.is_empty():
-            lobby_info.text = "%s is even weg. Start je nu, dan wacht de race tot die terug is (hooguit een minuut)." % ", ".join(wait)
+        elif host and left < 0.0 and (not Game.net().away.is_empty() or Game.busy.size() > 0):
+            lobby_info.text = "Nog niet iedereen is terug in de kamer. Start je nu, dan wacht de race op wie even weg is (hooguit een minuut) en op wie nog rijdt (hooguit 30 s)."
     if not Game.in_room():
         if not together_status.text.ends_with("..."):
             together_status.text = "Niet in een kamer."
@@ -1075,7 +1075,7 @@ func _refresh_together() -> void:
     ids.sort()
     for id in ids:
         lines.append("%d.  %s%s%s%s" % [id, net.players[id], "  (host)" if id == net.host_id else "",
-            "  ·  jij" if id == net.my_id else "", "  ·  even weg" if net.away.has(id) else ""])
+            "  ·  jij" if id == net.my_id else "", "  ·  even weg" if net.away.has(id) else ("  ·  rijdt nog" if Game.busy.has(id) else "")])
     together_players.text = "\n".join(lines)
 
 func _label(text: String, size: int, color: Color) -> Label:

@@ -26,6 +26,7 @@ signal message(from: int, msg: Dictionary)
 signal state(from: int, data: PackedByteArray)
 signal failed(reason: String)
 signal disconnected()
+var calm_until := 0                # tot dan geen lange haperingen als wegvallen tellen (laden)
 signal rejoined()            # terug op je eigen plek na een weggevallen verbinding
 
 const DEFAULT_SERVER := "https://parkstad-racer-mp.cliffwings.workers.dev"
@@ -154,7 +155,9 @@ func _process(delta: float) -> void:
 		_was_open = true
 		# lang stilgestaan (telefoon in een andere app) of al even geen antwoord op de pings:
 		# de verbinding is waarschijnlijk dood, ook al denkt de browser van niet
-		if delta > 2.0 or Time.get_ticks_msec() - _last_pong > PONG_TIMEOUT_MS:
+		if Time.get_ticks_msec() < calm_until:
+			_last_pong = maxi(_last_pong, Time.get_ticks_msec() - 2000)
+		elif delta > 2.0 or Time.get_ticks_msec() - _last_pong > PONG_TIMEOUT_MS:
 			ws.close()
 			_lost()
 			return

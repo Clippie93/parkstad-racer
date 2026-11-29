@@ -75,8 +75,13 @@ func net() -> Node:
         _net.message.connect(_on_net_message)
         _net.joined.connect(func(_id, _n):
             if _net.is_host():
-                send_lobby())
+                send_lobby()
+            if _busy_sent:
+                _send_busy())
+        _net.rejoined.connect(_send_busy)
+        _net.left.connect(func(id): busy.erase(id))
         _net.welcomed.connect(func(_id, _h, _p):
+            busy.clear()
             mp = {})
     return _net
 
@@ -93,6 +98,12 @@ const Sfx = preload("res://scripts/sfx.gd")
 var _cd_last := -1
 var _started_ms := -100000
 var _cd_label: Label = null
+# Wie in de kamer nog aan het rijden is (id -> true): de volgende race wacht daarop, tot
+# RACER_WAIT_MS na het aftellen; daarna start hij zonder hen (zij rijden gewoon hun race uit).
+var busy := {}
+var _busy_sent := false
+var _calm_frames := 0
+const RACER_WAIT_MS := 30000.0
 # De multiplayer-race die nu loopt (leeg = gewone race): level, regel en de startvolgorde.
 var mp := {}
 
@@ -117,14 +128,36 @@ func countdown_left() -> float:
         return -1.0
     return maxf((at - net().server_time_ms()) / 1000.0, 0.0)
 
-# Spelers die even weg zijn (verbinding kwijt): daar wacht de start op, tot ze terug zijn of
-# hun plek vervalt.
+# Spelers waar de start op wacht: wie even weg is (verbinding kwijt; tot hij terug is of zijn
+# plek vervalt) en wie de vorige race nog rijdt (hooguit RACER_WAIT_MS na het aftellen).
+# Elk als "naam (even weg)" / "naam (rijdt nog)".
 func waiting_for() -> Array:
     var names: Array = []
-    if in_room():
-        for id in net().away:
-            names.append(String(net().players.get(id, "speler %d" % id)))
+    if not in_room():
+        return names
+    for id in net().away:
+        names.append("%s (even weg)" % String(net().players.get(id, "speler %d" % id)))
+    if _racer_wait_left() > 0.0:
+        for id in busy:
+            if id != net().my_id and not net().away.has(id) and net().players.has(id):
+                names.append("%s (rijdt nog)" % String(net().players[id]))
     return names
+
+# Hoe lang de start nog op rijders wacht (ms), gerekend vanaf het einde van het aftellen.
+func _racer_wait_left() -> float:
+    var at: float = float(lobby.get("at", 0.0))
+    if at <= 0.0:
+        return 0.0
+    return maxf(at + RACER_WAIT_MS - net().server_time_ms(), 0.0)
+
+# Zelf in een multiplayer-race aan het rijden (laden, aftellen of racen)?
+func _driving_mp() -> bool:
+    var sc := get_tree().current_scene
+    return mp_active() and sc != null and sc.get("state") != null and sc.get("level") != null and int(sc.get("state")) <= 1
+
+func _send_busy() -> void:
+    if in_room():
+        net().send_json({"t": "busy", "on": _busy_sent})
 
 # Aftellen in de kamer: een deuntje bij het begin en piepjes bij 3, 2, 1, zodat je het hoort
 # als je even iets anders doet. Op het uitslagscherm van de vorige race staat het aftellen
@@ -168,7 +201,7 @@ func _countdown_feedback() -> void:
         if show:
             var wait := waiting_for()
             _cd_label.text = ("Volgende race start over %d..." % n if n > 0
-                else ("Wacht op %s (even weg)..." % ", ".join(wait) if not wait.is_empty() else "Volgende race start..."))
+                else ("Wacht op %s..." % ", ".join(wait) if not wait.is_empty() else "Volgende race start..."))
 
 func _in_menu() -> bool:
     var sc := get_tree().current_scene
@@ -178,7 +211,11 @@ func _in_menu() -> bool:
 func start_mp_race() -> void:
     if not net().is_host():
         return
-    var ids: Array = net().players.keys()
+    # wie nog rijdt (de wachttijd is om) doet niet mee; die rijdt zijn race gewoon uit
+    var ids: Array = []
+    for id in net().players.keys():
+        if id == net().my_id or not busy.has(id) or net().away.has(id):
+            ids.append(id)
     ids.sort()
     var msg := {"t": "start", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "grid": ids}
     net().send_json(msg)
@@ -197,8 +234,15 @@ func _on_net_message(_from: int, msg: Dictionary) -> void:
     match String(msg.get("t", "")):
         "lobby":
             lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "at": float(msg.get("at", 0.0))}
+        "busy":
+            if bool(msg.get("on", false)):
+                busy[_from] = true
+            else:
+                busy.erase(_from)
         "start":
             lobby["at"] = 0.0   # aftellen voorbij, ook voor wie niet meedoet
+            if _driving_mp():
+                return          # nog midden in je race: niet eruit trekken
             # alleen als je bij het startsein in de kamer zat
             if (msg.get("grid", []) as Array).has(float(net().my_id)) or (msg.get("grid", []) as Array).has(net().my_id):
                 _begin_mp(msg)
@@ -224,6 +268,20 @@ var _fps_t := 0.0
 
 func _process(delta: float) -> void:
     _countdown_feedback()
+    # zelf aan het rijden of niet: doorgeven (de host wacht met starten op wie nog rijdt)
+    if _net != null and in_room():
+        var d := _driving_mp()
+        if d != _busy_sent:
+            _busy_sent = d
+            _send_busy()
+        # laden van een level (en de eerste seconden erna) hapert soms lang: dat is geen
+        # weggevallen verbinding
+        var sc := get_tree().current_scene
+        if sc != null and sc.get("loading") == true:
+            _calm_frames = 30
+        if _calm_frames > 0:
+            _calm_frames -= 1
+            _net.calm_until = Time.get_ticks_msec() + 3000
     # host: aftellen voorbij en niemand meer even weg -> iedereen start
     if _net != null and _net.is_host() and countdown_left() == 0.0 and waiting_for().is_empty() and _in_menu():
         start_mp_race()
