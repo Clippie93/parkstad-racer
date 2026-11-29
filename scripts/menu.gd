@@ -952,12 +952,22 @@ i.addEventListener('input', function(){
   if (v.length == 4) { window.parkstadCode.go = 1; i.blur(); }
 });
 i.addEventListener('keydown', function(e){ if (e.key === 'Enter') { window.parkstadCode.go = 1; i.blur(); } });
-i.addEventListener('focus', function(){ window.parkstadCode.focus = 1; });
-i.addEventListener('blur', function(){ window.parkstadCode.focus = 0; window.scrollTo(0, 0); });
+// tijdens het typen zichtbaar bovenin (het toetsenbord bedekt het vakje van het spel)
+var hidden = i.style.cssText;
+var shown = 'position:fixed;display:block;z-index:20;left:50%;top:10px;transform:translateX(-50%);width:220px;height:52px;font-size:30px;font-weight:bold;letter-spacing:8px;text-align:center;border:3px solid #ffd34d;border-radius:10px;background:#111820;color:#ffd34d;caret-color:#ffd34d;outline:none;padding:0;margin:0;box-shadow:0 4px 20px rgba(0,0,0,.6)';
+i.placeholder = 'CODE';
+i.addEventListener('focus', function(){ window.parkstadCode.focus = 1; window.parkstadCodeBox = [i.style.left, i.style.top, i.style.width, i.style.height]; i.style.cssText = shown; });
+i.addEventListener('blur', function(){
+  window.parkstadCode.focus = 0;
+  var b = window.parkstadCodeBox || ['0px','0px','0px','0px'];
+  i.style.cssText = hidden; i.style.left = b[0]; i.style.top = b[1]; i.style.width = b[2]; i.style.height = b[3];
+  i.style.display = 'block'; window.scrollTo(0, 0);
+});
 document.body.appendChild(i);
 window.parkstadCodeInput = i;
 window.parkstadCodePlace = function(show, fx, fy, fw, fh, text){
   if (!show) { if (document.activeElement === i) i.blur(); i.style.display = 'none'; return; }
+  if (document.activeElement === i) return;
   var c = document.querySelector('canvas').getBoundingClientRect();
   i.style.left = (c.left + fx * c.width) + 'px'; i.style.top = (c.top + fy * c.height) + 'px';
   i.style.width = (fw * c.width) + 'px'; i.style.height = (fh * c.height) + 'px';
