@@ -311,7 +311,13 @@ func _on_joined(_id: int, _name: String) -> void:
 			if d.finished:
 				send_ai_finish(d)
 
+var gone := {}   # id -> {name, progress, lap}: tijdens deze race uit de kamer verdwenen
 func _on_left(id: int) -> void:
+	# wie tijdens de race de kamer verlaat (of wiens plek vervalt) blijft in de stand staan
+	# als "weg", met hoe ver hij kwam; zo springt de stand niet en zie je wat er gebeurde
+	if mp() and (Game.mp["grid"] as Array).has(id) and not finished.has(id):
+		var p: float = float(ghosts[id]["progress"]) if ghosts.has(id) else 0.0
+		gone[id] = {"name": name_of(id), "progress": p, "lap": int(ghosts[id]["lap"]) if ghosts.has(id) else 0}
 	_drop(id)
 
 func _ghost(id: int) -> Dictionary:
@@ -512,6 +518,11 @@ func rows() -> Array:
 	for id in Game.mp["grid"]:
 		var i := int(id)
 		if i == net.my_id:
+			continue
+		if gone.has(i):
+			var w: Dictionary = gone[i]
+			out.append({"name": String(w["name"]), "progress": float(w["progress"]), "finished": false,
+				"time": 0.0, "lap": int(w["lap"]), "start": race.START_S, "gone": true})
 			continue
 		var g: Dictionary = _ghost(i)
 		var done: bool = finished.has(i)

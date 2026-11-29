@@ -749,7 +749,7 @@ func lead_progress() -> float:
 	var p: float = player_progress()
 	if net_ghosts != null:
 		for row in net_ghosts.rows():
-			if not row.get("ai", false):
+			if not row.get("ai", false) and not row.get("gone", false):
 				p = maxf(p, float(row["progress"]))
 	return p
 
@@ -963,6 +963,8 @@ func standings() -> Array:
 			return finish_order.find(a["name"]) < finish_order.find(b["name"])
 		if a["finished"] != b["finished"]:
 			return a["finished"]
+		if a.get("gone", false) != b.get("gone", false):
+			return b.get("gone", false)   # wie weg is onderaan
 		return a["progress"] > b["progress"])
 	return rows
 
@@ -1399,7 +1401,10 @@ func _refresh_results() -> void:
 		var me: bool = row["name"] == PLAYER_NAME
 		var txt: String
 		var grey := false
-		if row["finished"]:
+		if row.get("gone", false):
+			txt = "weg"
+			grey = true
+		elif row["finished"]:
 			var t: float = float(row["time"])
 			txt = Game.format_time(t) if i == 0 else "+%.3f" % (t - leader_time)
 		else:
