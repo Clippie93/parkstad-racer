@@ -89,6 +89,9 @@ func net() -> Node:
 # in de kamer ziet zo dezelfde aftelling, en een nieuwe host neemt hem over.
 var lobby := {"level": 0, "rule": "own", "ai": 2, "at": 0.0}
 const COUNTDOWN_MS := 5000.0
+const Sfx = preload("res://scripts/sfx.gd")
+var _cd_last := -1
+var _cd_label: Label = null
 # De multiplayer-race die nu loopt (leeg = gewone race): level, regel en de startvolgorde.
 var mp := {}
 
@@ -120,6 +123,50 @@ func waiting_for() -> Array:
         for id in net().away:
             names.append(String(net().players.get(id, "speler %d" % id)))
     return names
+
+# Aftellen in de kamer: een deuntje bij het begin en piepjes bij 3, 2, 1, zodat je het hoort
+# als je even iets anders doet. Op het uitslagscherm van de vorige race staat het aftellen
+# ook in beeld. Tijdens het rijden zelf niet (geen piepjes en tekst door je race heen).
+func _countdown_feedback() -> void:
+    var left := countdown_left()
+    var sc := get_tree().current_scene
+    var driving: bool = sc != null and sc.get("state") != null and sc.get("level") != null and int(sc.get("state")) <= 1
+    var n: int = ceili(left) if left > 0.0 else (0 if left == 0.0 else -1)
+    if n != _cd_last:
+        if not driving:
+            if n > 3 and (_cd_last < 0 or _cd_last == 0):
+                Sfx.play(self, "lap", -2.0)
+            elif n >= 1 and n <= 3:
+                Sfx.play(self, "beep", -4.0)
+        _cd_last = n
+    var show: bool = left >= 0.0 and not driving and not _in_menu()
+    if show and _cd_label == null:
+        var layer := CanvasLayer.new()
+        layer.layer = 50
+        add_child(layer)
+        _cd_label = Label.new()
+        _cd_label.add_theme_font_size_override("font_size", 26)
+        _cd_label.add_theme_color_override("font_color", Color("ffd34d"))
+        var bg := StyleBoxFlat.new()
+        bg.bg_color = Color(0.06, 0.08, 0.1, 0.85)
+        bg.set_corner_radius_all(8)
+        bg.content_margin_left = 18
+        bg.content_margin_right = 18
+        bg.content_margin_top = 6
+        bg.content_margin_bottom = 6
+        _cd_label.add_theme_stylebox_override("normal", bg)
+        _cd_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        _cd_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+        _cd_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+        _cd_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+        _cd_label.offset_bottom = -28
+        layer.add_child(_cd_label)
+    if _cd_label != null:
+        _cd_label.visible = show
+        if show:
+            var wait := waiting_for()
+            _cd_label.text = ("Volgende race start over %d..." % n if n > 0
+                else ("Wacht op %s (even weg)..." % ", ".join(wait) if not wait.is_empty() else "Volgende race start..."))
 
 func _in_menu() -> bool:
     var sc := get_tree().current_scene
@@ -173,6 +220,7 @@ const CALM_FPS := 30
 var _fps_t := 0.0
 
 func _process(delta: float) -> void:
+    _countdown_feedback()
     # host: aftellen voorbij en niemand meer even weg -> iedereen start
     if _net != null and _net.is_host() and countdown_left() == 0.0 and waiting_for().is_empty() and _in_menu():
         start_mp_race()
