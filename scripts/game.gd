@@ -92,7 +92,8 @@ func net() -> Node:
 # 2 = normaal, 3 = moeilijk); de host rekent ze uit en stuurt hun posities door.
 # "at": servertijd (ms) waarop de host de race start; 0 = niet aan het aftellen. Iedereen
 # in de kamer ziet zo dezelfde aftelling, en een nieuwe host neemt hem over.
-var lobby := {"level": 0, "rule": "own", "ai": 2, "at": 0.0}
+# "bump": botsen tegen de andere spelers (aan) of door elkaar heen rijden (uit).
+var lobby := {"level": 0, "rule": "own", "ai": 2, "at": 0.0, "bump": true}
 const COUNTDOWN_MS := 5000.0
 const Sfx = preload("res://scripts/sfx.gd")
 var _cd_last := -1
@@ -111,7 +112,7 @@ func mp_active() -> bool:
     return not mp.is_empty() and in_room()
 
 func send_lobby() -> void:
-    net().send_json({"t": "lobby", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "at": float(lobby.get("at", 0.0))})
+    net().send_json({"t": "lobby", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "at": float(lobby.get("at", 0.0)), "bump": bool(lobby.get("bump", true))})
 
 # Host: aftellen starten (of stoppen). Na COUNTDOWN_MS start de race vanzelf (zie _process).
 func toggle_countdown() -> void:
@@ -217,7 +218,7 @@ func start_mp_race() -> void:
         if id == net().my_id or not busy.has(id) or net().away.has(id):
             ids.append(id)
     ids.sort()
-    var msg := {"t": "start", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "grid": ids}
+    var msg := {"t": "start", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "bump": bool(lobby.get("bump", true)), "grid": ids}
     net().send_json(msg)
     _begin_mp(msg)
 
@@ -227,13 +228,13 @@ func _begin_mp(msg: Dictionary) -> void:
         grid.append(int(x))
     lobby["at"] = 0.0
     _started_ms = Time.get_ticks_msec()
-    mp = {"level": int(msg["level"]), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "grid": grid}
+    mp = {"level": int(msg["level"]), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "bump": bool(msg.get("bump", false)), "grid": grid}
     start_level(int(msg["level"]))
 
 func _on_net_message(_from: int, msg: Dictionary) -> void:
     match String(msg.get("t", "")):
         "lobby":
-            lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "at": float(msg.get("at", 0.0))}
+            lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "at": float(msg.get("at", 0.0)), "bump": bool(msg.get("bump", false))}
         "busy":
             if bool(msg.get("on", false)):
                 busy[_from] = true

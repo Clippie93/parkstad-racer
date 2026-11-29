@@ -36,6 +36,7 @@ var lobby_rule: OptionButton
 var lobby_ai: OptionButton
 var lobby_start: Button
 var lobby_count: Label
+var lobby_bump: OptionButton
 var lobby_info: Label
 var first_level: Button
 var help_box: VBoxContainer
@@ -775,7 +776,7 @@ func _together_page() -> Control:
     page.add_child(tag)
     var info := _label("Maak een kamer en geef de code aan je vrienden, of doe mee met hun code. De host " +
         "(wie de kamer maakte) kiest rechts het level, de auto's en of er tegenstanders van de computer " +
-        "meedoen, en start de race voor iedereen. Nog in de testfase: je rijdt door elkaar heen.", 17, Color("cfd3d6"))
+        "meedoen, en start de race voor iedereen. De host kiest ook of je tegen elkaar kunt botsen.", 17, Color("cfd3d6"))
     info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     info.custom_minimum_size = Vector2(780, 0)
     info.position = Vector2(LIST_X, Header.CONTENT_Y + 46.0)
@@ -856,12 +857,12 @@ func _together_page() -> Control:
         Game.lobby["rule"] = "equal" if idx == 1 else "own"
         Game.send_lobby())
     lobby_box.add_child(lobby_rule)
-    var al := _label("Tegenstanders van de computer", 18, Color("cfd3d6"))
+    var al := _label("Computer-tegenstanders", 18, Color("cfd3d6"))
     al.position = Vector2(0, 214)
     lobby_box.add_child(al)
     lobby_ai = OptionButton.new()
     lobby_ai.position = Vector2(0, 240)
-    lobby_ai.custom_minimum_size = Vector2(360, 44)
+    lobby_ai.custom_minimum_size = Vector2(220, 44)
     lobby_ai.add_theme_font_size_override("font_size", 18)
     for t in ["Geen", "Makkelijk", "Normaal", "Moeilijk"]:
         lobby_ai.add_item(t)
@@ -869,6 +870,20 @@ func _together_page() -> Control:
         Game.lobby["ai"] = idx
         Game.send_lobby())
     lobby_box.add_child(lobby_ai)
+    # botsen tegen de andere spelers, of door elkaar heen rijden
+    var bl := _label("Botsen", 18, Color("cfd3d6"))
+    bl.position = Vector2(240, 214)
+    lobby_box.add_child(bl)
+    lobby_bump = OptionButton.new()
+    lobby_bump.position = Vector2(240, 240)
+    lobby_bump.custom_minimum_size = Vector2(120, 44)
+    lobby_bump.add_theme_font_size_override("font_size", 18)
+    lobby_bump.add_item("Aan")
+    lobby_bump.add_item("Uit")
+    lobby_bump.item_selected.connect(func(idx: int):
+        Game.lobby["bump"] = idx == 0
+        Game.send_lobby())
+    lobby_box.add_child(lobby_bump)
     lobby_start = _card_button("Start de race", func():
         Game.toggle_countdown()
         _refresh_together())
@@ -1041,6 +1056,8 @@ func _refresh_together() -> void:
         lobby_level.disabled = not host
         lobby_rule.disabled = not host
         lobby_ai.disabled = not host
+        lobby_bump.disabled = not host
+        lobby_bump.select(0 if bool(Game.lobby.get("bump", true)) else 1)
         lobby_start.visible = host
         lobby_level.select(lobby_level.get_item_index(int(Game.lobby["level"])))
         lobby_rule.select(1 if String(Game.lobby["rule"]) == "equal" else 0)

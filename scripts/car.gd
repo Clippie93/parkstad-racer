@@ -416,9 +416,12 @@ func _resolve_collisions(forward: Vector3) -> void:
             continue
         var n := Vector3(normal.x, 0.0, normal.z).normalized()
         var other := hit.get_collider()
-        var is_car: bool = other is ArcadeCar or other is TrafficCar
+        var ghost: bool = other != null and other.get("net_vel") != null   # andere speler (samen racen)
+        var is_car: bool = other is ArcadeCar or other is TrafficCar or ghost
         var ov := Vector3.ZERO
-        if other is CharacterBody3D:
+        if ghost:
+            ov = other.net_vel
+        elif other is CharacterBody3D:
             ov = other.velocity
         else:
             ov = hit.get_collider_velocity()
@@ -462,6 +465,16 @@ func _resolve_collisions(forward: Vector3) -> void:
         impact_speed = maxf(impact_speed, into)
         var head_on: float = clampf(into / maxf(rel.length(), 0.1), 0.0, 1.0)
         var bounce: float = 0.0 if is_car else minf(into * WALL_BOUNCE, WALL_BOUNCE_MAX)
+        if ghost:
+            # spookauto van een andere speler: jij krijgt hier de helft, hij krijgt zijn
+            # helft op zijn eigen scherm (waar hij tegen jouw spookauto botst)
+            car_dv += n * into * 0.5
+            if not side_by_side:
+                var gtr: Vector3 = rel - n * rel.dot(n)
+                var gtrl: float = gtr.length()
+                if gtrl > 0.01:
+                    car_dv -= gtr / gtrl * minf(minf(gtrl, CAR_FRICTION * into), CAR_RUB * 2.0 * get_physics_process_delta_time()) * 0.5
+            continue
         if other is ArcadeCar and side_by_side:
             # Zij aan zij (zoals in het echt, twee auto's van 100 km/u die elkaar met de flank
             # raken): alleen een duw opzij, niemand verliest of wint snelheid. Wrijving langs

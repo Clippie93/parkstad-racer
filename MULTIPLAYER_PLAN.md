@@ -1,6 +1,6 @@
 # Plan: multiplayer (na v1.1)
 
-Stand: 29-11. Fase 0 t/m 2 zijn getest op de iPhone samen met Claude als speler op de Mac (28-11: soepel, alleen heel af en toe een klein tikje). Fase 3 is gebouwd en met twee spelers op de Mac via de echte server getest.
+Stand: 30-11. Fase 0 t/m 2 zijn getest op de iPhone samen met Claude als speler op de Mac (28-11: soepel, alleen heel af en toe een klein tikje). Fase 3 en het opnieuw verbinden uit fase 4 zijn op 29-11 op de iPhone getest (uitslag gelijk op beide schermen). Fase 4 is af op de iPhone-test met 8 spelers na; botsen tussen spelers is gebouwd (keuze van de host).
 
 ## Jouw keuzes (25-11)
 
@@ -139,7 +139,24 @@ is het waar mogelijk sneller.
    met `--var GRACE_MS:3000` ook het verlopen van de plek), en een race met twee bots via
    de lokale server waarin de gast 8 s stillag: zelfde nummer terug, racetijd van 10,0
    naar 18,6 s, uitslag op beide schermen gelijk.
-5. **Eventueel:** peer-to-peer (WebRTC) erbij, met de server als terugval.
+   **Kamer en start (29-11):** de host start met een aftelling van 5 s die iedereen ziet en
+   hoort (deuntje bij het begin, piepjes bij 3-2-1), ook onder de uitslag van de vorige race;
+   de host kan stoppen. De start wacht op wie "even weg" is (hooguit een minuut) en op wie
+   de vorige race nog rijdt (hooguit 30 s, daarna zonder hen: niemand wordt midden in een
+   race weggetrokken). Op de telefoon een codeveld van de browser zelf (hoofdletters, bij 4
+   letters meteen meedoen). Laden telt niet meer als weggevallen verbinding. Op het web
+   wordt het geluid na de achtergrond opnieuw gestart (liep op iOS anders achter).
+   **Getest met 8 (30-11):** 8 bots in één kamer via de lokale server: een 9e komt er niet
+   in (kamer vol), berichten 15 per seconde zonder gaten (10-30 ms oud), twee bots midden in
+   de race hard gestopt: na de bewaartijd weg, en in de stand en uitslag met hun naam
+   onderaan als "weg". De uitslag was bij alle 6 overgebleven bots tot op de honderdste
+   gelijk. **Nog te doen:** met 8 spelers op de iPhone (beeldjes per seconde met 7 auto's).
+   **Botsen (30-11):** de host kiest in de kamer "Botsen: aan/uit" (standaard aan). De
+   spookauto's hebben dan hetzelfde botsblok als een auto; wie botst krijgt op zijn eigen
+   scherm de helft van de duw, de ander krijgt zijn helft op zijn scherm. Een spookauto die
+   verspringt (reset met R) is een seconde doorzichtig. Nog uitproberen hoe het voelt.
+5. **Eventueel:** peer-to-peer (WebRTC) erbij, met de server als terugval. Lijkt niet
+   nodig: via de server is de vertraging 10-50 ms.
 
 ## Risico's
 

@@ -416,6 +416,7 @@ func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
 	n.visible = fresh and int(g["level"]) == Game.current_index and int(g["got"]) > 0 and racing
 	if not n.visible:
 		n.speed = 0.0
+		n.set_solid(false)
 		return
 	var ahead: float = clampf((now - float(g["t"])) / 1000.0, 0.0, PREDICT_MAX)
 	var target: Vector3 = g["p"] + g["v"] * ahead
@@ -423,10 +424,13 @@ func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
 		n.global_position = target
 		n.rotation.y = g["yaw"]
 		g["placed"] = true
+		n.jumped()
 	else:
 		n.global_position = n.global_position.lerp(target, k)
 		n.rotation.y = lerp_angle(n.rotation.y, g["yaw"], k)
 	n.speed = (g["v"] as Vector3).length()
+	n.net_vel = g["v"]
+	n.set_solid(bool(Game.mp.get("bump", false)))
 	var tilt: Node3D = n.get_node("Tilt")
 	tilt.rotation.x = lerpf(tilt.rotation.x, g["rx"], k)
 	tilt.rotation.z = lerpf(tilt.rotation.z, g["rz"], k)
