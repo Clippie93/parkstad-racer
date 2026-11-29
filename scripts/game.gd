@@ -85,7 +85,10 @@ func net() -> Node:
 # zonder upgrades, in de eigen kleur).
 # "ai": tegenstanders van de computer op de lege startplekken (0 = uit, 1 = makkelijk,
 # 2 = normaal, 3 = moeilijk); de host rekent ze uit en stuurt hun posities door.
-var lobby := {"level": 0, "rule": "own", "ai": 2}
+# "at": servertijd (ms) waarop de host de race start; 0 = niet aan het aftellen. Iedereen
+# in de kamer ziet zo dezelfde aftelling, en een nieuwe host neemt hem over.
+var lobby := {"level": 0, "rule": "own", "ai": 2, "at": 0.0}
+const COUNTDOWN_MS := 5000.0
 # De multiplayer-race die nu loopt (leeg = gewone race): level, regel en de startvolgorde.
 var mp := {}
 
@@ -93,7 +96,34 @@ func mp_active() -> bool:
     return not mp.is_empty() and in_room()
 
 func send_lobby() -> void:
-    net().send_json({"t": "lobby", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2))})
+    net().send_json({"t": "lobby", "level": int(lobby["level"]), "rule": String(lobby["rule"]), "ai": int(lobby.get("ai", 2)), "at": float(lobby.get("at", 0.0))})
+
+# Host: aftellen starten (of stoppen). Na COUNTDOWN_MS start de race vanzelf (zie _process).
+func toggle_countdown() -> void:
+    if not net().is_host():
+        return
+    lobby["at"] = 0.0 if countdown_left() >= 0.0 else net().server_time_ms() + COUNTDOWN_MS
+    send_lobby()
+
+# Seconden tot de start, of -1 als er niet wordt afgeteld.
+func countdown_left() -> float:
+    var at: float = float(lobby.get("at", 0.0))
+    if at <= 0.0 or not in_room():
+        return -1.0
+    return maxf((at - net().server_time_ms()) / 1000.0, 0.0)
+
+# Spelers die even weg zijn (verbinding kwijt): daar wacht de start op, tot ze terug zijn of
+# hun plek vervalt.
+func waiting_for() -> Array:
+    var names: Array = []
+    if in_room():
+        for id in net().away:
+            names.append(String(net().players.get(id, "speler %d" % id)))
+    return names
+
+func _in_menu() -> bool:
+    var sc := get_tree().current_scene
+    return sc == null or sc.get("level") == null
 
 # Host: iedereen in de kamer start dit level (ook de host zelf).
 func start_mp_race() -> void:
@@ -109,14 +139,16 @@ func _begin_mp(msg: Dictionary) -> void:
     var grid: Array = []
     for x in msg.get("grid", []):
         grid.append(int(x))
+    lobby["at"] = 0.0
     mp = {"level": int(msg["level"]), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "grid": grid}
     start_level(int(msg["level"]))
 
 func _on_net_message(_from: int, msg: Dictionary) -> void:
     match String(msg.get("t", "")):
         "lobby":
-            lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0))}
+            lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "at": float(msg.get("at", 0.0))}
         "start":
+            lobby["at"] = 0.0   # aftellen voorbij, ook voor wie niet meedoet
             # alleen als je bij het startsein in de kamer zat
             if (msg.get("grid", []) as Array).has(float(net().my_id)) or (msg.get("grid", []) as Array).has(net().my_id):
                 _begin_mp(msg)
@@ -141,6 +173,9 @@ const CALM_FPS := 30
 var _fps_t := 0.0
 
 func _process(delta: float) -> void:
+    # host: aftellen voorbij en niemand meer even weg -> iedereen start
+    if _net != null and _net.is_host() and countdown_left() == 0.0 and waiting_for().is_empty() and _in_menu():
+        start_mp_race()
     var fps: int = CALM_FPS
     var sc := get_tree().current_scene
     if sc != null and not get_tree().paused and "state" in sc and int(sc.get("state")) <= 1:

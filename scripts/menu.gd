@@ -35,6 +35,7 @@ var lobby_level: OptionButton
 var lobby_rule: OptionButton
 var lobby_ai: OptionButton
 var lobby_start: Button
+var lobby_count: Label
 var lobby_info: Label
 var first_level: Button
 var help_box: VBoxContainer
@@ -797,6 +798,8 @@ func _together_page() -> Control:
         # iOS laat bij een tekstveld in het spel geen toetsenbord zien: op het vakje tikken
         # opent het venstertje van de browser (net als bij de profielnaam)
         together_code.focus_mode = Control.FOCUS_NONE
+        JavaScriptBridge.eval(CODE_DOM_JS, true)
+        _code_dom = true
         together_code.gui_input.connect(func(e: InputEvent):
             # alleen de muisklik (een tik komt ook als muisklik binnen), anders twee keer
             if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -866,10 +869,17 @@ func _together_page() -> Control:
         Game.lobby["ai"] = idx
         Game.send_lobby())
     lobby_box.add_child(lobby_ai)
-    lobby_start = _card_button("Start de race", func(): Game.start_mp_race())
+    lobby_start = _card_button("Start de race", func():
+        Game.toggle_countdown()
+        _refresh_together())
     lobby_start.position = Vector2(0, 312)
     lobby_start.custom_minimum_size = Vector2(360, 56)
     lobby_box.add_child(lobby_start)
+    # aftellen voor de start (voor iedereen in de kamer; de host ziet het op de knop)
+    lobby_count = _label("", 28, Color("ffd34d"))
+    lobby_count.position = Vector2(0, 318)
+    lobby_count.custom_minimum_size = Vector2(360, 0)
+    lobby_box.add_child(lobby_count)
     lobby_info = _label("", 17, Color("8d96a0"))
     lobby_info.position = Vector2(0, 378)
     lobby_info.custom_minimum_size = Vector2(360, 0)
@@ -886,7 +896,7 @@ func _together_page() -> Control:
     net.room_created.connect(_on_room_created)
     net.failed.connect(_on_net_failed)
     var timer := Timer.new()
-    timer.wait_time = 1.0
+    timer.wait_time = 0.25
     timer.autostart = true
     timer.timeout.connect(func():
         if together_page.visible:
@@ -924,7 +934,75 @@ func _join_room() -> void:
     together_status.text = "Verbinden met %s..." % code
     Game.net().join(code, Game.player_name())
 
-# Telefoon (web): code vragen in het venstertje van de browser (daar komt het toetsenbord
+# Telefoon (web): over het codevakje ligt een onzichtbaar tekstveld van de browser zelf. Tik
+# je erop, dan opent iOS/Android meteen het toetsenbord, met hoofdletters aan
+# (autocapitalize). Wat je typt komt in het vakje van het spel; bij 4 letters of Enter doe je
+# meteen mee. (Een tekstveld van het spel zelf krijgt op iOS geen toetsenbord.)
+const CODE_DOM_JS := """(function(){
+if (window.parkstadCodeInput) return;
+var i = document.createElement('input');
+i.type = 'text'; i.setAttribute('autocapitalize', 'characters');
+i.setAttribute('autocomplete', 'off'); i.setAttribute('autocorrect', 'off'); i.spellcheck = false;
+i.setAttribute('enterkeyhint', 'go');
+i.style.cssText = 'position:fixed;display:none;z-index:20;opacity:0.02;font-size:16px;border:0;padding:0;margin:0;background:transparent;color:transparent;caret-color:transparent;outline:none';
+window.parkstadCode = {text: '', go: 0, focus: 0};
+i.addEventListener('input', function(){
+  var v = i.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  i.value = v; window.parkstadCode.text = v;
+  if (v.length == 4) { window.parkstadCode.go = 1; i.blur(); }
+});
+i.addEventListener('keydown', function(e){ if (e.key === 'Enter') { window.parkstadCode.go = 1; i.blur(); } });
+i.addEventListener('focus', function(){ window.parkstadCode.focus = 1; });
+i.addEventListener('blur', function(){ window.parkstadCode.focus = 0; window.scrollTo(0, 0); });
+document.body.appendChild(i);
+window.parkstadCodeInput = i;
+window.parkstadCodePlace = function(show, fx, fy, fw, fh, text){
+  if (!show) { if (document.activeElement === i) i.blur(); i.style.display = 'none'; return; }
+  var c = document.querySelector('canvas').getBoundingClientRect();
+  i.style.left = (c.left + fx * c.width) + 'px'; i.style.top = (c.top + fy * c.height) + 'px';
+  i.style.width = (fw * c.width) + 'px'; i.style.height = (fh * c.height) + 'px';
+  if (i.style.display == 'none') { i.value = text; window.parkstadCode.text = text; }
+  i.style.display = 'block';
+};
+})()"""
+var _code_dom := false
+var _code_place := ""
+
+func _process(_delta: float) -> void:
+    if not _code_dom:
+        return
+    var show: bool = together_page.visible and together_code.is_visible_in_tree() and not Game.in_room() and not _asking_code
+    var place := "0"
+    if show:
+        # in schermcoördinaten (ook als de pagina geschaald of gescrold is)
+        var xf: Transform2D = together_code.get_global_transform_with_canvas()
+        var a: Vector2 = xf * Vector2.ZERO
+        var b: Vector2 = xf * together_code.size
+        var vs: Vector2 = get_viewport().get_visible_rect().size
+        place = "1,%.4f,%.4f,%.4f,%.4f" % [a.x / vs.x, a.y / vs.y, (b.x - a.x) / vs.x, (b.y - a.y) / vs.y]
+    if place != _code_place:
+        _code_place = place
+        if show:
+            JavaScriptBridge.eval("window.parkstadCodePlace(true,%s,%s)" % [place.substr(2), JSON.stringify(together_code.text)], true)
+        else:
+            JavaScriptBridge.eval("window.parkstadCodePlace(false)", true)
+    if not show:
+        return
+    var st = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.parkstadCode)", true)))
+    if typeof(st) != TYPE_DICTIONARY:
+        return
+    var t := String(st.get("text", ""))
+    if t != together_code.text:
+        together_code.text = t
+    if int(st.get("go", 0)) == 1:
+        JavaScriptBridge.eval("window.parkstadCode.go = 0", true)
+        _join_room()
+
+func _exit_tree() -> void:
+    if _code_dom:
+        JavaScriptBridge.eval("window.parkstadCodePlace && window.parkstadCodePlace(false)", true)
+
+# Telefoon (web), als het tekstveld van de browser er niet is: code vragen in het venstertje van de browser (daar komt het toetsenbord
 # wel) en meteen meedoen.
 var _asking_code := false
 func _ask_code() -> void:
@@ -959,6 +1037,22 @@ func _refresh_together() -> void:
         lobby_ai.select(clampi(int(Game.lobby.get("ai", 0)), 0, 3))
         lobby_info.text = ("Iedereen in de kamer start tegelijk. Je verdient prijzengeld, maar geen medailles." if host
             else "De host kiest het level en start de race.")
+        var left: float = Game.countdown_left()
+        var wait: Array = Game.waiting_for()
+        var count := ""
+        if left > 0.0:
+            count = "Race start over %d..." % ceili(left)
+        elif left == 0.0 and not wait.is_empty():
+            count = "Wacht op %s (even weg)..." % ", ".join(wait)
+        elif left == 0.0:
+            count = "Starten..."
+        lobby_start.text = ("Stoppen  (%d)" % ceili(left) if left > 0.0 else "Stoppen") if left >= 0.0 else "Start de race"
+        lobby_count.text = count
+        lobby_count.visible = not host and count != ""
+        if host and count != "":
+            lobby_info.text = count
+        elif host and left < 0.0 and not wait.is_empty():
+            lobby_info.text = "%s is even weg. Start je nu, dan wacht de race tot die terug is (hooguit een minuut)." % ", ".join(wait)
     if not Game.in_room():
         if not together_status.text.ends_with("..."):
             together_status.text = "Niet in een kamer."
