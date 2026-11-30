@@ -960,6 +960,10 @@ func standings() -> Array:
 		rows.append_array(net_ghosts.rows())
 	rows.sort_custom(func(a, b):
 		if a["finished"] and b["finished"]:
+			# samen racen: op tijd (overal dezelfde klok); de berichten van wie finishte komen
+			# niet altijd in die volgorde binnen
+			if Game.mp_active() and float(a["time"]) != float(b["time"]):
+				return float(a["time"]) < float(b["time"])
 			return finish_order.find(a["name"]) < finish_order.find(b["name"])
 		if a["finished"] != b["finished"]:
 			return a["finished"]
@@ -1097,15 +1101,18 @@ func _process(delta: float) -> void:
 				_landmarks()
 				_update_hud()
 				return
+			var before: float = elapsed
 			elapsed += delta
 			race_clock += delta
-			# samen racen: de racetijd loopt met de klok van de server mee, ook als het spel
-			# even stillag (telefoon in een andere app); anders zou je tijd achterlopen
+			# samen racen: de racetijd is precies de klok van de server sinds GO, op elk scherm
+			# dezelfde (ook als het spel even stillag of haperde). Eerst mocht hij tot 0,5 s
+			# achterlopen; dan klopte de uitslag niet met de tijden van de anderen.
+			# Nooit terug in de tijd: loopt de eigen klok voor, dan even stilhouden.
 			if Game.mp_active() and net_ghosts != null and net_ghosts.go_at >= 0.0:
 				var real: float = (Game.net().server_time_ms() - net_ghosts.go_at) / 1000.0
-				if real > elapsed + 0.5:
-					race_clock += real - elapsed
-					elapsed = real
+				var e: float = maxf(before, real)
+				race_clock += e - elapsed
+				elapsed = e
 			if not Game.mp_active():
 				time_left -= delta
 				if time_left <= 0.0:

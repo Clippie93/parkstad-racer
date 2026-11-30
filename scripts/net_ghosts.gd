@@ -541,6 +541,11 @@ func rows() -> Array:
 				"time": float(ai_finished.get(nm, 0.0)), "lap": int(g["lap"]), "start": race.START_S, "ai": true})
 	return out
 
-# Plaats van wie al binnen is: aantal anderen (spelers en tegenstanders) dat eerder finishte + 1.
+# Plaats van wie net binnen is: aantal anderen (spelers en tegenstanders) met een snellere
+# tijd + 1 (alle tijden lopen op de klok van de server).
 func finish_position() -> int:
-	return race.finish_order.size() + 1
+	var n := 0
+	for row in race.standings():
+		if row["finished"] and String(row["name"]) != race.PLAYER_NAME and float(row["time"]) <= race.elapsed:
+			n += 1
+	return n + 1
