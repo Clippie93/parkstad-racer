@@ -150,6 +150,9 @@ func _update_camera(delta: float) -> void:
     if camera_last_pos.distance_to(global_position) > 15.0:
         camera_yaw = global_rotation.y
     camera_last_pos = global_position
+    if not ai and Input.is_action_pressed("look_back"):
+        _look_back_camera(space)
+        return
     if cam_hood:
         # motorkap: vast op de auto, geen vertraging en geen muurcontrole
         camera_yaw = global_rotation.y
@@ -193,6 +196,15 @@ func _update_camera(delta: float) -> void:
     view_direction.z = minf(view_direction.z, -0.01)
     camera.global_transform = Transform3D(cam_basis * Basis.looking_at(view_direction), global_position + cam_basis * eye)
 
+# Achteruitkijken (C of de knop ACHTER vasthouden): de camera staat net achter de auto op
+# dakhoogte en kijkt naar achteren, zoals een grote achteruitkijkspiegel (eerst stond hij
+# voor de auto, maar dan duwde een auto voor je hem tot vlak boven je dak).
+const LOOK_BACK_EYE := Vector3(0.0, 1.7, 2.4)
+func _look_back_camera(_space: PhysicsDirectSpaceState3D) -> void:
+    camera_yaw = global_rotation.y
+    var b := Basis(Vector3.UP, global_rotation.y)
+    camera.global_transform = Transform3D(b * Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, deg_to_rad(-6.0)), global_position + b * LOOK_BACK_EYE)
+
 func reset_to_start() -> void:
     global_transform = start_transform
     drive_speed = 0.0
@@ -201,6 +213,16 @@ func reset_to_start() -> void:
     velocity = Vector3.ZERO
     slipstream = 0.0
     camera_yaw = global_rotation.y
+
+# Terug naar het laatste checkpoint, met de camera er meteen goed achter (R, of van de
+# map gevallen).
+func respawn() -> void:
+    reset_to_start()
+    camera_fraction = 1.0
+    camera_obstruction_time = 0.0
+    camera_yaw = global_rotation.y
+    if camera != null:
+        _update_camera(get_physics_process_delta_time())
 
 # Acceleratie bij snelheid v: krachtig uit stilstand, slap vlak onder de topsnelheid.
 func accel_at(v: float) -> float:
@@ -215,11 +237,7 @@ func corner_speed(k: float) -> float:
 
 func _physics_process(delta: float) -> void:
     if not ai and Input.is_action_just_pressed("reset_car"):
-        reset_to_start()
-        camera_fraction = 1.0
-        camera_obstruction_time = 0.0
-        camera_yaw = global_rotation.y
-        _update_camera(delta)
+        respawn()
         return
 
     var throttle: float = ai_throttle if ai else Input.get_action_strength("accelerate")
@@ -550,8 +568,6 @@ func _resolve_collisions(forward: Vector3) -> void:
 # de helft van de botssnelheid eraf (de ander krijgt zijn helft op zijn eigen scherm), en
 # zolang ze overlappen een veer die je vloeiend wegduwt. Verder dan GHOST_MAX_DEPTH erin
 # gaat niet.
-const GHOST_HX := 0.925
-const GHOST_HZ := 1.925
 const GHOST_SPRING := 5.0       # per seconde: 0,1 m overlap -> 0,5 m/s uit elkaar
 const GHOST_RATE := 15.0        # zo snel (per seconde) volgt de snelheid de veer
 const GHOST_MAX_DEPTH := 0.45   # m
@@ -575,23 +591,14 @@ func _ghost_contacts(delta: float) -> void:
         d.y = 0.0
         if d.length_squared() > 25.0:
             continue
-        var gr: Vector3 = g.global_transform.basis.x
-        gr.y = 0.0
-        gr = gr.normalized()
-        var gf := Vector3(gr.z, 0.0, -gr.x)
-        var depth := INF
-        var n := Vector3.ZERO
-        for ax in [rt, fw, gr, gf]:
-            var a: Vector3 = ax
-            var o: float = GHOST_HX * (absf(a.dot(rt)) + absf(a.dot(gr))) + GHOST_HZ * (absf(a.dot(fw)) + absf(a.dot(gf))) - absf(d.dot(a))
-            if o <= 0.0:
-                depth = -1.0
-                break
-            if o < depth:
-                depth = o
-                n = a * (1.0 if d.dot(a) >= 0.0 else -1.0)
+        var ov: Array = NetGhostCar.overlap(self, g)
+        var depth: float = ov[0]
         if depth <= 0.0:
             continue
+        var n: Vector3 = ov[1]
+        var gf: Vector3 = -g.global_transform.basis.z
+        gf.y = 0.0
+        gf = gf.normalized()
         touch[g] = true
         # naast elkaar (ongeveer dezelfde kant op): alleen opzij, zoals bij de gewone auto's
         var lat: float = d.dot(rt)

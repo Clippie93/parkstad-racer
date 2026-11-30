@@ -300,6 +300,14 @@ func _process(delta: float) -> void:
         _fps_t = 1.0
         JavaScriptBridge.eval("window.parkstadFps = %d" % Engine.get_frames_per_second(), true)
 
+# Achteruitkijkspiegel bovenin het scherm (Instellingen).
+func rear_mirror() -> bool:
+    return bool(_cfg.get_value("settings", "rear_mirror", true))
+
+func set_rear_mirror(on: bool) -> void:
+    _cfg.set_value("settings", "rear_mirror", on)
+    _cfg.save(save_path)
+
 func battery_saver() -> bool:
     return bool(_cfg.get_value("settings", "battery_saver", false))
 

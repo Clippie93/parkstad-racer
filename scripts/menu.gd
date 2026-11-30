@@ -565,6 +565,15 @@ func _settings_page() -> Control:
             opt5.select(opt5.item_count - 1)
     opt5.item_selected.connect(func(idx: int): Game.set_camera_view(String(Game.CAMERA_VIEWS[idx][0])))
     page.add_child(opt5)
+    # achteruitkijkspiegel bovenin het scherm
+    var mir := CheckBox.new()
+    mir.text = "Spiegel"
+    mir.add_theme_font_size_override("font_size", 17)
+    _checkbox_look(mir)
+    mir.position = Vector2(1080, Header.CONTENT_Y + 280.0)
+    mir.button_pressed = Game.rear_mirror()
+    mir.toggled.connect(func(on: bool): Game.set_rear_mirror(on))
+    page.add_child(mir)
     # batterij sparen: 30 beeldjes per seconde en geen schaduwen
     var bat := CheckBox.new()
     bat.text = "Batterij sparen"
@@ -636,7 +645,7 @@ func _js_true(expr: String) -> bool:
 # Besturing-uitleg voor dit apparaat: toetsen, of de gekozen aanraakbesturing.
 func _controls_text() -> String:
     if not TouchControls.enabled():
-        return "Gas: pijltje omhoog / W\nRemmen en achteruit: pijltje omlaag / S\nSturen: pijltjes / A en D\nHandrem: spatie\nTerug naar checkpoint: R\nPauze: Esc\n\nCamera wissel je in het pauzemenu."
+        return "Gas: pijltje omhoog / W\nRemmen en achteruit: pijltje omlaag / S\nSturen: pijltjes / A en D\nHandrem: spatie\nTerug naar checkpoint: R\nAchteruitkijken: C (vasthouden)\nPauze: Esc\n\nCamera wissel je in het pauzemenu."
     var t: String
     match Game.touch_scheme():
         "tilt":
@@ -645,7 +654,7 @@ func _controls_text() -> String:
             t = "Gas gaat vanzelf.\nSturen: links op het scherm (linker- of rechtervlak).\nRechts onderin: remmen.\nRechts daarboven: handrem."
         _:
             t = "Sturen: joystick links.\nRechts: gas, rem en handrem."
-    return t + "\nBovenin: pauze en R (terug naar checkpoint).\n\nAndere besturing kies je bij Instellingen.\nCamera wissel je in het pauzemenu.\nTelefoon warm? Zet Batterij sparen aan."
+    return t + "\nBovenin: pauze en R (terug naar checkpoint);\ndaaronder ACHTER vasthouden om achteruit te kijken.\n\nAndere besturing kies je bij Instellingen.\nCamera wissel je in het pauzemenu.\nTelefoon warm? Zet Batterij sparen aan."
 
 func _help_page() -> Control:
     var page := Control.new()

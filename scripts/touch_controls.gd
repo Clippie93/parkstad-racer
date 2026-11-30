@@ -9,7 +9,8 @@ extends CanvasLayer
 #  - "tilt":  automatisch gas; kantel de telefoon om te sturen; links vasthouden = remmen,
 #             rechts vasthouden = handrem (zoals Asphalt en Real Racing).
 #  - "stick": zwevende joystick links, gas/rem/handrem-knoppen rechts.
-# Altijd: pauze (boven midden) en terug naar checkpoint (rechtsboven).
+# Altijd: pauze (boven midden), terug naar checkpoint (rechtsboven) en daaronder
+# achteruitkijken (vasthouden).
 
 const FILL := Color(1, 1, 1, 0.14)
 const FILL_DOWN := Color(0.95, 0.87, 0.4, 0.45)
@@ -47,6 +48,7 @@ func _ready() -> void:
 		_:
 			add_child(TapSteer.new())
 	_button("reset_car", Vector2(1215, 160), 44.0, "", "R")
+	_button("look_back", Vector2(1215, 262), 40.0, "", "ACHTER")
 	_button("ui_cancel", Vector2(640, 46), 36.0, "", "II")
 	_layout()
 	get_viewport().size_changed.connect(_layout)

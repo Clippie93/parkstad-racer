@@ -15,6 +15,7 @@ const DutchStreets = preload("res://scripts/levels/dutch_streets.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const CarAudio = preload("res://scripts/car_audio.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
+const RearMirror = preload("res://scripts/rear_mirror.gd")
 const StaticMerge = preload("res://scripts/static_merge.gd")
 
 # De 7 tegenstanders: naam, kleur en niveau (fractie van de ideale snelheid).
@@ -709,6 +710,32 @@ func _race_event(res: String, pos: int) -> void:
 		"slow": snappedf(100.0 * _ev_slow / _ev_frames, 0.01) if _ev_frames > 0 else 0.0,
 		"gpu": RenderingServer.get_video_adapter_name().substr(0, 60)})
 
+# Van de map gevallen (door de grond gezakt of ergens vanaf): na een halve seconde ver onder
+# de weg terug naar het laatste checkpoint, zoals met R. De plek gaat mee in de statistiek,
+# zodat we kunnen zien waar het gebeurt.
+const FALL_DEPTH := 8.0
+var _fall_t := 0.0
+func _fall_check(delta: float) -> void:
+	if car == null or level == null:
+		return
+	var road_y: float = level.route.pos_at(player_s).y
+	if car.global_position.y < road_y - FALL_DEPTH:
+		_fall_t += delta
+		if _fall_t > 0.5:
+			_fall_t = 0.0
+			var p: Vector3 = car.global_position
+			Game.web_event("fell", {"lvl": String(Game.current_level()["id"]), "mode": _ev_mode(),
+				"s": snappedf(player_s, 1.0), "x": snappedf(p.x, 0.1), "y": snappedf(p.y, 0.1), "z": snappedf(p.z, 0.1)})
+			print("van de map gevallen bij s=%.0f (%.1f, %.1f, %.1f)" % [player_s, p.x, p.y, p.z])
+			car.respawn()
+	else:
+		_fall_t = 0.0
+	var r = level.route
+	for d in rivals:
+		if d.car.global_position.y < r.pos_at(d.s).y - FALL_DEPTH:
+			d.car.start_transform = Transform3D(r.basis_at(d.s), r.pos_at(d.s) + r.right_at(d.s) * float(level.traffic_lanes[0]) + Vector3(0, 0.3, 0))
+			d.car.reset_to_start()
+
 func _ev_mode() -> String:
 	return "free" if free else ("mp" if Game.mp_active() else "race")
 
@@ -719,7 +746,8 @@ func _apply_player_car(c: ArcadeCar) -> void:
 	c.car_style = String(info["style"])
 	c.body_color = Game.car_paint(id)
 	c.stripe_color = info["stripe"]
-	c.race_number = 1
+	# samen racen: je spelernummer, zoals de anderen het op jouw auto zien (spookauto's krijgen ook hun nummer)
+	c.race_number = Game.net().my_id if Game.mp_active() and Game.net().my_id > 0 else 1
 	c.offroad = float(info.get("offroad", 0.0))
 	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
 		# samen racen met gelijke auto's: de John Hatchback zonder upgrades, in je eigen kleur
@@ -818,6 +846,12 @@ func _car() -> void:
 		rc.car_style = info[3]
 		rc.stripe_color = info[4]
 		rc.race_number = info[5]
+		if Game.mp_active():
+			# na de spelernummers, zodat geen twee auto's hetzelfde nummer hebben
+			var top := 0
+			for id in Game.mp["grid"]:
+				top = maxi(top, int(id))
+			rc.race_number = top + rival_i
 		_apply_stats(rc, rival_stats)
 		rc.transform = xf
 		rc.controls_enabled = false
@@ -1116,6 +1150,7 @@ func _process(delta: float) -> void:
 				var e: float = maxf(before, real)
 				race_clock += e - elapsed
 				elapsed = e
+			_fall_check(delta)
 			if not Game.mp_active():
 				time_left -= delta
 				if time_left <= 0.0:
@@ -1589,6 +1624,16 @@ func _hud() -> void:
 		add_child(touch_ui)
 		# de auto boven die teller in beeld houden (camera kijkt iets meer omlaag)
 		car.cam_raise = true
+	if Game.rear_mirror():
+		# achteruitkijkspiegel bovenin het midden (met aanraakknoppen onder de pauzeknop)
+		var mirror := RearMirror.new()
+		mirror.setup(car)
+		hud.add_child(mirror)
+		mirror.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		mirror.offset_left = -float(RearMirror.W + 8) * 0.5 + 50.0   # iets rechts: links staat de tijd
+		mirror.offset_right = float(RearMirror.W + 8) * 0.5 + 50.0
+		mirror.offset_top = 96.0 if touch_ui != null else 10.0
+		mirror.offset_bottom = mirror.offset_top + float(RearMirror.H + 8)
 	radio_label = _label("", Vector2(22, 168), 19, Color("9fd0ff"))
 	radio_label.add_theme_color_override("font_shadow_color", Color.BLACK)
 	radio_label.add_theme_constant_override("shadow_offset_x", 2)

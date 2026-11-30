@@ -44,6 +44,37 @@ func _physics_process(delta: float) -> void:
 	_last_pos = global_position
 	shown_vel = shown_vel.lerp(v, 0.5)
 
+# Overlap van twee auto's van bovenaf gezien (beide het botsblok van 1,85 x 3,85 m):
+# [diepte, richting van b naar a]; diepte <= 0 als ze elkaar niet raken.
+const HX := 0.925
+const HZ := 1.925
+static func overlap(a: Node3D, b: Node3D) -> Array:
+	var d: Vector3 = a.global_position - b.global_position
+	if absf(d.y) > 1.5:
+		return [-1.0, Vector3.ZERO]
+	d.y = 0.0
+	if d.length_squared() > 25.0:
+		return [-1.0, Vector3.ZERO]
+	var ar: Vector3 = a.global_transform.basis.x
+	ar.y = 0.0
+	ar = ar.normalized()
+	var af := Vector3(ar.z, 0.0, -ar.x)
+	var br: Vector3 = b.global_transform.basis.x
+	br.y = 0.0
+	br = br.normalized()
+	var bf := Vector3(br.z, 0.0, -br.x)
+	var depth := INF
+	var n := Vector3.ZERO
+	for ax in [ar, af, br, bf]:
+		var x: Vector3 = ax
+		var o: float = HX * (absf(x.dot(ar)) + absf(x.dot(br))) + HZ * (absf(x.dot(af)) + absf(x.dot(bf))) - absf(d.dot(x))
+		if o <= 0.0:
+			return [-1.0, Vector3.ZERO]
+		if o < depth:
+			depth = o
+			n = x * (1.0 if d.dot(x) >= 0.0 else -1.0)
+	return [depth, n]
+
 # Botsing in car.gd: de auto's mogen een stukje in elkaar (zachte botsing), maar zo zie
 # je dat niet: het beeld van de spookauto schuift net zo ver weg.
 func show_apart(v: Vector3) -> void:

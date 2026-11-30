@@ -417,6 +417,7 @@ func _process(delta: float) -> void:
 		_place(ghosts[id], in_race(id), now, k)
 	for g in ai:
 		_place(g, true, now, k)
+	_apart_ghosts()
 	if status != null:
 		var here := 1
 		for id in ghosts:
@@ -454,6 +455,22 @@ func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
 	var tilt: Node3D = n.get_node("Tilt")
 	tilt.rotation.x = lerpf(tilt.rotation.x, g["rx"], k)
 	tilt.rotation.z = lerpf(tilt.rotation.z, g["rz"], k)
+
+# Twee andere spelers die tegen elkaar botsen doen dat elk op hun eigen scherm; hier zijn
+# het allebei spookauto's die iets achterlopen, en dan schoven ze in elkaar. Net als bij
+# jouw eigen botsing (car.gd) het beeld van allebei de helft van de overlap opzij zetten.
+func _apart_ghosts() -> void:
+	var cs: Array = []
+	for c in cars():
+		if c.solid:
+			cs.append(c)
+	for i in cs.size():
+		for j in range(i + 1, cs.size()):
+			var ov: Array = GhostCar.overlap(cs[i], cs[j])
+			if float(ov[0]) > 0.0:
+				var half: Vector3 = (ov[1] as Vector3) * minf(float(ov[0]), 1.0) * 0.5
+				cs[i].show_apart(half)
+				cs[j].show_apart(-half)
 
 # Zichtbare spookauto's (spelers en tegenstanders van de host), voor de tegenstanders van
 # de computer en de slipstream.
