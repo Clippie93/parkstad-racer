@@ -1922,12 +1922,10 @@ func spawn_police(kmh: int, message := "", always := false) -> void:
 	var p = pc.get_node("PoliceDriver")
 	p.setup(self, pc, l, Game.difficulty() == 2)
 	police = p
-	var where: String = String(Game.current_level()["name"])
-	var wat: String = suspect()
-	if message != "":
-		police_radio("Meldkamer voor %s: %s" % [UNIT, message % [where, wat]], "%s, begrepen. Wij gaan ernaartoe met prio 1." % UNIT)
-	else:
-		police_radio("Meldkamer voor %s: %s geflitst met %d km/u in %s. Graag staande houden." % [UNIT, suspect(false), kmh, where], "%s, begrepen. Wij rijden aan met prio 1." % UNIT)
+	var where: String = place()
+	var what: String = message % where if message != "" else "Voertuig geflitst met %d km/u %s." % [kmh, where]
+	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Signalement: %s. Ik koppel je aan de melding." % [UNIT, what, suspect(false)],
+		"OC, %s, begrepen. Wij gaan kijken." % UNIT)
 
 # Portofoon in politiejargon (zoals op C2000): de meldkamer roept de eenheid op, de
 # eenheid antwoordt. Berichten wachten op hun beurt, zodat je ze allemaal kunt lezen.
@@ -1951,9 +1949,14 @@ func _radio_next() -> void:
 	var text: String = _radio_queue.pop_front()
 	radio_label.text = "PORTOFOON   " + text
 	# staat er nog meer klaar, dan iets sneller door, zodat het nieuws niet achterloopt
-	radio_timer = RADIO_SHOW if _radio_queue.is_empty() else 3.2
+	radio_timer = maxf(RADIO_SHOW if _radio_queue.is_empty() else 3.2, text.length() / 26.0)
 	# de meldkamer en de eenheid klinken elk anders
-	Sfx.play(self, "radio" if text.begins_with("Meldkamer") else "radio2", -7.0)
+	Sfx.play(self, "radio2" if text.begins_with("OC") else "radio", -7.0)
+
+# Waar het gebeurt: "in Heerlen", in de finale "op de Buitenring".
+func place() -> String:
+	var lv: Dictionary = Game.current_level()
+	return "op de Buitenring" if String(lv["id"]) == "finale" else "in " + String(lv["name"])
 
 # Signalement van jouw auto voor de portofoon: "een rode personenauto".
 func suspect(article := true) -> String:
@@ -1987,7 +1990,7 @@ static func color_word(c: Color) -> String:
 
 func police_caught() -> void:
 	police_cool = 25.0
-	police_radio("%s: voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit." % UNIT, "Meldkamer, begrepen.")
+	police_radio("OC, %s, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit." % UNIT, "%s, OC, begrepen." % UNIT)
 	if state != State.RACING:
 		return
 	var fine: int = _scaled(POLICE_FINE)
@@ -2000,9 +2003,9 @@ func police_escaped(earned := true) -> void:
 	police_cool = 25.0
 	if not earned:
 		# hij was nog vlak bij je: geen ontsnapping, de politie heeft een andere melding
-		police_radio("Meldkamer voor %s: prio 1-melding elders, breek de achtervolging af." % UNIT, "%s, begrepen. Wij breken af." % UNIT)
+		police_radio("%s, OC, over. Andere spoedmelding, breek de achtervolging af." % UNIT, "OC, %s, begrepen. Wij breken af." % UNIT)
 		return
-	police_radio("%s voor meldkamer: voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "Meldkamer, ontvangen. Signalement %s wordt uitgezet." % suspect(false))
+	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik zet het signalement uit." % UNIT)
 	if state != State.RACING:
 		return
 	cash_escape += POLICE_ESCAPE_BONUS
@@ -2062,7 +2065,7 @@ func rider_hit(kind: String) -> void:
 	time_left = maxf(0.0, time_left - CYCLIST_TIME)
 	Sfx.play(self, "fail", -3.0)
 	_big("%s AANGEREDEN!\n-%d s" % [who, int(CYCLIST_TIME)], 1.8, Color("ef5a4f"))
-	spawn_police(0, "aanrijding met " + ("een scooter" if kind == "scooter" else "een motorrijder") + " in %s, %s rijdt door. Graag staande houden.", true)
+	spawn_police(0, "Aanrijding met " + ("een scooter" if kind == "scooter" else "een motorrijder") + " %s, voertuig rijdt door.", true)
 
 func cyclist_hit() -> void:
 	if free:
@@ -2073,7 +2076,7 @@ func cyclist_hit() -> void:
 	time_left = maxf(0.0, time_left - CYCLIST_TIME)
 	Sfx.play(self, "fail", -3.0)
 	_big("FIETSER AANGEREDEN!\n-%d s" % int(CYCLIST_TIME), 1.8, Color("ef5a4f"))
-	spawn_police(0, "aanrijding met een fietser in %s, %s rijdt door. Graag staande houden.", true)
+	spawn_police(0, "Aanrijding met een fietser %s, voertuig rijdt door.", true)
 
 # Door rood gereden: net als een flitser omverrijden levert dat juist iets op (een
 # klein bedrag, want of het licht net rood is, is vooral geluk).
