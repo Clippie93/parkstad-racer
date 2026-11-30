@@ -752,6 +752,7 @@ func _apply_player_car(c: ArcadeCar) -> void:
 	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
 		# samen racen met gelijke auto's: de John Hatchback zonder upgrades, in je eigen kleur
 		var john: Dictionary = Game.Catalog.car("john")
+		c.body_color = Game.mp_paint()          # gekozen in de kamer
 		c.car_style = String(john["style"])
 		c.stripe_color = john["stripe"]
 		c.offroad = 0.0

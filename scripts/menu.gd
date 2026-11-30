@@ -37,6 +37,8 @@ var lobby_ai: OptionButton
 var lobby_start: Button
 var lobby_count: Label
 var lobby_bump: OptionButton
+var lobby_paint: Control          # lakkleur kiezen bij gelijke auto's
+var lobby_paint_sw: Array = []    # [knop, kleur]
 var lobby_info: Label
 var first_level: Button
 var help_box: VBoxContainer
@@ -904,6 +906,26 @@ func _together_page() -> Control:
     lobby_count.position = Vector2(0, 318)
     lobby_count.custom_minimum_size = Vector2(360, 0)
     lobby_box.add_child(lobby_count)
+    # gelijke auto's: iedereen kiest zelf een lakkleur (eigen garage: je eigen auto)
+    lobby_paint = Control.new()
+    lobby_paint.position = Vector2(0, 380)
+    lobby_paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    lobby_box.add_child(lobby_paint)
+    lobby_paint.add_child(_label("Jouw lakkleur", 18, Color("cfd3d6")))
+    var row := HBoxContainer.new()
+    row.position = Vector2(0, 28)
+    row.add_theme_constant_override("separation", 4)
+    lobby_paint.add_child(row)
+    for c in Game.Catalog.PAINTS:
+        var sw := Button.new()
+        sw.custom_minimum_size = Vector2(32, 32)
+        sw.focus_mode = Control.FOCUS_NONE
+        sw.pressed.connect(func():
+            Game.set_mp_paint(c)
+            _refresh_paint())
+        row.add_child(sw)
+        lobby_paint_sw.append([sw, c])
+    _refresh_paint()
     lobby_info = _label("", 17, Color("8d96a0"))
     lobby_info.position = Vector2(0, 378)
     lobby_info.custom_minimum_size = Vector2(360, 0)
@@ -927,6 +949,19 @@ func _together_page() -> Control:
             _refresh_together())
     page.add_child(timer)
     return page
+
+# Vakjes van de lakkleur: de gekozen kleur met een witte rand.
+func _refresh_paint() -> void:
+    var cur: Color = Game.mp_paint()
+    for e in lobby_paint_sw:
+        var sb := StyleBoxFlat.new()
+        sb.bg_color = e[1]
+        sb.set_corner_radius_all(4)
+        if (e[1] as Color).is_equal_approx(cur):
+            sb.border_color = Color.WHITE
+            sb.set_border_width_all(3)
+        for st in ["normal", "hover", "pressed", "focus"]:
+            (e[0] as Button).add_theme_stylebox_override(st, sb)
 
 func _on_lobby_message(_from: int, msg: Dictionary) -> void:
     if String(msg.get("t", "")) == "lobby":
@@ -1070,6 +1105,8 @@ func _refresh_together() -> void:
         lobby_start.visible = host
         lobby_level.select(lobby_level.get_item_index(int(Game.lobby["level"])))
         lobby_rule.select(1 if String(Game.lobby["rule"]) == "equal" else 0)
+        lobby_paint.visible = String(Game.lobby["rule"]) == "equal"
+        lobby_info.position.y = 452.0 if lobby_paint.visible else 378.0
         lobby_ai.select(clampi(int(Game.lobby.get("ai", 0)), 0, 3))
         lobby_info.text = ("Iedereen in de kamer start tegelijk. Je verdient prijzengeld, maar geen medailles." if host
             else "De host kiest het level en start de race.")

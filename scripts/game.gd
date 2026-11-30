@@ -77,8 +77,12 @@ func net() -> Node:
             if _net.is_host():
                 send_lobby()
             if _busy_sent:
-                _send_busy())
-        _net.rejoined.connect(_send_busy)
+                _send_busy()
+            _send_name())
+        _net.rejoined.connect(func():
+            _send_busy()
+            _send_name())
+        _net.welcomed.connect(func(_id, _h, _p): _send_name())
         _net.left.connect(func(id): busy.erase(id))
         _net.welcomed.connect(func(_id, _h, _p):
             busy.clear()
@@ -155,6 +159,21 @@ func _racer_wait_left() -> float:
 func _driving_mp() -> bool:
     var sc := get_tree().current_scene
     return mp_active() and sc != null and sc.get("state") != null and sc.get("level") != null and int(sc.get("state")) <= 1
+
+# Je naam in de kamer. De server kent alleen de naam van toen je binnenkwam; wie zijn naam
+# daarna verandert (profiel hernoemd of gewisseld) stuurt hem zelf door, en ook opnieuw als
+# er iemand bijkomt (die kreeg van de server nog de oude naam).
+func _send_name() -> void:
+    if _net == null or _net.my_id == 0:
+        return
+    var n := player_name()
+    _net.player_name = n                       # ook bij opnieuw verbinden
+    _net.players[_net.my_id] = n
+    _net.send_json({"t": "name", "name": n})
+
+func _name_changed() -> void:
+    if in_room():
+        _send_name()
 
 func _send_busy() -> void:
     if in_room():
@@ -235,6 +254,10 @@ func _on_net_message(_from: int, msg: Dictionary) -> void:
     match String(msg.get("t", "")):
         "lobby":
             lobby = {"level": int(msg.get("level", 0)), "rule": String(msg.get("rule", "own")), "ai": int(msg.get("ai", 0)), "at": float(msg.get("at", 0.0)), "bump": bool(msg.get("bump", false))}
+        "name":
+            var nm := String(msg.get("name", "")).strip_edges().left(20)
+            if nm != "" and net().players.has(_from):
+                net().players[_from] = nm
         "busy":
             if bool(msg.get("on", false)):
                 busy[_from] = true
@@ -553,6 +576,7 @@ func select_slot(i: int) -> void:
     slot = i
     _cfg.set_value("settings", "slot", i)
     _cfg.save(save_path)
+    _name_changed()
 
 func _erase_slot(i: int) -> void:
     for name in PROFILE_SECTIONS:
@@ -568,11 +592,14 @@ func create_slot(i: int, name: String) -> void:
     slot = i
     _cfg.set_value("settings", "slot", i)
     _save()
+    _name_changed()
 
 func rename_slot(i: int, name: String) -> void:
     if slot_exists(i):
         _cfg.set_value(_sec("profile", i), "name", _clean_name(name, i))
         _cfg.save(save_path)
+        if i == slot:
+            _name_changed()
 
 # Wist een profiel. Was het het actieve profiel, dan wordt een ander gekozen (of een nieuw
 # leeg profiel gemaakt als er geen meer over is).
@@ -751,6 +778,15 @@ func car_paint(car_id: String) -> Color:
     if c.is_equal_approx(Color("2b2b2e")):
         return Catalog.car(car_id)["color"]
     return c
+
+# Samen racen met gelijke auto's: je eigen lakkleur voor de John Hatchback (gekozen in de
+# kamer). Nog niets gekozen: de kleur van je auto uit de garage.
+func mp_paint() -> Color:
+    return _cfg.get_value(_sec("profile"), "mp_paint", car_paint(selected_car()))
+
+func set_mp_paint(c: Color) -> void:
+    _cfg.set_value(_sec("profile"), "mp_paint", c)
+    _cfg.save(save_path)
 
 func set_car_paint(car_id: String, c: Color) -> void:
     _cfg.set_value(_sec("paint"), car_id, c)

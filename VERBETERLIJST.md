@@ -105,6 +105,11 @@ Uit jouw eigen testritten.
 | Finale (jouw opmerking, 23-11) | ~~Checkpointnamen klopten niet met de bezienswaardigheden~~ **opgelost 23-11** | Volgorde langs de ring nu: Kerkrade (stadion, Rolduc), Heerlen (ON I), Landgraaf (Pinkpop, SnowWorld), Brunssum (Gregoriuskerk), Simpelveld (station en stoomtrein, nieuw checkpoint), Beekdaelen (Terborgh), Voerendaal (Cortenbach); elk checkpoint net na zijn bezienswaardigheden, stadsranden bij hun eigen stuk. De Schinveldse bossen met de AWACS liggen nog bij start/finish (tussen Voerendaal en Kerkrade). |
 | Alle levels | Verdeling bezienswaardigheden nalopen | Sinds de rondjes hebben alle gemeente-levels een terugweg zonder bezienswaardigheden. Dezelfde controle als bij Heerlen per level. |
 
+## Later: replay om bugs te analyseren (jouw idee, 30-11)
+- Tijdens elke race steeds de laatste 60 s onthouden (20x per seconde): je eigen auto (plek, richting, snelheid, gas/rem/sturen, op de grond), alle andere auto's, en gebeurtenissen (botsingen, palen, R, van de map vallen, verbinding weg/terug, ping, fps), plus versie, level en toestel.
+- Knop "Replay opslaan" in het pauzemenu, en automatisch opslaan als je van de map valt. Opslaan op de multiplayer-server (Cloudflare-opslag, server opnieuw uitrollen); je krijgt een korte code (bijv. R-7KQX) die je aan Claude stuurt.
+- Eerst een afspeelhulpmiddel voor Claude (in het echte level, camera vanuit elke hoek); later eventueel een replay-kijker in het spel zelf.
+
 ## Geld, auto's kopen en upgrades (eerste versie 19-11)
 - Gebouwd: prijzengeld, flitspaalbonus, boetes, garage met 5 auto's, 4 upgrades in 3 niveaus en lakkleuren. Nog af te stellen na jouw testritten: bedragen, prijzen, en hoe veel sterker de tegenstanders per level worden.
 
