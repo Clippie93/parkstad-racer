@@ -141,6 +141,10 @@ func _send_ai_state() -> void:
 func send_rider(i: int) -> void:
 	net.send_json({"t": "rider", "i": i, "level": Game.current_index})
 
+# Lantaarnpaal omver: bij iedereen omvallen (zelfde level, zelfde nummer).
+func send_lamp(i: int, dir: Vector3) -> void:
+	net.send_json({"t": "lamp", "i": i, "level": Game.current_index, "dx": dir.x, "dz": dir.z})
+
 # Flitspaal omver: bij iedereen omvallen.
 func send_camera(pos: Vector3, dir: Vector3, who: String) -> void:
 	net.send_json({"t": "cam", "x": pos.x, "z": pos.z, "dx": dir.x, "dz": dir.z, "who": who})
@@ -184,6 +188,10 @@ func _on_message(from: int, msg: Dictionary) -> void:
 			return
 		"cam":
 			_on_camera(msg)
+			return
+		"lamp":
+			if int(msg.get("level", -1)) == Game.current_index and race.level.get("lamps") != null:
+				race.level.lamps.knock(int(msg.get("i", -1)), Vector3(float(msg.get("dx", 0.0)), 0.0, float(msg.get("dz", 0.0))))
 			return
 		"rider":
 			if int(msg.get("level", -1)) == Game.current_index:

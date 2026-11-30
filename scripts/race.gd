@@ -193,6 +193,9 @@ func _ready() -> void:
 	_checkpoints()
 	if level.has_method("solid_trees"):
 		level.solid_trees()
+	if level.get("lamps") != null:
+		level.lamps.finish()
+		level.lamps.race = self
 	StaticMerge.merge(level)
 	_cull_details(level)
 	_ev_mark("auto")
@@ -1769,6 +1772,11 @@ func camera_net_knock(cam: Node3D, dir: Vector3, body: Node) -> void:
 		return
 	var who: String = Game.player_name() if body == car else racer_name(body)
 	net_ghosts.send_camera(cam.global_position, dir, who)
+
+# Samen racen: een lantaarnpaal die hier omver ging, valt bij de anderen ook om.
+func lamp_net_knock(i: int, dir: Vector3) -> void:
+	if net_ghosts != null and Game.mp_active():
+		net_ghosts.send_lamp(i, dir)
 
 # Samen racen: een scooter of motor die hier valt, valt bij de anderen ook.
 func rider_net_hit(rider: Node) -> void:

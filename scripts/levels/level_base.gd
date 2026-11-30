@@ -8,6 +8,7 @@ extends Node3D
 const Kit = preload("res://scripts/build_kit.gd")
 const Houses = preload("res://scripts/levels/houses.gd")
 const Route = preload("res://scripts/route.gd")
+const Lampposts = preload("res://scripts/levels/lampposts.gd")
 
 const ROAD_GRAY := Color("3a3e44")
 const SIDEWALK := Color("9b9a90")
@@ -27,6 +28,7 @@ var seed_value := 1
 var town_s: Array = []           # afstanden langs de route met bebouwing (= bebouwde kom)
 var town_sign_s: Array = []      # afstanden van de plaatsnaamborden (daar geen ander bord)
 var lamp_points: Array = []      # voeten van de lantaarnpalen (borden niet ertegenaan zetten)
+var lamps = null                 # Lampposts (alle lantaarnpalen, zie lampposts.gd)
 var road_hw := 7.0                 # halve wegbreedte
 var laps := 1                      # aantal ronden (alleen zinvol op een gesloten route)
 var dual := false                  # gescheiden weg (2x2) met middenberm en vangrail
@@ -498,22 +500,15 @@ func _murals(by_kind: Dictionary) -> void:
         mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         add_child(mmi)
 
-# Nederlandse lantaarnpaal: slanke lichtgrijze mast van 8 m met een zwarte voet en een
-# paar naden, bovenop een platte, donkergrijze armatuur die iets schuin naar de weg wijst.
-# De mast is massief: ertegenaan rijden kost snelheid.
+# Lantaarnpaal (zie lampposts.gd: allemaal samen getekend, en ze vallen om als je er hard
+# tegenaan rijdt).
 func lamppost(p: Vector3, to_road: Vector3) -> void:
     lamp_points.append(p)
-    var pole := Color("b7bbb8")
-    Kit.cyl(self, "Lamppost", p + Vector3(0, 4.0, 0), 0.1, 0.065, 8.0, pole, 8, "y", true)
-    Kit.cyl(self, "Lamppost foot", p + Vector3(0, 0.45, 0), 0.12, 0.12, 0.9, Color("26282a"), 8)
-    for y in [3.2, 5.6]:
-        Kit.cyl(self, "Lamppost joint", p + Vector3(0, y, 0), 0.095, 0.095, 0.08, Color("9ea29f"), 8)
-    var d: Vector3 = Vector3(to_road.x, 0, to_road.z).normalized()
-    var b := Basis.looking_at(d, Vector3.UP) * Basis(Vector3.RIGHT, deg_to_rad(10.0))
-    var head := Kit.box(self, "Lamp head", p + Vector3(0, 8.05, 0) + d * 0.32, Vector3(0.34, 0.11, 0.85), Color("4a4f52"))
-    head.basis = b
-    var lens := Kit.box(self, "Lamp lens", p + Vector3(0, 7.99, 0) + d * 0.36, Vector3(0.26, 0.02, 0.6), Color("e8e2ba"))
-    lens.basis = b
+    if lamps == null:
+        lamps = Lampposts.new()
+        lamps.name = "Lampposts"
+        add_child(lamps)
+    lamps.add(p, to_road)
 
 func street_sign(text: String, pos: Vector3, color := Color("f4f5e9")) -> void:
     # Een bezienswaardigheid met een eigen checkpoint heeft geen los bordje nodig: de naam

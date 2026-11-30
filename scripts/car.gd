@@ -396,6 +396,8 @@ const CAR_RUB := 7.0
 const SIDE_BY_SIDE_ANGLE := 35.0
 const SIDE_BY_SIDE_LAT := 1.3
 const SIDE_BY_SIDE_LON := 3.6   # verder voor/achter (lengte ~3,85 m) is een tik achterop
+const LAMP_BREAK_SPEED := 4.0   # m/s (~15 km/u): harder en de lantaarnpaal knakt af
+const LAMP_KEEP := 0.7          # zoveel snelheid hou je over als je er een omver rijdt
 const STEP_OUT_MAX := 0.4       # m
 const STEP_OUT_MEMORY := 12     # frames dat de laatste muur onthouden wordt
 var wall_n := Vector3.ZERO      # normaal en een punt van de muur waar je langs schuurt
@@ -410,6 +412,7 @@ func _resolve_collisions(forward: Vector3) -> void:
     var turned := false
     var step_out := 0.0
     var side_wall := false
+    var lamp_hit := 0.0
     wall_age += 1
     for i in get_slide_collision_count():
         var hit := get_slide_collision(i)
@@ -418,6 +421,14 @@ func _resolve_collisions(forward: Vector3) -> void:
             continue
         var n := Vector3(normal.x, 0.0, normal.z).normalized()
         var other := hit.get_collider()
+        if other != null and other.has_meta("lamp_i") and motion.length() > LAMP_BREAK_SPEED:
+            # lantaarnpaal: knakt af en valt om (zie lampposts.gd); je verliest snelheid
+            var lamps = other.get_meta("lamps")
+            if is_instance_valid(lamps) and lamps.knock(int(other.get_meta("lamp_i")), motion):
+                lamp_hit = maxf(lamp_hit, motion.length())
+                if lamps.race != null and lamps.race.has_method("lamp_net_knock"):
+                    lamps.race.lamp_net_knock(int(other.get_meta("lamp_i")), motion)
+            continue
         var is_car: bool = other is ArcadeCar or other is TrafficCar
         var ov := Vector3.ZERO
         if other is CharacterBody3D:
@@ -516,6 +527,11 @@ func _resolve_collisions(forward: Vector3) -> void:
         slide.y = 0.0
         if car_dv != Vector3.ZERO:
             _take_push(car_dv)
+
+    if lamp_hit > 0.0:
+        drive_speed *= LAMP_KEEP
+        slide *= LAMP_KEEP
+        impact_speed = maxf(impact_speed, lamp_hit * (1.0 - LAMP_KEEP) + BUMP_MIN_SPEED)
 
     if impact_speed > BUMP_MIN_SPEED:
         bump_count += 1
