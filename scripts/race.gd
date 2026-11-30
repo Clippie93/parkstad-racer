@@ -465,8 +465,13 @@ func _prewarm() -> void:
 			t.modulate = Color(1, 1, 1, 0.01)
 			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			text_layer.add_child(t)
+	# de spiegel tekent met een eigen camera: die laat ik ook even naar alles kijken
+	if mirror != null:
+		mirror.prewarm_view = hold
 	for i in 8:
 		await get_tree().process_frame
+	if mirror != null:
+		mirror.prewarm_view = null
 	for n in nodes:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -714,6 +719,7 @@ func _race_event(res: String, pos: int) -> void:
 # de weg terug naar het laatste checkpoint, zoals met R. De plek gaat mee in de statistiek,
 # zodat we kunnen zien waar het gebeurt.
 const FALL_DEPTH := 8.0
+var mirror = null    # achteruitkijkspiegel (rear_mirror.gd), als die aan staat
 var _fall_t := 0.0
 func _fall_check(delta: float) -> void:
 	if car == null or level == null:
@@ -1627,7 +1633,7 @@ func _hud() -> void:
 		car.cam_raise = true
 	if Game.rear_mirror():
 		# achteruitkijkspiegel bovenin het midden (met aanraakknoppen onder de pauzeknop)
-		var mirror := RearMirror.new()
+		mirror = RearMirror.new()
 		mirror.setup(car)
 		hud.add_child(mirror)
 		mirror.set_anchors_preset(Control.PRESET_CENTER_TOP)
