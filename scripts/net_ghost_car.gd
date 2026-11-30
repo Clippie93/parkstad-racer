@@ -19,6 +19,9 @@ var for_car = null               # alleen voor tests: alleen deze auto botst ert
 var _solid_from := 0             # na een sprong (reset, terug op de weg) even niet botsen
 var _last_pos := Vector3.ZERO
 var _have_last := false
+var _apart := Vector3.ZERO       # zo ver moet het beeld opzij om niet in jouw auto te zitten
+var _apart_frame := -10
+var _shown_apart := Vector3.ZERO
 
 func _init() -> void:
 	sync_to_physics = false
@@ -40,6 +43,32 @@ func _physics_process(delta: float) -> void:
 	v.y = 0.0
 	_last_pos = global_position
 	shown_vel = shown_vel.lerp(v, 0.5)
+
+# Botsing in car.gd: de auto's mogen een stukje in elkaar (zachte botsing), maar zo zie
+# je dat niet: het beeld van de spookauto schuift net zo ver weg.
+func show_apart(v: Vector3) -> void:
+	var f := Engine.get_physics_frames()
+	if f != _apart_frame or v.length_squared() > _apart.length_squared():
+		_apart = v
+	_apart_frame = f
+	if v.length_squared() > _shown_apart.length_squared():
+		_shown_apart = v                                     # meteen eruit
+		_show()
+
+func _process(delta: float) -> void:
+	var want: Vector3 = _apart if Engine.get_physics_frames() - _apart_frame <= 1 else Vector3.ZERO
+	if want.length_squared() >= _shown_apart.length_squared():
+		_shown_apart = want
+	else:
+		_shown_apart = _shown_apart.lerp(want, 1.0 - exp(-12.0 * delta))   # rustig terug
+	_show()
+
+func _show() -> void:
+	var tilt := get_node_or_null("Tilt") as Node3D
+	if tilt != null:
+		var local: Vector3 = global_transform.basis.inverse() * _shown_apart
+		tilt.position.x = local.x
+		tilt.position.z = local.z
 
 # Na een sprong van de spookauto (reset met R, opnieuw geplaatst) een seconde doorzichtig,
 # anders kan hij midden in je auto verschijnen en je wegschieten.

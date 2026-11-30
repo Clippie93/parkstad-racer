@@ -591,6 +591,7 @@ func _ghost_contacts(delta: float) -> void:
             dv += n * err * (1.0 - exp(-GHOST_RATE * delta))
         if depth > GHOST_MAX_DEPTH:
             global_position += n * (depth - GHOST_MAX_DEPTH)
+        g.show_apart(-n * minf(depth, GHOST_MAX_DEPTH))
         if dv != Vector3.ZERO:
             if side_by_side:
                 push_side(dv)
