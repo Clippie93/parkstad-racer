@@ -9,9 +9,11 @@ extends CanvasLayer
 #  - "tilt":  automatisch gas; kantel de telefoon om te sturen; links vasthouden = remmen,
 #             rechts vasthouden = handrem (zoals Asphalt en Real Racing).
 #  - "stick": zwevende joystick links, gas/rem/handrem-knoppen rechts.
-# Altijd: pauze (boven midden), terug naar checkpoint (rechtsboven) en daaronder
-# achteruitkijken (vasthouden).
+# Altijd: pauze (boven midden), terug naar checkpoint (rechtsboven) en links, aan de
+# stuurkant, achteruitkijken (vasthouden).
 
+const LOOK_BACK_AT := Vector2(62, 372)
+const LOOK_BACK_R := 40.0
 const FILL := Color(1, 1, 1, 0.14)
 const FILL_DOWN := Color(0.95, 0.87, 0.4, 0.45)
 const EDGE := Color(1, 1, 1, 0.6)
@@ -48,7 +50,12 @@ func _ready() -> void:
 		_:
 			add_child(TapSteer.new())
 	_button("reset_car", Vector2(1215, 160), 44.0, "", "R")
-	_button("look_back", Vector2(1215, 262), 40.0, "", "ACHTER")
+	# achteruitkijken aan de stuurkant: je hoeft het gas niet los te laten. Een tik op de
+	# knop telt niet als sturen of remmen (joystick en vlakken slaan hem over).
+	_button("look_back", LOOK_BACK_AT, LOOK_BACK_R, "", "ACHTER")
+	for c in get_children():
+		if "skip" in c:
+			c.skip = [[LOOK_BACK_AT, LOOK_BACK_R + 10.0]]
 	_button("ui_cancel", Vector2(640, 46), 36.0, "", "II")
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -89,7 +96,7 @@ func _button(action: String, c: Vector2, r: float, icon: String, text: String) -
 	b.shape_centered = true
 	b.position = c - Vector2(r, r)
 	buttons.append([b, c, r])
-	b.passby_press = true          # met je duim van links naar rechts schuiven werkt
+	b.passby_press = action != "look_back"   # met je duim van links naar rechts schuiven werkt (niet per ongeluk achteruitkijken als je stuurduim erover schuift)
 	add_child(b)
 	if text != "":
 		var l := Label.new()
@@ -148,6 +155,7 @@ class Joystick extends Control:
 	const DEAD := 0.1                  # kleine bewegingen tellen niet
 	const ZONE := Rect2(0, 190, 600, 530)   # linkerhelft, onder de tijd en ronde-info
 	var finger := -1
+	var skip: Array = []               # [middelpunt, straal] van knoppen: daar niet sturen
 	var base := REST
 	var knob := Vector2.ZERO           # verplaatsing van de knop t.o.v. base
 
@@ -176,7 +184,8 @@ class Joystick extends Control:
 		if blocked:
 			return
 		if event is InputEventScreenTouch:
-			if event.pressed and finger < 0 and ZONE.has_point(Fit.to_design(event.position)):
+			var dp: Vector2 = Fit.to_design(event.position)
+			if event.pressed and finger < 0 and ZONE.has_point(dp) and not _on_skip(dp):
 				finger = event.index
 				base = event.position
 				knob = Vector2.ZERO
@@ -189,6 +198,12 @@ class Joystick extends Control:
 		elif event is InputEventScreenDrag and event.index == finger:
 			knob = (event.position - base).limit_length(RADIUS)
 			_apply()
+
+	func _on_skip(p: Vector2) -> bool:
+		for s in skip:
+			if p.distance_to(s[0]) < float(s[1]):
+				return true
+		return false
 
 	func _apply() -> void:
 		var x: float = knob.x / RADIUS
@@ -248,7 +263,7 @@ class HalfTouch extends Control:
 			return
 		if event is InputEventScreenTouch:
 			var p: Vector2 = Fit.to_design(event.position)
-			if event.pressed and p.y > TOP:
+			if event.pressed and p.y > TOP and not _on_skip(p):
 				fingers[event.index] = -1 if p.x < 640.0 else 1
 				pos[event.index] = p
 			elif not event.pressed:
@@ -260,6 +275,14 @@ class HalfTouch extends Control:
 			fingers[event.index] = -1 if p.x < 640.0 else 1
 			pos[event.index] = p
 			_update()
+
+	var skip: Array = []      # [middelpunt, straal] van knoppen: daar niet sturen of remmen
+
+	func _on_skip(p: Vector2) -> bool:
+		for s in skip:
+			if p.distance_to(s[0]) < float(s[1]):
+				return true
+		return false
 
 	func _update() -> void:
 		left = fingers.values().has(-1)

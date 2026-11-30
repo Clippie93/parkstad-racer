@@ -656,7 +656,7 @@ func _controls_text() -> String:
             t = "Gas gaat vanzelf.\nSturen: links op het scherm (linker- of rechtervlak).\nRechts onderin: remmen.\nRechts daarboven: handrem."
         _:
             t = "Sturen: joystick links.\nRechts: gas, rem en handrem."
-    return t + "\nBovenin: pauze en R (terug naar checkpoint);\ndaaronder ACHTER vasthouden om achteruit te kijken.\n\nAndere besturing kies je bij Instellingen.\nCamera wissel je in het pauzemenu.\nTelefoon warm? Zet Batterij sparen aan."
+    return t + "\nBovenin: pauze en R (terug naar checkpoint).\nLinks: ACHTER vasthouden om achteruit te kijken.\n\nAndere besturing kies je bij Instellingen.\nCamera wissel je in het pauzemenu.\nTelefoon warm? Zet Batterij sparen aan."
 
 func _help_page() -> Control:
     var page := Control.new()
