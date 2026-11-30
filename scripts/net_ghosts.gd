@@ -429,7 +429,6 @@ func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
 		n.global_position = n.global_position.lerp(target, k)
 		n.rotation.y = lerp_angle(n.rotation.y, g["yaw"], k)
 	n.speed = (g["v"] as Vector3).length()
-	n.net_vel = g["v"]
 	n.set_solid(bool(Game.mp.get("bump", false)))
 	var tilt: Node3D = n.get_node("Tilt")
 	tilt.rotation.x = lerpf(tilt.rotation.x, g["rx"], k)

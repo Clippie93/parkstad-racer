@@ -154,7 +154,12 @@ is het waar mogelijk sneller.
    **Botsen (30-11):** de host kiest in de kamer "Botsen: aan/uit" (standaard aan). De
    spookauto's hebben dan hetzelfde botsblok als een auto; wie botst krijgt op zijn eigen
    scherm de helft van de duw, de ander krijgt zijn helft op zijn scherm. Een spookauto die
-   verspringt (reset met R) is een seconde doorzichtig. Nog uitproberen hoe het voelt.
+   verspringt (reset met R) is een seconde doorzichtig. Getest op de iPhone (30-11): korte
+   tikken goed, langdurig duwen stotterde (tik-los-tik, omdat de spookauto pas een rondje
+   over het net later wegschuift). Daarom nu een zachte botsing: de auto's mogen tot 0,45 m
+   in elkaar en een veer duwt je vloeiend weg; bij de eerste tik de helft van de klap. In
+   een nagebootste test met 80 ms vertraging bleef het contact doorlopen (270 van 329
+   beeldjes, eerst 18) met even weinig rukken als tussen twee gewone auto's.
 5. **Eventueel:** peer-to-peer (WebRTC) erbij, met de server als terugval. Lijkt niet
    nodig: via de server is de vertraging 10-50 ms.
 

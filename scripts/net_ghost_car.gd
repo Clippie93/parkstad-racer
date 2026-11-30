@@ -3,31 +3,50 @@ extends AnimatableBody3D
 # Met `speed`, zodat de tegenstanders van de computer en de slipstream hem zien als een
 # auto die rijdt (en niet als iets dat stilstaat).
 #
-# Botsen (keuze van de host): de spookauto heeft dan hetzelfde botsblok als een echte auto.
-# Raak je hem, dan krijg jij de helft van de duw (zie car.gd); de andere speler botst op
-# zijn eigen scherm tegen jouw spookauto en krijgt daar zijn helft. Zo voelt het voor
-# allebei als een botsing tussen twee auto's, zonder dat iemand de ander op afstand bestuurt.
+# Botsen (keuze van de host): geen hard botsblok, maar een zachte botsing in car.gd
+# (_ghost_contacts). De spookauto loopt een rondje over het netwerk achter: met een hard
+# blok werd langdurig duwen tik-los-tik (jij stopt tegen hem, hij schuift pas later weg op
+# jouw scherm, jij rijdt er weer tegenaan), en dat voelde als stotteren. Nu mogen de auto's
+# een klein stukje in elkaar en duwt een veer je weg. Bij de eerste tik krijg jij de helft
+# van de klap; de andere speler botst op zijn eigen scherm tegen jouw spookauto en krijgt
+# daar zijn helft. Niemand bestuurt de ander op afstand.
+static var all: Array = []        # spookauto's in de wereld (voor car.gd)
+
 var speed := 0.0
-var net_vel := Vector3.ZERO      # snelheid zoals de speler hem doorgaf (voor de botsing)
+var solid := false               # doet mee met botsen
+var shown_vel := Vector3.ZERO    # hoe hij op dit scherm beweegt (vloeiend gemeten)
+var for_car = null               # alleen voor tests: alleen deze auto botst ertegen
 var _solid_from := 0             # na een sprong (reset, terug op de weg) even niet botsen
+var _last_pos := Vector3.ZERO
+var _have_last := false
 
 func _init() -> void:
 	sync_to_physics = false
 	collision_layer = 0
 	collision_mask = 0
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.85, 1.25, 3.85)   # zelfde blok als ArcadeCar
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	cs.position.y = 0.6
-	add_child(cs)
+
+func _enter_tree() -> void:
+	all.append(self)
+
+func _exit_tree() -> void:
+	all.erase(self)
+
+func _physics_process(delta: float) -> void:
+	if not _have_last or delta <= 0.0:
+		_last_pos = global_position
+		_have_last = true
+		return
+	var v: Vector3 = (global_position - _last_pos) / delta
+	v.y = 0.0
+	_last_pos = global_position
+	shown_vel = shown_vel.lerp(v, 0.5)
 
 # Na een sprong van de spookauto (reset met R, opnieuw geplaatst) een seconde doorzichtig,
 # anders kan hij midden in je auto verschijnen en je wegschieten.
 func jumped() -> void:
 	_solid_from = Time.get_ticks_msec() + 1000
+	_have_last = false
+	shown_vel = Vector3.ZERO
 
 func set_solid(on: bool) -> void:
-	var want: int = 1 if on and visible and Time.get_ticks_msec() >= _solid_from else 0
-	if collision_layer != want:
-		collision_layer = want
+	solid = on and visible and Time.get_ticks_msec() >= _solid_from

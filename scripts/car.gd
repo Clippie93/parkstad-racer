@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name ArcadeCar
 const CarLook = preload("res://scripts/car_look.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
+const NetGhostCar = preload("res://scripts/net_ghost_car.gd")
 
 # Arcade physics: easy to tune without relying on a wheel simulator.
 @export var max_forward_speed := 46.0 # m/s (~166 km/u)
@@ -332,6 +333,7 @@ func _physics_process(delta: float) -> void:
     if camera != null:
         _update_camera(delta)
     _resolve_collisions(forward)
+    _ghost_contacts(delta)
 
 # Meekantelen met de grond (trappen, heuvels, taluds): eerst bleef de auto waterpas en
 # hing hij op een helling half in de lucht. Het botsblok blijft rechtop; alleen het beeld
@@ -416,12 +418,9 @@ func _resolve_collisions(forward: Vector3) -> void:
             continue
         var n := Vector3(normal.x, 0.0, normal.z).normalized()
         var other := hit.get_collider()
-        var ghost: bool = other != null and other.get("net_vel") != null   # andere speler (samen racen)
-        var is_car: bool = other is ArcadeCar or other is TrafficCar or ghost
+        var is_car: bool = other is ArcadeCar or other is TrafficCar
         var ov := Vector3.ZERO
-        if ghost:
-            ov = other.net_vel
-        elif other is CharacterBody3D:
+        if other is CharacterBody3D:
             ov = other.velocity
         else:
             ov = hit.get_collider_velocity()
@@ -465,16 +464,6 @@ func _resolve_collisions(forward: Vector3) -> void:
         impact_speed = maxf(impact_speed, into)
         var head_on: float = clampf(into / maxf(rel.length(), 0.1), 0.0, 1.0)
         var bounce: float = 0.0 if is_car else minf(into * WALL_BOUNCE, WALL_BOUNCE_MAX)
-        if ghost:
-            # spookauto van een andere speler: jij krijgt hier de helft, hij krijgt zijn
-            # helft op zijn eigen scherm (waar hij tegen jouw spookauto botst)
-            car_dv += n * into * 0.5
-            if not side_by_side:
-                var gtr: Vector3 = rel - n * rel.dot(n)
-                var gtrl: float = gtr.length()
-                if gtrl > 0.01:
-                    car_dv -= gtr / gtrl * minf(minf(gtrl, CAR_FRICTION * into), CAR_RUB * 2.0 * get_physics_process_delta_time()) * 0.5
-            continue
         if other is ArcadeCar and side_by_side:
             # Zij aan zij (zoals in het echt, twee auto's van 100 km/u die elkaar met de flank
             # raken): alleen een duw opzij, niemand verliest of wint snelheid. Wrijving langs
@@ -531,6 +520,83 @@ func _resolve_collisions(forward: Vector3) -> void:
     if impact_speed > BUMP_MIN_SPEED:
         bump_count += 1
         bumped.emit(impact_speed)
+
+# Zachte botsing met de spookauto's van andere spelers (samen racen, zie net_ghost_car.gd).
+# Overlappen de twee blokken (bovenaanzicht, beide 1,85 x 3,85 m), dan: bij de eerste tik
+# de helft van de botssnelheid eraf (de ander krijgt zijn helft op zijn eigen scherm), en
+# zolang ze overlappen een veer die je vloeiend wegduwt. Verder dan GHOST_MAX_DEPTH erin
+# gaat niet.
+const GHOST_HX := 0.925
+const GHOST_HZ := 1.925
+const GHOST_SPRING := 5.0       # per seconde: 0,1 m overlap -> 0,5 m/s uit elkaar
+const GHOST_RATE := 15.0        # zo snel (per seconde) volgt de snelheid de veer
+const GHOST_MAX_DEPTH := 0.45   # m
+var _ghost_touch := {}          # spookauto -> true: overlapte vorig beeldje al
+func _ghost_contacts(delta: float) -> void:
+    if NetGhostCar.all.is_empty():
+        if not _ghost_touch.is_empty():
+            _ghost_touch.clear()
+        return
+    var rt: Vector3 = global_transform.basis.x
+    rt.y = 0.0
+    rt = rt.normalized()
+    var fw := Vector3(rt.z, 0.0, -rt.x)
+    var touch := {}
+    for g in NetGhostCar.all:
+        if not g.solid or (g.for_car != null and g.for_car != self):
+            continue
+        var d: Vector3 = global_position - g.global_position
+        if absf(d.y) > 1.5:
+            continue
+        d.y = 0.0
+        if d.length_squared() > 25.0:
+            continue
+        var gr: Vector3 = g.global_transform.basis.x
+        gr.y = 0.0
+        gr = gr.normalized()
+        var gf := Vector3(gr.z, 0.0, -gr.x)
+        var depth := INF
+        var n := Vector3.ZERO
+        for ax in [rt, fw, gr, gf]:
+            var a: Vector3 = ax
+            var o: float = GHOST_HX * (absf(a.dot(rt)) + absf(a.dot(gr))) + GHOST_HZ * (absf(a.dot(fw)) + absf(a.dot(gf))) - absf(d.dot(a))
+            if o <= 0.0:
+                depth = -1.0
+                break
+            if o < depth:
+                depth = o
+                n = a * (1.0 if d.dot(a) >= 0.0 else -1.0)
+        if depth <= 0.0:
+            continue
+        touch[g] = true
+        # naast elkaar (ongeveer dezelfde kant op): alleen opzij, zoals bij de gewone auto's
+        var lat: float = d.dot(rt)
+        var lon: float = d.dot(fw)
+        # (niet als de kleinste overlap voor/achter zit: dan is het een tik achterop of op de hoek)
+        var side_by_side: bool = absf(fw.signed_angle_to(gf, Vector3.UP)) < deg_to_rad(SIDE_BY_SIDE_ANGLE) and absf(lat) > SIDE_BY_SIDE_LAT and absf(lon) < SIDE_BY_SIDE_LON and absf(n.dot(fw)) < 0.7
+        if side_by_side:
+            n = rt * signf(lat)
+        var mine: Vector3 = -global_transform.basis.z * drive_speed + slide + nudge
+        mine.y = 0.0
+        var closing: float = -(mine - g.shown_vel).dot(n)
+        var dv := Vector3.ZERO
+        if not _ghost_touch.has(g) and closing > 0.0:
+            dv += n * closing * 0.5
+            closing *= 0.5
+            if closing * 2.0 > BUMP_MIN_SPEED:
+                bump_count += 1
+                bumped.emit(closing * 2.0)
+        var err: float = closing + GHOST_SPRING * depth
+        if err > 0.0:
+            dv += n * err * (1.0 - exp(-GHOST_RATE * delta))
+        if depth > GHOST_MAX_DEPTH:
+            global_position += n * (depth - GHOST_MAX_DEPTH)
+        if dv != Vector3.ZERO:
+            if side_by_side:
+                push_side(dv)
+            else:
+                _take_push(dv)
+    _ghost_touch = touch
 
 # Snelheidsverandering van buitenaf (geduwd door een andere auto).
 func push(dv: Vector3) -> void:
