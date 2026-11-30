@@ -429,6 +429,14 @@ func _resolve_collisions(forward: Vector3) -> void:
                 if lamps.race != null and lamps.race.has_method("lamp_net_knock"):
                     lamps.race.lamp_net_knock(int(other.get_meta("lamp_i")), motion)
             continue
+        if other != null and other.has_meta("breakaway") and motion.length() > LAMP_BREAK_SPEED:
+            # handwijzer (zie breakaway.gd): knakt ook af
+            var bw = other.get_meta("breakaway")
+            if is_instance_valid(bw) and bw.knock(motion):
+                lamp_hit = maxf(lamp_hit, motion.length())
+                if bw.race != null and bw.race.has_method("breakaway_net_knock"):
+                    bw.race.breakaway_net_knock(bw, motion)
+            continue
         var is_car: bool = other is ArcadeCar or other is TrafficCar
         var ov := Vector3.ZERO
         if other is CharacterBody3D:

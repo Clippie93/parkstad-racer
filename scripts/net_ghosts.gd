@@ -9,6 +9,7 @@ extends Node
 const CarLook = preload("res://scripts/car_look.gd")
 const GhostCar = preload("res://scripts/net_ghost_car.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
+const Breakaway = preload("res://scripts/levels/breakaway.gd")
 
 const SEND_EVERY := 1.0 / 15.0
 const LOOK_EVERY := 5.0          # uiterlijk (auto, kleur, naam) af en toe opnieuw sturen
@@ -145,6 +146,10 @@ func send_rider(i: int) -> void:
 func send_lamp(i: int, dir: Vector3) -> void:
 	net.send_json({"t": "lamp", "i": i, "level": Game.current_index, "dx": dir.x, "dz": dir.z})
 
+# Handwijzer omver: bij iedereen omvallen (op plek teruggevonden).
+func send_breakaway(pos: Vector3, dir: Vector3) -> void:
+	net.send_json({"t": "knak", "level": Game.current_index, "x": pos.x, "z": pos.z, "dx": dir.x, "dz": dir.z})
+
 # Flitspaal omver: bij iedereen omvallen.
 func send_camera(pos: Vector3, dir: Vector3, who: String) -> void:
 	net.send_json({"t": "cam", "x": pos.x, "z": pos.z, "dx": dir.x, "dz": dir.z, "who": who})
@@ -188,6 +193,14 @@ func _on_message(from: int, msg: Dictionary) -> void:
 			return
 		"cam":
 			_on_camera(msg)
+			return
+		"knak":
+			if int(msg.get("level", -1)) == Game.current_index:
+				var p := Vector2(float(msg.get("x", 0.0)), float(msg.get("z", 0.0)))
+				for b in Breakaway.all:
+					if is_instance_valid(b) and Vector2(b.global_position.x, b.global_position.z).distance_to(p) < 1.0:
+						b.knock(Vector3(float(msg.get("dx", 0.0)), 0.0, float(msg.get("dz", 0.0))))
+						break
 			return
 		"lamp":
 			if int(msg.get("level", -1)) == Game.current_index and race.level.get("lamps") != null:

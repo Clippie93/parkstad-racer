@@ -11,18 +11,21 @@ const Kit = preload("res://scripts/build_kit.gd")
 const Cyclist = preload("res://scripts/cyclist.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
 const Intersection = preload("res://scripts/intersection.gd")
+const Breakaway = preload("res://scripts/levels/breakaway.gd")
 
 var lv
 var r
 var rng := RandomNumberGenerator.new()
 var used: Array = []        # afstanden waar al iets staat (niet alles op één plek)
 var crossings: Array = []   # afstanden van de kruisingen met verkeerslichten
+var race_node = null        # de race (voor wat bij samen racen doorgegeven wordt)
 var zebra_s: Array = []     # afstanden van de zebrapaden
 var bus_s: Array = []       # afstanden van de bushaltes
 
 func build(level, race) -> void:
     lv = level
     r = level.route
+    race_node = race
     rng.seed = int(level.seed_value) * 7 + 3
     for c in level.checkpoints:
         used.append(r.closest_s(c["at"]))
@@ -365,22 +368,29 @@ func _anwb_signs() -> void:
             continue
         var f := _spot(s, 1.0, off)
         f.name = "Handwijzer"
-        _handwijzer_mast(f)
+        # mast en bladen knakken boven de voet af als je er hard tegenaan rijdt
+        var hw := Breakaway.new()
+        hw.name = "Handwijzer knak"
+        hw.race = race_node
+        f.add_child(hw)
+        _handwijzer_mast(f, hw)
         # hoog aan de mast, zoals in het echt (de mast is ook een stuk hoger dan eerst)
         var left_y := [4.4, 3.82]
         for i in range(lefts.size()):
-            _blade(f, String(lefts[i][0]), int(lefts[i][2]), -1.0, left_y[i])
+            _blade(hw.pivot, String(lefts[i][0]), int(lefts[i][2]), -1.0, left_y[i])
         for d in rights:
-            _blade(f, String(d[0]), int(d[2]), 1.0, 3.24)
+            _blade(hw.pivot, String(d[0]), int(d[2]), 1.0, 3.24)
         used.append(s)
 
-func _handwijzer_mast(f: Node3D) -> void:
+func _handwijzer_mast(f: Node3D, hw: Node3D) -> void:
     Kit.cyl(f, "Handwijzer base", Vector3(0, 0.3, 0), 0.11, 0.11, 0.6, Color("1c1c1c"), 12)
-    Kit.cyl(f, "Handwijzer mast", Vector3(0, 2.3, 0), 0.11, 0.1, 4.6, Color("f2f2ee"), 12, "y", true)   # botst, net als een lantaarnpaal
+    var top: Node3D = hw.pivot
+    var mast := Kit.cyl(top, "Handwijzer mast", Vector3(0, 2.3, 0), 0.11, 0.1, 4.6, Color("f2f2ee"), 12, "y", true)   # botst, net als een lantaarnpaal
+    mast.set_meta("breakaway", hw)
     for i in range(4):
-        var band := Kit.cyl(f, "Handwijzer band", Vector3(0, 0.85 + float(i) * 0.3, 0), 0.104, 0.104, 0.13, Color("1d4f9c"), 12)
+        var band := Kit.cyl(top, "Handwijzer band", Vector3(0, 0.85 + float(i) * 0.3, 0), 0.104, 0.104, 0.13, Color("1d4f9c"), 12)
         band.rotation_degrees.z = 14.0
-    Kit.cyl(f, "Handwijzer cap", Vector3(0, 4.63, 0), 0.105, 0.105, 0.06, Color("1d4f9c"), 12)
+    Kit.cyl(top, "Handwijzer cap", Vector3(0, 4.63, 0), 0.105, 0.105, 0.06, Color("1d4f9c"), 12)
 
 # Pijlvormig blad: dir -1 wijst naar links, 1 naar rechts. Naam links, afstand rechts.
 func _blade(f: Node3D, town: String, km: int, dir: float, y: float) -> void:

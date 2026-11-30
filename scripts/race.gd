@@ -1778,6 +1778,11 @@ func lamp_net_knock(i: int, dir: Vector3) -> void:
 	if net_ghosts != null and Game.mp_active():
 		net_ghosts.send_lamp(i, dir)
 
+# Samen racen: een handwijzer die hier omver ging, valt bij de anderen ook om.
+func breakaway_net_knock(node: Node3D, dir: Vector3) -> void:
+	if net_ghosts != null and Game.mp_active():
+		net_ghosts.send_breakaway(node.global_position, dir)
+
 # Samen racen: een scooter of motor die hier valt, valt bij de anderen ook.
 func rider_net_hit(rider: Node) -> void:
 	if net_ghosts != null and Game.mp_active():
