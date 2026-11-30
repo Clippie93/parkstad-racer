@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v1.2 (1-12)
+- **Gedaan sinds v1.1:** samen racen (kamers, eigen of gelijke auto's met lakkleur, startnummers op het dak, zacht botsen), lantaarnpalen en handwijzers die afknakken, van de map gevallen: terug naar het checkpoint, achteruitkijken (C / ACHTER) en spiegel, portofoon in politiejargon met de lakkleur van jouw auto en een stem door de radio.
+- **Nog open:** portofoonzinnen door jou nakijken (jij werkte bij de politie), haperen in ronde 1 op de iPhone nog bevestigen.
+
 ## v1.1 (uitgebracht 25-11)
 - **Gedaan:** verkeer met de Car Kit van Kenney (CC0), in de verkeerskleuren gelakt (jouw eigen racers vond je mooier dan de gekochte modellen); balkons van de flats dicht en als één geheel; SnowWorld-naam op het hout; Glaspaleis-terras aan de achterkant.
 - **Jouw oordeel 25-11:** nieuwe gebouwen Simpelveld, Voerendaal en Beekdaelen toppie; Cortenbach en Watertoren prima; rijgedrag tevreden (heel soms nog een stotter bij zijdelings botsen); mobiele besturing dik in orde; motorkapcamera mag wegblijven.
