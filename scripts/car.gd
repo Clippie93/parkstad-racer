@@ -346,12 +346,14 @@ func _physics_process(delta: float) -> void:
     velocity.x = forward.x * drive_speed + slide.x + nudge.x
     velocity.z = forward.z * drive_speed + slide.z + nudge.z
     velocity.y = -1.0 if is_on_floor() else velocity.y - 20.0 * delta
+    var pos_before := global_position
     move_and_slide()
     _tilt_to_ground(delta)
     if camera != null:
         _update_camera(delta)
     _resolve_collisions(forward)
     _ghost_contacts(delta)
+    _blocked_check(forward, pos_before, delta)
 
 # Meekantelen met de grond (trappen, heuvels, taluds): eerst bleef de auto waterpas en
 # hing hij op een helling half in de lucht. Het botsblok blijft rechtop; alleen het beeld
@@ -650,6 +652,30 @@ func _take_push(dv: Vector3) -> void:
     nudge.y = 0.0
     if nudge.length() > NUDGE_MAX:
         nudge = nudge.normalized() * NUDGE_MAX
+
+# Vastgelopen tegen iets (bv. met de neus schuin tegen de achterkant van een verkeersauto:
+# zo'n raakvlak wijst omhoog en telt in _resolve_collisions als grond)? Dan liep de snelheid
+# met gas erop door tot topsnelheid terwijl je stilstond, en bij wegsturen schoot je ineens
+# weg. Nu: raak je iets en kom je duidelijk minder ver dan je snelheid zegt, dan zakt de
+# snelheid naar wat er echt gebeurt.
+const BLOCK_RATE := 12.0
+func _blocked_check(forward: Vector3, pos_before: Vector3, delta: float) -> void:
+    if delta <= 0.0 or absf(drive_speed) < 2.0:
+        return
+    var hit := false
+    for i in get_slide_collision_count():
+        if get_slide_collision(i).get_normal().y < 0.9:
+            hit = true
+            break
+    if not hit:
+        return
+    var f := Vector3(forward.x, 0.0, forward.z).normalized()
+    var moved: Vector3 = global_position - pos_before
+    var actual: float = Vector3(moved.x, 0.0, moved.z).dot(f) / delta
+    if drive_speed > 0.0 and actual < drive_speed - 3.0:
+        drive_speed = lerpf(drive_speed, maxf(actual, 0.0), 1.0 - exp(-BLOCK_RATE * delta))
+    elif drive_speed < 0.0 and actual > drive_speed + 3.0:
+        drive_speed = lerpf(drive_speed, minf(actual, 0.0), 1.0 - exp(-BLOCK_RATE * delta))
 
 func speed_kmh() -> int:
     return roundi(abs(drive_speed) * 3.6)

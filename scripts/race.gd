@@ -505,7 +505,9 @@ func _prewarm_flyover(back_to: Camera3D) -> void:
 		var ahead: Vector3 = r.pos_at(fposmod(s + 60.0, r.length) if r.closed else minf(s + 60.0, r.length)) + Vector3(0, 1.5, 0)
 		if (ahead - p).length() > 1.0:
 			fly.look_at_from_position(p, ahead, Vector3.UP)
-		await RenderingServer.frame_post_draw
+		# het volgende beeldje wordt vanaf deze plek getekend (frame_post_draw komt zonder
+		# scherm of met de pagina op de achtergrond nooit, dan zou het laden blijven hangen)
+		await get_tree().process_frame
 		s += step
 	if mirror != null:
 		mirror.prewarm_view = null
