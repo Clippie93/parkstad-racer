@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v1.2.4 (1-12)
+- Portofoon tijdens de achtervolging: door rood, aanrijding (auto, bestelbus, fietser, scooter, motor), lantaarnpaal, zeer hoge snelheid, berm, verkeerde weghelft, uit zicht, roekeloos rijgedrag; OC "denk om uw veiligheid" en "in verband met de veiligheid wordt de achtervolging gestaakt". Alle opnames door jou nagelopen.
+- Na een botsing niet meer ineens met topsnelheid wegschieten (vastzitten = snelheid zakt naar wat er echt gebeurt). Nog niet door jou bevestigd.
+- Rondvlucht over de route tijdens het laden, tegen de haperingen in ronde 1 op de iPhone. Nog niet bevestigd.
+
 ## v1.2.3 (1-12)
 - Portofoon: "Het betreft een ... personenauto" (signalement werd verkeerd uitgesproken).
 
