@@ -5,10 +5,18 @@ extends RefCounted
 const RATE := 22050
 
 static var _cache := {}
+# wat er net klonk of gemaakt werd (voor het opsporen van haperingen, zie race.gd _hitch)
+static var recent: Array = []
+
+static func note(what: String) -> void:
+	recent.append([Time.get_ticks_msec(), what])
+	if recent.size() > 24:
+		recent.pop_front()
 
 static func play(parent: Node, sound: String, volume_db: float = 0.0, pitch: float = 1.0, bus: String = "SFX") -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
+	note(sound)
 	var p := AudioStreamPlayer.new()
 	p.stream = get_stream(sound)
 	p.volume_db = volume_db
@@ -20,6 +28,7 @@ static func play(parent: Node, sound: String, volume_db: float = 0.0, pitch: flo
 
 static func get_stream(sound: String) -> AudioStreamWAV:
 	if not _cache.has(sound):
+		note("nieuw geluid " + sound)
 		_cache[sound] = _make(sound)
 	return _cache[sound]
 

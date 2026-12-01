@@ -1,4 +1,5 @@
 extends Node3D
+const Sfx = preload("res://scripts/sfx.gd")
 # Alle lantaarnpalen van een level. Nederlandse lantaarnpaal: slanke lichtgrijze mast van
 # 8 m met een zwarte voet en twee naden, bovenop een platte, donkergrijze armatuur die iets
 # schuin naar de weg wijst.
@@ -124,6 +125,7 @@ func knock(i: int, dir: Vector3) -> bool:
 		d = -(L["xf"] as Transform3D).basis.z
 	d = d.normalized()
 	L["down"] = true
+	Sfx.note("lantaarnpaal")
 	L["t"] = 0.0
 	L["axis"] = Vector3.UP.cross(d).normalized()
 	var body: StaticBody3D = L["body"]

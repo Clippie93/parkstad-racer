@@ -692,6 +692,23 @@ var _ev_frames := 0
 var _ev_frame_time := 0.0
 var _ev_slow := 0              # beeldjes trager dan 50 ms (haperingen)
 
+# Haperingen opsporen: een beeldje van meer dan HITCH seconden komt in de log (te zien in
+# een probleemrapport) en in de statistiek bij race_end, met de plek op de route en wat er
+# in de seconde ervoor gebeurde (geluiden, lantaarnpaal, politie, portofoon ...).
+const HITCH := 0.1
+var _hitches: Array = []
+
+func _hitch(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	var what: Array = []
+	for e in Sfx.recent:
+		if now - int(e[0]) <= 1000 + int(delta * 1000.0) and not what.has(e[1]):
+			what.append(e[1])
+	var where := "%.0f m r%d" % [player_s, lap]
+	var line := "%d ms bij %s: %s" % [int(delta * 1000.0), where, ", ".join(what) if not what.is_empty() else "-"]
+	push_warning("HAPERING " + line)
+	_hitches.append("%d@%.0f:%s" % [int(delta * 1000.0), player_s, "/".join(what).left(40)])
+
 func _ev_mark(step: String) -> void:
 	var now := Time.get_ticks_msec()
 	var from := _ev_load_t0 if _ev_step_t < 0 else _ev_step_t
@@ -714,6 +731,7 @@ func _race_event(res: String, pos: int) -> void:
 		"res": res, "pos": pos, "secs": snappedf(elapsed, 0.01), "cp": next_cp + (lap - 1) * cp_s.size(),
 		"fps": snappedf(_ev_frames / _ev_frame_time, 0.1) if _ev_frame_time > 1.0 else 0.0,
 		"slow": snappedf(100.0 * _ev_slow / _ev_frames, 0.01) if _ev_frames > 0 else 0.0,
+		"steps": " ".join(_hitches).left(200),
 		"gpu": RenderingServer.get_video_adapter_name().substr(0, 60)})
 
 # Van de map gevallen (door de grond gezakt of ergens vanaf): na een halve seconde ver onder
@@ -1101,6 +1119,8 @@ func _process(delta: float) -> void:
 		_ev_frame_time += delta
 		if delta > 0.05:
 			_ev_slow += 1
+		if delta > HITCH:
+			_hitch(delta)
 	if car != null:
 		speed_gauge.set_speed(car.speed_kmh())
 	if big_timer > 0.0:
@@ -1920,6 +1940,7 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 	pc.add_child(CarAudio.new())
 	pc.drive_speed = absf(car.drive_speed) * 0.9
 	pc.controls_enabled = true
+	Sfx.note("politie erbij")
 	var p = pc.get_node("PoliceDriver")
 	p.setup(self, pc, l, Game.difficulty() == 2)
 	police = p
@@ -1968,6 +1989,7 @@ func _radio_next() -> void:
 	spoken += 0.2
 	if seq.size() > 2:
 		radio_timer = maxf(radio_timer * 0.6, spoken + 0.35)
+	Sfx.note("portofoon " + ",".join(item[1]))
 	_radio_play(seq)
 
 var _radio_player: AudioStreamPlayer

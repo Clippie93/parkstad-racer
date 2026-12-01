@@ -1,4 +1,5 @@
 extends Node3D
+const Sfx = preload("res://scripts/sfx.gd")
 # Paal die afknakt als je er hard tegenaan rijdt (handwijzer), net als de lantaarnpalen
 # (lampposts.gd): alles onder `pivot` valt om in jouw rijrichting, rond de knik op
 # hoogte hinge_y; wat ernaast hangt (de voet) blijft staan. De auto verliest snelheid in
@@ -39,6 +40,7 @@ func knock(dir: Vector3) -> bool:
 	local.y = 0.0
 	_axis = Vector3.UP.cross(local.normalized()).normalized()
 	down = true
+	Sfx.note("handwijzer")
 	_t = 0.0
 	for b in pivot.find_children("*", "CollisionObject3D", true, false):
 		b.queue_free()
