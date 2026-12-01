@@ -476,6 +476,41 @@ func _prewarm() -> void:
 	for n in nodes:
 		if is_instance_valid(n):
 			n.queue_free()
+	await _prewarm_flyover(cam)
+
+# Rondvlucht tijdens het laden: een losse camera springt in stappen over de route en tekent
+# elke plek één keer, met de spiegel mee. Zo komt alles wat je onderweg ziet (met de echte
+# verlichting, op afstand, doorzichtig glas ...) al een keer in beeld voor de start. Zonder
+# dit haperde ronde 1 op de iPhone nog op een paar plekken (Heerlen, rond het Pancratiusplein),
+# omdat de browser daar pas een shader klaarzette. 25 tot 40 beeldjes, achter het laadscherm.
+const FLYOVER_MIN_STEP := 100.0
+const FLYOVER_MAX_FRAMES := 40
+
+func _prewarm_flyover(back_to: Camera3D) -> void:
+	var r = level.route
+	if r == null or r.length < 1.0:
+		return
+	var fly := Camera3D.new()
+	fly.fov = back_to.fov
+	fly.near = back_to.near
+	fly.far = back_to.far
+	world.add_child(fly)
+	fly.current = true
+	if mirror != null:
+		mirror.prewarm_view = fly
+	var step: float = maxf(FLYOVER_MIN_STEP, r.length / float(FLYOVER_MAX_FRAMES))
+	var s := 0.0
+	while s < r.length:
+		var p: Vector3 = r.pos_at(s) + Vector3(0, 2.6, 0)
+		var ahead: Vector3 = r.pos_at(fposmod(s + 60.0, r.length) if r.closed else minf(s + 60.0, r.length)) + Vector3(0, 1.5, 0)
+		if (ahead - p).length() > 1.0:
+			fly.look_at_from_position(p, ahead, Vector3.UP)
+		await RenderingServer.frame_post_draw
+		s += step
+	if mirror != null:
+		mirror.prewarm_view = null
+	back_to.current = true
+	fly.queue_free()
 
 func _prewarm_mat(hold: Node3D, quad: QuadMesh, m: Material, multi: bool, seen: Dictionary) -> void:
 	# zelfde shader = zelfde tekeninstructies, dus één keer per shader is genoeg
