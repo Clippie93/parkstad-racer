@@ -2010,24 +2010,52 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 # Portofoon in politiejargon (zoals op C2000): de meldkamer roept de eenheid op, de
 # eenheid antwoordt. Berichten wachten op hun beurt, zodat je ze allemaal kunt lezen.
 const UNIT := "21-12"
+const INCIDENT_WAIT := 6.0
 const RADIO_SHOW := 4.2
 var _radio_queue: Array = []
+var _radio_reply: Array = []     # antwoord op het bericht dat nu klinkt: komt altijd meteen
 
 # voice / reply_voice: de opnames (assets/radio/<naam>.wav) die achter elkaar klinken.
-func police_radio(text: String, reply := "", voice: Array = [], reply_voice: Array = []) -> void:
-	_radio_queue.append([_over(text), voice])
-	if reply != "":
-		_radio_queue.append([_over(reply), reply_voice])
+# still: controle vlak voor het uitspreken. Een bericht over hoe de achtervolging er nu
+# voor staat ("wij zitten ervoor") moet dan nog kloppen, anders vervalt het, samen met
+# het antwoord erop. max_wait > 0: vervalt ook als het langer moest wachten (een melding
+# over iets wat je net deed, is na een tijdje geen nieuws meer).
+func police_radio(text: String, reply := "", voice: Array = [], reply_voice: Array = [], still := Callable(), max_wait := 0.0) -> void:
+	var r: Array = [_over(reply), reply_voice] if reply != "" else []
+	_radio_queue.append([_over(text), voice, still, Time.get_ticks_msec() / 1000.0 + (max_wait if max_wait > 0.0 else 1e9), r])
+	# te vol: eerst de oudste weg die mag vervallen (afloop en oproep blijven staan)
 	while _radio_queue.size() > 4:
-		_radio_queue.pop_front()
+		var drop := 0
+		for k in _radio_queue.size():
+			if not (_radio_queue[k][2] as Callable).is_null():
+				drop = k
+				break
+		Sfx.note("portofoon vol " + ",".join(_radio_queue[drop][1]))
+		_radio_queue.remove_at(drop)
 	if radio_timer <= 0.0:
 		_radio_next()
 
 func _radio_next() -> void:
-	if _radio_queue.is_empty():
+	var item: Array = []
+	if not _radio_reply.is_empty():
+		item = _radio_reply
+		_radio_reply = []
+	while item.is_empty() and not _radio_queue.is_empty():
+		item = _radio_queue.pop_front()
+		if item.size() < 3 or (item[2] as Callable).is_null():
+			break      # geen controle: altijd uitspreken
+		var late: bool = Time.get_ticks_msec() / 1000.0 > float(item[3])
+		# (de politieauto kan al weg zijn: dan is de controle ongeldig en vervalt het)
+		if not late and (item[2] as Callable).is_valid() and bool((item[2] as Callable).call()):
+			break
+		Sfx.note("portofoon vervallen " + ",".join(item[1]))
+		item = []
+	if item.is_empty():
 		radio_label.text = ""
 		return
-	var item: Array = _radio_queue.pop_front()
+	# het antwoord komt direct na dit bericht
+	if item.size() > 4:
+		_radio_reply = item[4]
 	var text: String = item[0]
 	radio_label.text = "PORTOFOON   " + text
 	# staat er nog meer klaar, dan iets sneller door, zodat het nieuws niet achterloopt
@@ -2131,7 +2159,7 @@ func police_report(kind: String, what := "") -> void:
 	if kind in INCIDENT_ONCE and _said.has(kind):
 		return
 	var now: float = Time.get_ticks_msec() / 1000.0
-	if now - _incident_t < INCIDENT_COOL or _radio_queue.size() > 1:
+	if now - _incident_t < INCIDENT_COOL or not _radio_queue.is_empty() or not _radio_reply.is_empty():
 		return
 	_incident_t = now
 	_said[kind] = true
@@ -2173,7 +2201,12 @@ func police_report(kind: String, what := "") -> void:
 		if incidents == INCIDENTS_TO_STOP - 1:
 			reply = "%s, OC, begrepen. Denk om uw veiligheid." % UNIT
 			reply_voice = ["oc_veiligheid"]
-	police_radio("OC, %s. %s" % [UNIT, line], reply, [clip], reply_voice)
+	# een melding over wat je net deed: alleen als de achtervolging dan nog loopt en hij
+	# niet te lang moest wachten; die vlak voor het staken wacht niet
+	if incidents < INCIDENTS_TO_STOP:
+		police_radio("OC, %s. %s" % [UNIT, line], reply, [clip], reply_voice, chasing, INCIDENT_WAIT)
+	else:
+		police_radio("OC, %s. %s" % [UNIT, line], reply, [clip], reply_voice)
 	if incidents >= INCIDENTS_TO_STOP:
 		police._escaped(false)
 

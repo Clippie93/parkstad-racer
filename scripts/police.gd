@@ -208,12 +208,15 @@ func _physics_process(delta: float) -> void:
 			lane = move_toward(lane, _pass_lane(p_lat), 3.0 * delta)
 			if gap < 60.0 and not said_close:
 				said_close = true
-				race.police_radio("OC, %s. Verdachte in zicht, wij zetten de achtervolging in." % race.UNIT, "%s, OC, begrepen." % race.UNIT, ["u_zicht"], ["oc_ack"])
+				race.police_radio("OC, %s. Verdachte in zicht, wij zetten de achtervolging in." % race.UNIT, "%s, OC, begrepen." % race.UNIT, ["u_zicht"], ["oc_ack"],
+					func(): return race.chasing())
 			if gap < -6.0:
 				mode = Mode.BLOCK
 				if not said_block:
 					said_block = true
-					race.police_radio("OC, %s. Wij zitten ervoor, geven een stopteken." % race.UNIT, "", ["u_stop"])
+					# alleen als hij er bij het uitspreken nog steeds voor zit
+					race.police_radio("OC, %s. Wij zitten ervoor, geven een stopteken." % race.UNIT, "", ["u_stop"], [],
+						func(): return race.chasing() and mode == Mode.BLOCK)
 			if gap > 170.0:
 				race.police_report("uitzicht")
 			_check_give_up(gap)
@@ -242,7 +245,8 @@ func _physics_process(delta: float) -> void:
 				if not said_reckless:
 					said_reckless = true
 					race.police_radio("OC, %s. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag." % race.UNIT,
-						"%s, OC, begrepen. Denk om uw veiligheid." % race.UNIT, ["u_roekeloos"], ["oc_veiligheid"])
+						"%s, OC, begrepen. Denk om uw veiligheid." % race.UNIT, ["u_roekeloos"], ["oc_veiligheid"],
+						func(): return race.chasing() and mode == Mode.CHASE)
 			_check_give_up(gap)
 		Mode.LEAVE:
 			leave_t += delta
