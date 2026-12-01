@@ -1512,7 +1512,13 @@ func _retry() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if loading:
 		return
-	if event.is_action_pressed("ui_cancel"):
+	# camera wisselen tijdens het rijden (C of Y op de controller)
+	if event.is_action_pressed("camera") and not pause_open and car != null:
+		_next_camera()
+		_big(_camera_button_text(), 1.0, Color("f4f6ff"))
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		if state == State.FINISHED or state == State.TIME_UP:
 			Game.go_menu()
 		elif pause_open:
@@ -1547,7 +1553,8 @@ func _next_camera() -> void:
 	if car != null:
 		car.set_camera_view(v)
 		car._update_camera(0.016)
-	_open_pause()
+	if pause_open:
+		_open_pause()
 
 func _close_pause() -> void:
 	pause_open = false

@@ -50,6 +50,7 @@ func _ready() -> void:
     _cfg.load(save_path)
     _migrate_slots()
     _migrate()
+    apply_controls()
     _setup_audio()
     _set_tab_icon()
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -433,6 +434,29 @@ func police_enabled() -> bool:
 func set_police_enabled(on: bool) -> void:
     _cfg.set_value("settings", "police", on)
     _cfg.save(save_path)
+
+# ---------------------------------------------------------------- toetsen en controller
+# Eigen indeling (Instellingen > Toetsen instellen), voor alle profielen samen; zie controls.gd.
+const Controls = preload("res://scripts/controls.gd")
+
+func key_bindings() -> Dictionary:
+    return _cfg.get_value("keys", "map", {})
+
+func set_key_binding(action: String, keys: Array, pad: String) -> void:
+    var all: Dictionary = key_bindings()
+    all[action] = {"k": keys, "p": pad}
+    _cfg.set_value("keys", "map", all)
+    _cfg.save(save_path)
+    apply_controls()
+
+func reset_key_bindings() -> void:
+    if _cfg.has_section("keys"):
+        _cfg.erase_section("keys")
+    _cfg.save(save_path)
+    apply_controls()
+
+func apply_controls() -> void:
+    Controls.apply(key_bindings())
 
 # Camerastandpunt in de race (Instellingen en pauzemenu).
 const CAMERA_VIEWS := [["normal", "Achter"], ["far", "Achter, hoger en verder"], ["close", "Achter, dichtbij"], ["hood", "Bumper (geen auto in beeld)"]]

@@ -288,6 +288,161 @@ func _mode_button(title: String, text: String, at: Vector2, color: Color) -> But
     box.add_child(d)
     return b
 
+# ---------------------------------------------------------------- toetsen instellen
+# Overzicht van alle acties met twee toetsen en een controllerknop. Klik op een vakje en
+# druk op de nieuwe toets of knop (Esc = annuleren, Backspace = leegmaken). Een toets of
+# knop die al bij een andere actie hoorde, gaat daar weg. Opgeslagen via Game (controls.gd).
+const Controls = preload("res://scripts/controls.gd")
+var _rebind: Array = []          # [actie, vakje ("k0", "k1", "p"), knop] terwijl we wachten
+var _keys_rows := {}             # actie -> [knop k0, knop k1, knop p]
+
+func _open_keys() -> void:
+    _close_mode()
+    mode_layer = Control.new()
+    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(mode_layer)
+    var dim := ColorRect.new()
+    dim.color = Color(0.06, 0.07, 0.09, 1.0)
+    dim.position = Vector2(-3000, -3000)
+    dim.size = Vector2(7280, 6720)
+    mode_layer.add_child(dim)
+    var title := _label("TOETSEN EN CONTROLLER", 36, Color("f3df68"))
+    title.position = Vector2(0, 40)
+    title.size = Vector2(1280, 50)
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mode_layer.add_child(title)
+    var pad_state := "Controller gevonden." if Controls.has_pad() else "Geen controller gevonden (sluit er een aan en druk op een knop)."
+    var hint := _label("Klik op een vakje en druk op de nieuwe toets of knop. Esc = annuleren, Backspace = leegmaken.\n" + pad_state, 16, Color("9aa3ab"))
+    hint.position = Vector2(0, 92)
+    hint.size = Vector2(1280, 44)
+    hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mode_layer.add_child(hint)
+    var cols := [["Actie", 170.0], ["Toets", 500.0], ["Tweede toets", 720.0], ["Controller", 940.0]]
+    for c in cols:
+        var h := _label(String(c[0]), 18, Color("f3df68"))
+        h.position = Vector2(float(c[1]), 148)
+        mode_layer.add_child(h)
+    _keys_rows.clear()
+    var y := 180.0
+    var first: Button = null
+    for a in Controls.ACTIONS:
+        var id: String = a[0]
+        var l := _label(String(a[1]), 20, Color("e6e8ea"))
+        l.position = Vector2(170, y + 6)
+        mode_layer.add_child(l)
+        var row: Array = []
+        for slot in [["k0", 500.0, 205.0], ["k1", 720.0, 205.0], ["p", 940.0, 200.0]]:
+            var b := Button.new()
+            b.add_theme_font_size_override("font_size", 17)
+            b.position = Vector2(float(slot[1]), y)
+            b.size = Vector2(float(slot[2]), 38)
+            b.clip_text = true
+            var sl: String = slot[0]
+            b.pressed.connect(func(): _start_rebind(id, sl, b))
+            mode_layer.add_child(b)
+            row.append(b)
+            if first == null:
+                first = b
+        _keys_rows[id] = row
+        y += 46.0
+    var reset := Button.new()
+    reset.text = "Standaard terug"
+    reset.add_theme_font_size_override("font_size", 20)
+    reset.position = Vector2(400, y + 20)
+    reset.size = Vector2(220, 50)
+    reset.pressed.connect(func():
+        _rebind = []
+        Game.reset_key_bindings()
+        _refresh_keys())
+    mode_layer.add_child(reset)
+    var done := Button.new()
+    done.text = "Klaar"
+    done.add_theme_font_size_override("font_size", 20)
+    done.position = Vector2(660, y + 20)
+    done.size = Vector2(220, 50)
+    done.pressed.connect(_close_keys)
+    mode_layer.add_child(done)
+    _refresh_keys()
+    if first != null:
+        first.call_deferred("grab_focus")
+
+func _close_keys() -> void:
+    _rebind = []
+    _close_mode()
+    if controls_help != null:
+        controls_help.text = _controls_text()
+
+func _refresh_keys() -> void:
+    var keys: Dictionary = Game.key_bindings()
+    for id in _keys_rows:
+        var k: Array = Controls.key_codes(keys, id)
+        var row: Array = _keys_rows[id]
+        (row[0] as Button).text = Controls.key_name(int(k[0]))
+        (row[1] as Button).text = Controls.key_name(int(k[1]))
+        (row[2] as Button).text = Controls.pad_name(Controls.pad_input(keys, id))
+
+func _start_rebind(id: String, slot: String, b: Button) -> void:
+    _refresh_keys()
+    _rebind = [id, slot, b]
+    b.text = "druk op een knop..." if slot == "p" else "druk op een toets..."
+
+# Nieuwe toets of knop vastleggen (aangeroepen vanuit _input zolang _rebind loopt).
+func _rebind_input(event: InputEvent) -> bool:
+    var id: String = _rebind[0]
+    var slot: String = _rebind[1]
+    if event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode == KEY_ESCAPE:
+            _rebind = []
+            _refresh_keys()
+            return true
+        if slot == "p":
+            if event.keycode in [KEY_BACKSPACE, KEY_DELETE]:
+                _save_binding(id, null, "")
+            return true
+        var code: int = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+        if event.keycode in [KEY_BACKSPACE, KEY_DELETE]:
+            code = KEY_NONE
+        _save_binding(id, code, null)
+        return true
+    if slot == "p":
+        var p := Controls.pad_from_event(event)
+        if p != "":
+            _save_binding(id, null, p)
+            return true
+    # een muisklik ernaast of een controllerknop bij een toetsvakje: niets doen
+    return event is InputEventJoypadButton or event is InputEventJoypadMotion
+
+func _save_binding(id: String, code, pad) -> void:
+    var keys: Dictionary = Game.key_bindings()
+    var slot: String = _rebind[1]
+    # dezelfde toets of knop weghalen bij andere acties
+    for a in Controls.ACTIONS:
+        var other: String = a[0]
+        var k: Array = Controls.key_codes(keys, other)
+        var p: String = Controls.pad_input(keys, other)
+        var changed := false
+        if code != null and int(code) != KEY_NONE:
+            for i in 2:
+                if int(k[i]) == int(code) and not (other == id and slot == "k%d" % i):
+                    k[i] = KEY_NONE
+                    changed = true
+        if pad != null and pad != "" and p == pad and other != id:
+            p = ""
+            changed = true
+        if changed:
+            keys[other] = {"k": k, "p": p}
+    var mine: Array = Controls.key_codes(keys, id)
+    var mine_p: String = Controls.pad_input(keys, id)
+    if code != null:
+        mine[1 if slot == "k1" else 0] = int(code)
+    if pad != null:
+        mine_p = String(pad)
+    keys[id] = {"k": mine, "p": mine_p}
+    for other in keys:
+        Game.set_key_binding(other, keys[other]["k"], keys[other]["p"])
+    _rebind = []
+    _refresh_keys()
+
 func _close_mode() -> void:
     if mode_layer != null:
         mode_layer.queue_free()
@@ -476,6 +631,13 @@ func _settings_page() -> Control:
     var head2 := _label("Besturing", 26, Color("f3df68"))
     head2.position = Vector2(LIST_X, y + 30.0)
     page.add_child(head2)
+    var keys_btn := Button.new()
+    keys_btn.text = "Toetsen en controller instellen"
+    keys_btn.add_theme_font_size_override("font_size", 18)
+    keys_btn.position = Vector2(LIST_X + 220, y + 26.0)
+    keys_btn.custom_minimum_size = Vector2(520, 40)
+    keys_btn.pressed.connect(_open_keys)
+    page.add_child(keys_btn)
     var tl := _label("Aanraakknoppen", 20, Color("cfd3d6"))
     tl.position = Vector2(LIST_X, y + 86.0)
     page.add_child(tl)
@@ -647,7 +809,16 @@ func _js_true(expr: String) -> bool:
 # Besturing-uitleg voor dit apparaat: toetsen, of de gekozen aanraakbesturing.
 func _controls_text() -> String:
     if not TouchControls.enabled():
-        return "Gas: pijltje omhoog / W\nRemmen en achteruit: pijltje omlaag / S\nSturen: pijltjes / A en D\nHandrem: spatie\nTerug naar checkpoint: R\nAchteruitkijken: C (vasthouden)\nPauze: Esc\n\nCamera wissel je in het pauzemenu."
+        var keys: Dictionary = Game.key_bindings()
+        var lines: Array = []
+        for act in Controls.ACTIONS:
+            var names: Array = []
+            for c in Controls.key_codes(keys, act[0]):
+                if int(c) != KEY_NONE:
+                    names.append(Controls.key_name(int(c)))
+            var extra := " (vasthouden)" if act[0] == "look_back" else ""
+            lines.append("%s: %s%s" % [act[1], " / ".join(names) if not names.is_empty() else "-", extra])
+        return "\n".join(lines) + "\n\nController: RT gas, LT rem, linkerstick sturen, A handrem, X achteruitkijken, Y camera, Start pauze.\nAanpassen: Instellingen > Toetsen en controller instellen."
     var t: String
     match Game.touch_scheme():
         "tilt":
@@ -694,6 +865,10 @@ func _help_page() -> Control:
     return page
 
 func _input(event: InputEvent) -> void:
+    if not _rebind.is_empty():
+        if _rebind_input(event):
+            get_viewport().set_input_as_handled()
+        return
     if mode_layer != null and event.is_action_pressed("ui_cancel"):
         _close_mode()
         get_viewport().set_input_as_handled()
