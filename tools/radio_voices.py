@@ -1,0 +1,50 @@
+# Alle portofoonstukjes (assets/radio) met Chatterbox Multilingual (MIT, draait lokaal).
+# Gebruik: radio_voices.py <uitmap> <stemvoorbeeld eenheid.wav> [alleen,deze,namen]
+# Daarna per bestand: python3 tools/radio_clip.py <uitmap>/x.wav assets/radio/x.wav
+# Meldkamer (OC) = standaardstem; eenheid 21-12 = stem nagedaan van een voorbeeld
+# (wij gebruikten de Mac-stem: say -v Xander -o ref.wav --data-format=LEI16@24000 "...").
+# Setuptools < 81 nodig (het watermerk van Chatterbox gebruikt pkg_resources).
+# SEED=<getal> geeft een andere uitspraak als een stukje mislukt is.
+import sys, os, torch, torchaudio as ta
+from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+out, ref = sys.argv[1], sys.argv[2]
+os.makedirs(out, exist_ok=True)
+RN = "Eenentwintig twaalf"
+places = {"heerlen": "in Heerlen", "kerkrade": "in Kerkrade", "landgraaf": "in Landgraaf", "brunssum": "in Brunssum",
+          "simpelveld": "in Simpelveld", "voerendaal": "in Voerendaal", "beekdaelen": "in Beekdaelen", "finale": "op de Buitenring"}
+colours = ["zwarte", "witte", "grijze", "donkerrode", "rode", "bruine", "oranje", "gele", "donkergroene", "groene",
+           "lichtblauwe", "donkerblauwe", "blauwe", "paarse", "roze"]
+oc = {
+    "oc_call": f"{RN}, O.C., over. Spoedmelding met toestemming.",
+    "oc_koppel": "Ik koppel je aan de melding. Over.",
+    "oc_ack": f"{RN}, O.C., begrepen. Over.",
+    "oc_ack_sig": f"{RN}, O.C., begrepen. Ik zet het signalement uit. Over.",
+    "oc_abort": f"{RN}, O.C., over. Andere spoedmelding, breek de achtervolging af. Over.",
+}
+for k, p in places.items():
+    oc[f"oc_flits_{k}"] = f"Voertuig geflitst met extreem hoge snelheid {p}."
+    oc[f"oc_fiets_{k}"] = f"Aanrijding met een fietser {p}, voertuig rijdt door."
+    oc[f"oc_scooter_{k}"] = f"Aanrijding met een scooter {p}, voertuig rijdt door."
+    oc[f"oc_motor_{k}"] = f"Aanrijding met een motorrijder {p}, voertuig rijdt door."
+for c in colours:
+    oc[f"oc_sig_{c}"] = f"Signalement: {c} personenauto."
+unit = {
+    "u_kijken": f"O.C., {RN}, begrepen. Wij gaan kijken. Over.",
+    "u_zicht": f"O.C., {RN}, over. Verdachte in zicht, wij zetten de achtervolging in. Over.",
+    "u_stop": f"O.C., {RN}. Wij zitten ervoor, geven een stopteken. Over.",
+    "u_staande": f"O.C., {RN}, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit. Over.",
+    "u_kwijt": f"O.C., {RN}, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt. Over.",
+    "u_afbreken": f"O.C., {RN}, begrepen. Wij breken af. Over.",
+}
+dev = "mps" if torch.backends.mps.is_available() else "cpu"
+m = ChatterboxMultilingualTTS.from_pretrained(device=dev)
+only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
+for group, voice in ((oc, None), (unit, ref)):
+    for k, t in group.items():
+        if only and k not in only:
+            continue
+        torch.manual_seed(int(os.environ.get("SEED", "1")))
+        w = m.generate(t, language_id="nl", audio_prompt_path=voice, exaggeration=0.45, cfg_weight=0.5)
+        w = ta.functional.resample(w, m.sr, 22050)
+        ta.save(f"{out}/{k}.wav", w, 22050, encoding="PCM_S", bits_per_sample=16)
+        print("klaar", k, flush=True)

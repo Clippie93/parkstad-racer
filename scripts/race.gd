@@ -206,6 +206,7 @@ func _ready() -> void:
 	_traffic()
 	_build_police_spare()
 	_hud()
+	_radio_preload()
 	# samen racen: eigen auto versturen en de anderen als spookauto tonen
 	if Game.in_room():
 		net_ghosts = NetGhosts.new()
@@ -380,7 +381,7 @@ func _keep_far(n: Node) -> bool:
 #   lamp erbij (zwaailicht, flitser) en als 'veelvoud' (bomen), zodat de grafische chip die
 #   tekeninstructies al klaar heeft;
 # - alle letters van de borden en schermteksten worden alvast in het lettertype-geheugen gezet.
-const PREWARM_SOUNDS := ["screech", "beep", "go", "bump", "crash", "coin", "flash", "checkpoint", "lap", "finish", "fail", "siren", "radio", "radio2", "click"]
+const PREWARM_SOUNDS := ["screech", "beep", "go", "bump", "crash", "coin", "flash", "checkpoint", "lap", "finish", "fail", "siren", "radio_open", "radio_close", "click"]
 const PREWARM_CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;-+!?'\"()/%€"
 
 func _prewarm() -> void:
@@ -1895,7 +1896,7 @@ const POLICE_CAR := [[1.06, 1.15, 1.08, 1.05], [1.1, 1.22, 1.12, 1.08]]
 # Na een flitser of een aangereden fietser: een politieauto start een eind achter je en komt achter je aan.
 # Na een flitser niet op Makkelijk en niet vlak na een vorige achtervolging; na een fietser
 # altijd. Nooit bij vrij rijden of als de politie uit staat, en maar één tegelijk.
-func spawn_police(kmh: int, message := "", always := false) -> void:
+func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits") -> void:
 	if free or state != State.RACING or not Game.police_enabled():
 		return
 	if not always and (Game.difficulty() == 0 or police_cool > 0.0):
@@ -1924,8 +1925,10 @@ func spawn_police(kmh: int, message := "", always := false) -> void:
 	police = p
 	var where: String = place()
 	var what: String = message % where if message != "" else "Voertuig geflitst met extreem hoge snelheid %s." % where
+	var lid: String = String(Game.current_level()["id"])
 	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Signalement: %s. Ik koppel je aan de melding." % [UNIT, what, suspect(false)],
-		"OC, %s, begrepen. Wij gaan kijken." % UNIT)
+		"OC, %s, begrepen. Wij gaan kijken." % UNIT,
+		["oc_call", "oc_%s_%s" % [voice_kind, lid], "oc_sig_" + _color_key(), "oc_koppel"], ["u_kijken"])
 
 # Portofoon in politiejargon (zoals op C2000): de meldkamer roept de eenheid op, de
 # eenheid antwoordt. Berichten wachten op hun beurt, zodat je ze allemaal kunt lezen.
@@ -1933,10 +1936,11 @@ const UNIT := "21-12"
 const RADIO_SHOW := 4.2
 var _radio_queue: Array = []
 
-func police_radio(text: String, reply := "") -> void:
-	_radio_queue.append(_over(text))
+# voice / reply_voice: de opnames (assets/radio/<naam>.wav) die achter elkaar klinken.
+func police_radio(text: String, reply := "", voice: Array = [], reply_voice: Array = []) -> void:
+	_radio_queue.append([_over(text), voice])
 	if reply != "":
-		_radio_queue.append(_over(reply))
+		_radio_queue.append([_over(reply), reply_voice])
 	while _radio_queue.size() > 4:
 		_radio_queue.pop_front()
 	if radio_timer <= 0.0:
@@ -1946,12 +1950,62 @@ func _radio_next() -> void:
 	if _radio_queue.is_empty():
 		radio_label.text = ""
 		return
-	var text: String = _radio_queue.pop_front()
+	var item: Array = _radio_queue.pop_front()
+	var text: String = item[0]
 	radio_label.text = "PORTOFOON   " + text
 	# staat er nog meer klaar, dan iets sneller door, zodat het nieuws niet achterloopt
 	radio_timer = maxf(RADIO_SHOW if _radio_queue.is_empty() else 3.2, text.length() / 26.0)
-	# de meldkamer en de eenheid klinken elk anders
-	Sfx.play(self, "radio2" if text.begins_with("OC") else "radio", -7.0)
+	# spreektoon, de opnames achter elkaar, en de squelch; het volgende bericht wacht tot
+	# het gesprek klaar is
+	var seq: Array = [Sfx.get_stream("radio_open")]
+	var spoken := 0.3
+	for n in item[1]:
+		var st: AudioStream = _radio_clip(n)
+		if st != null:
+			seq.append(st)
+			spoken += st.get_length()
+	seq.append(Sfx.get_stream("radio_close"))
+	spoken += 0.2
+	if seq.size() > 2:
+		radio_timer = maxf(radio_timer * 0.6, spoken + 0.35)
+	_radio_play(seq)
+
+var _radio_player: AudioStreamPlayer
+var _radio_seq: Array = []
+var _radio_clips := {}
+
+func _radio_play(seq: Array) -> void:
+	if _radio_player == null:
+		_radio_player = AudioStreamPlayer.new()
+		_radio_player.bus = "SFX"
+		_radio_player.volume_db = -4.0
+		add_child(_radio_player)
+		_radio_player.finished.connect(_radio_step)
+	_radio_seq = seq
+	_radio_step()
+
+func _radio_step() -> void:
+	if _radio_seq.is_empty():
+		return
+	_radio_player.stream = _radio_seq.pop_front()
+	_radio_player.play()
+
+func _radio_clip(n: String) -> AudioStream:
+	if not _radio_clips.has(n):
+		var path := "res://assets/radio/%s.wav" % n
+		_radio_clips[n] = load(path) if ResourceLoader.exists(path) else null
+	return _radio_clips[n]
+
+# Alvast laden wat in deze race gezegd kan worden (geen hapering bij de eerste melding).
+func _radio_preload() -> void:
+	var lid: String = String(Game.current_level()["id"])
+	for n in ["oc_call", "oc_koppel", "oc_ack", "oc_ack_sig", "oc_abort", "oc_sig_" + _color_key(),
+			"oc_flits_" + lid, "oc_fiets_" + lid, "oc_scooter_" + lid, "oc_motor_" + lid,
+			"u_kijken", "u_zicht", "u_stop", "u_staande", "u_kwijt", "u_afbreken"]:
+		_radio_clip(n)
+
+func _color_key() -> String:
+	return color_word(car.body_color if car != null else Color.RED)
 
 # Elk bericht over de porto eindigt met "over".
 static func _over(t: String) -> String:
@@ -1994,7 +2048,7 @@ static func color_word(c: Color) -> String:
 
 func police_caught() -> void:
 	police_cool = 25.0
-	police_radio("OC, %s, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit." % UNIT, "%s, OC, begrepen." % UNIT)
+	police_radio("OC, %s, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit." % UNIT, "%s, OC, begrepen." % UNIT, ["u_staande"], ["oc_ack"])
 	if state != State.RACING:
 		return
 	var fine: int = _scaled(POLICE_FINE)
@@ -2007,9 +2061,9 @@ func police_escaped(earned := true) -> void:
 	police_cool = 25.0
 	if not earned:
 		# hij was nog vlak bij je: geen ontsnapping, de politie heeft een andere melding
-		police_radio("%s, OC, over. Andere spoedmelding, breek de achtervolging af." % UNIT, "OC, %s, begrepen. Wij breken af." % UNIT)
+		police_radio("%s, OC, over. Andere spoedmelding, breek de achtervolging af." % UNIT, "OC, %s, begrepen. Wij breken af." % UNIT, ["oc_abort"], ["u_afbreken"])
 		return
-	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik zet het signalement uit." % UNIT)
+	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik zet het signalement uit." % UNIT, ["u_kwijt"], ["oc_ack_sig"])
 	if state != State.RACING:
 		return
 	cash_escape += POLICE_ESCAPE_BONUS
@@ -2069,7 +2123,7 @@ func rider_hit(kind: String) -> void:
 	time_left = maxf(0.0, time_left - CYCLIST_TIME)
 	Sfx.play(self, "fail", -3.0)
 	_big("%s AANGEREDEN!\n-%d s" % [who, int(CYCLIST_TIME)], 1.8, Color("ef5a4f"))
-	spawn_police(0, "Aanrijding met " + ("een scooter" if kind == "scooter" else "een motorrijder") + " %s, voertuig rijdt door.", true)
+	spawn_police(0, "Aanrijding met " + ("een scooter" if kind == "scooter" else "een motorrijder") + " %s, voertuig rijdt door.", true, "scooter" if kind == "scooter" else "motor")
 
 func cyclist_hit() -> void:
 	if free:
@@ -2080,7 +2134,7 @@ func cyclist_hit() -> void:
 	time_left = maxf(0.0, time_left - CYCLIST_TIME)
 	Sfx.play(self, "fail", -3.0)
 	_big("FIETSER AANGEREDEN!\n-%d s" % int(CYCLIST_TIME), 1.8, Color("ef5a4f"))
-	spawn_police(0, "Aanrijding met een fietser %s, voertuig rijdt door.", true)
+	spawn_police(0, "Aanrijding met een fietser %s, voertuig rijdt door.", true, "fiets")
 
 # Door rood gereden: net als een flitser omverrijden levert dat juist iets op (een
 # klein bedrag, want of het licht net rood is, is vooral geluk).

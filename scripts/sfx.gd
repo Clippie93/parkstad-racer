@@ -38,8 +38,8 @@ static func _make(sound: String) -> AudioStreamWAV:
 		"finish": return _make_finish()
 		"fail": return _make_fail()
 		"siren": return _make_siren()
-		"radio": return _make_radio(12, 190.0)
-		"radio2": return _make_radio(31, 120.0)
+		"radio_open": return _make_radio_open()
+		"radio_close": return _make_radio_close()
 	return _make_click()
 
 # ---------------------------------------------------------------- bouwstenen
@@ -237,83 +237,31 @@ static func _make_siren() -> AudioStreamWAV:
 		b[i] = s * 0.32 * env
 	return _wav(b, true)
 
-# Portofoon (C2000): spreektoon (drie korte piepjes), dan een onverstaanbare stem door een
-# smalle, krakende radioband met ruis, en de ruis als het kanaal dichtgaat (squelch).
-# De stem is nagebootst: een zoemtoon op spreekhoogte door twee klinkerfilters (formanten),
-# in lettergrepen aan en uit, met sisklanken ertussen. seed en f0 geven elke spreker een
-# eigen stem (meldkamer hoger, eenheid lager).
-static func _make_radio(seed: int = 12, f0: float = 175.0) -> AudioStreamWAV:
-	var b := _buf(1.75)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-	# spreektoon
+# Portofoon (C2000): spreektoon (drie korte piepjes) met wat ruis als het kanaal opengaat.
+# De stem zelf zijn opnames (assets/radio, zie race.gd police_radio).
+static func _make_radio_open() -> AudioStreamWAV:
+	var b := _buf(0.3)
 	_tone(b, 0.0, 0.05, 1470.0, 0.22, true)
 	_tone(b, 0.06, 0.05, 1760.0, 0.22, true)
 	_tone(b, 0.12, 0.07, 2090.0, 0.22, true)
-	var vowels := [[750.0, 1250.0], [480.0, 1850.0], [320.0, 2200.0], [500.0, 950.0], [330.0, 820.0], [620.0, 1650.0]]
-	var t0 := 0.24
-	var t1 := 1.5
-	var syl_end := t0
-	var syl_len := 0.0
-	var gap_after := 0.0
-	var fa := 500.0
-	var fb := 1500.0
-	var ph := 0.0
-	var a1 := [0.0, 0.0]
-	var a2 := [0.0, 0.0]
-	var hiss_y := 0.0
-	var lp := 0.0
-	var hp := 0.0
-	var hp_x := 0.0
-	for i in b.size():
-		var t: float = float(i) / RATE
-		var x := 0.0
-		if t >= t0 and t < t1:
-			if t >= syl_end + gap_after:
-				syl_len = rng.randf_range(0.09, 0.2)
-				syl_end = t + syl_len
-				gap_after = rng.randf_range(0.0, 0.05) if rng.randf() < 0.75 else rng.randf_range(0.1, 0.16)
-				var v: Array = vowels[rng.randi() % vowels.size()]
-				fa = v[0]
-				fb = v[1]
-			var u: float = 1.0 - (syl_end - t) / syl_len   # 0..1 binnen de lettergreep
-			if t < syl_end:
-				# toonhoogte daalt licht over de zin, met wat intonatie per lettergreep
-				var f: float = f0 * (1.0 - 0.15 * (t - t0) / (t1 - t0)) * (1.0 + 0.08 * sin(u * PI))
-				ph += f / RATE
-				if ph >= 1.0:
-					ph -= 1.0
-				var pulse: float = (1.0 - ph * 2.0)            # zaagtand: rijk aan boventonen
-				var env: float = sin(u * PI)
-				x = pulse * env
-				# medeklinker aan het begin: sisje
-				if u < 0.18:
-					x += rng.randf_range(-1.0, 1.0) * 0.7 * (1.0 - u / 0.18)
-		# twee formantfilters (resonatoren)
-		var y1: float = _reso(x, fa, 0.94, a1)
-		var y2: float = _reso(x, fb, 0.93, a2)
-		var voice: float = y1 * 0.9 + y2 * 0.6
-		# ruis van de verbinding: zacht tijdens het praten, harder bij openen en sluiten
-		var n: float = rng.randf_range(-1.0, 1.0)
-		hiss_y += (n - hiss_y) * 0.6
-		var hiss_amp := 0.05
-		if t < 0.22:
-			hiss_amp = 0.08
-		elif t > t1:
-			hiss_amp = 0.7 * maxf(0.0, 1.0 - (t - t1) / 0.18) if t < t1 + 0.18 else 0.0
-		var sig: float = voice * 0.9 + hiss_y * hiss_amp
-		# radioband: ongeveer 300 tot 3000 Hz
-		lp += (sig - lp) * 0.55
-		hp = 0.92 * (hp + lp - hp_x)
-		hp_x = lp
-		# overstuurd, zoals een portofoon
-		b[i] += tanh(hp * 1.8) * 0.45
+	_hiss(b, 0.0, 0.3, 0.05, 0.05, 5)
 	return _wav(b)
 
-# Tweepolige resonator rond freq (r bepaalt hoe smal); st = [y1, y2].
-static func _reso(x: float, freq: float, r: float, st: Array) -> float:
-	var c: float = 2.0 * r * cos(TAU * freq / RATE)
-	var y: float = x * (1.0 - r) + c * st[0] - r * r * st[1]
-	st[1] = st[0]
-	st[0] = y
-	return y
+# Kanaal dicht: kort ruisje (squelch).
+static func _make_radio_close() -> AudioStreamWAV:
+	var b := _buf(0.2)
+	_hiss(b, 0.0, 0.2, 0.3, 0.0, 9)
+	return _wav(b)
+
+# Radioruis van a naar b (lineair) tussen start en start+dur.
+static func _hiss(b: PackedFloat32Array, start: float, dur: float, amp_a: float, amp_b: float, seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var y := 0.0
+	var i0: int = int(start * RATE)
+	var n: int = int(dur * RATE)
+	for k in n:
+		if i0 + k >= b.size():
+			break
+		y += (rng.randf_range(-1.0, 1.0) - y) * 0.5
+		b[i0 + k] += y * lerpf(amp_a, amp_b, float(k) / n)
