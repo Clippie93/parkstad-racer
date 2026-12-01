@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.2.9 (2-12)
+- Haperingen: bandenrook wordt tijdens het laden voorbereid (gaf vermoedelijk ~130 ms haperingen bij de eerste slip, Heerlen 1-12 om 20:51) en staat in het haperlogboek; server geeft de laatste races met haperingen terug. Wacht op jouw testrit.
+
 ## v1.2.8 (1-12)
 - Menu bleef vastzitten na het kiezen in een keuzelijst op de telefoon (bv. Moeilijkheid); vegen werkt nu weer.
 
