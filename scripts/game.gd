@@ -421,6 +421,13 @@ func set_graphics_mode(mode: String) -> void:
     _cfg.set_value("settings", "graphics", mode)
     _cfg.save(save_path)
 
+# Telefoon of tablet (ook een iPad die zich in Safari als Mac voordoet): dan tonen de
+# instellingen de schermknoppen; op pc/Mac de toetsen en de controller.
+func handheld() -> bool:
+    if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"):
+        return true
+    return OS.has_feature("web") and DisplayServer.is_touchscreen_available()
+
 func low_graphics() -> bool:
     match graphics_mode():
         "low": return true

@@ -306,18 +306,20 @@ func _open_keys() -> void:
     dim.position = Vector2(-3000, -3000)
     dim.size = Vector2(7280, 6720)
     mode_layer.add_child(dim)
-    var title := _label("TOETSEN EN CONTROLLER", 36, Color("f3df68"))
+    var hand: bool = Game.handheld()
+    var title := _label("CONTROLLER" if hand else "TOETSEN EN CONTROLLER", 36, Color("f3df68"))
     title.position = Vector2(0, 40)
     title.size = Vector2(1280, 50)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     mode_layer.add_child(title)
     var pad_state := "Controller gevonden." if Controls.has_pad() else "Geen controller gevonden (sluit er een aan en druk op een knop)."
-    var hint := _label("Klik op een vakje en druk op de nieuwe toets of knop. Esc = annuleren, Backspace = leegmaken.\n" + pad_state, 16, Color("9aa3ab"))
+    var how := "Tik op een vakje en druk op de nieuwe knop van de controller." if hand else "Klik op een vakje en druk op de nieuwe toets of knop. Esc = annuleren, Backspace = leegmaken."
+    var hint := _label(how + "\n" + pad_state, 16, Color("9aa3ab"))
     hint.position = Vector2(0, 92)
     hint.size = Vector2(1280, 44)
     hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     mode_layer.add_child(hint)
-    var cols := [["Actie", 170.0], ["Toets", 500.0], ["Tweede toets", 720.0], ["Controller", 940.0]]
+    var cols := [["Actie", 170.0], ["Controller", 940.0]] if hand else [["Actie", 170.0], ["Toets", 500.0], ["Tweede toets", 720.0], ["Controller", 940.0]]
     for c in cols:
         var h := _label(String(c[0]), 18, Color("f3df68"))
         h.position = Vector2(float(c[1]), 148)
@@ -337,11 +339,12 @@ func _open_keys() -> void:
             b.position = Vector2(float(slot[1]), y)
             b.size = Vector2(float(slot[2]), 38)
             b.clip_text = true
+            b.visible = slot[0] == "p" or not hand
             var sl: String = slot[0]
             b.pressed.connect(func(): _start_rebind(id, sl, b))
             mode_layer.add_child(b)
             row.append(b)
-            if first == null:
+            if first == null and b.visible:
                 first = b
         _keys_rows[id] = row
         y += 46.0
@@ -631,8 +634,14 @@ func _settings_page() -> Control:
     var head2 := _label("Besturing", 26, Color("f3df68"))
     head2.position = Vector2(LIST_X, y + 30.0)
     page.add_child(head2)
+    var hand: bool = Game.handheld()
     var keys_btn := Button.new()
-    keys_btn.text = "Toetsen en controller instellen"
+    keys_btn.text = "Controller instellen" if hand else "Toetsen en controller instellen"
+    # op de telefoon alleen als er een controller is (die kun je ook aan een telefoon koppelen)
+    keys_btn.visible = not hand or Controls.has_pad()
+    Input.joy_connection_changed.connect(func(_d, _c):
+        if is_instance_valid(keys_btn):
+            keys_btn.visible = not hand or Controls.has_pad())
     keys_btn.add_theme_font_size_override("font_size", 18)
     keys_btn.position = Vector2(LIST_X + 220, y + 26.0)
     keys_btn.custom_minimum_size = Vector2(520, 40)
@@ -640,8 +649,10 @@ func _settings_page() -> Control:
     page.add_child(keys_btn)
     var tl := _label("Aanraakknoppen", 20, Color("cfd3d6"))
     tl.position = Vector2(LIST_X, y + 86.0)
+    tl.visible = hand
     page.add_child(tl)
     var opt := OptionButton.new()
+    opt.visible = hand
     opt.position = Vector2(LIST_X + 220, y + 80.0)
     opt.custom_minimum_size = Vector2(520, 40)
     opt.add_theme_font_size_override("font_size", 18)
@@ -654,8 +665,10 @@ func _settings_page() -> Control:
     page.add_child(opt)
     var sl2 := _label("Soort besturing", 20, Color("cfd3d6"))
     sl2.position = Vector2(LIST_X, y + 138.0)
+    sl2.visible = hand
     page.add_child(sl2)
     var opt2 := OptionButton.new()
+    opt2.visible = hand
     opt2.position = Vector2(LIST_X + 220, y + 132.0)
     opt2.custom_minimum_size = Vector2(520, 40)
     opt2.add_theme_font_size_override("font_size", 18)
@@ -673,12 +686,15 @@ func _settings_page() -> Control:
     _checkbox_look(inv)
     inv.button_pressed = Game.tilt_inverted()
     inv.toggled.connect(func(on: bool): Game.set_tilt_inverted(on))
+    inv.visible = hand
+    # pc/Mac: geen schermknoppen, dus Moeilijkheid en Politie schuiven omhoog
+    var dy: float = 0.0 if hand else -156.0
     page.add_child(inv)
     var dl := _label("Moeilijkheid", 20, Color("cfd3d6"))
-    dl.position = Vector2(LIST_X, y + 242.0)
+    dl.position = Vector2(LIST_X, y + 242.0 + dy)
     page.add_child(dl)
     var opt3 := OptionButton.new()
-    opt3.position = Vector2(LIST_X + 220, y + 236.0)
+    opt3.position = Vector2(LIST_X + 220, y + 236.0 + dy)
     opt3.custom_minimum_size = Vector2(520, 40)
     opt3.add_theme_font_size_override("font_size", 18)
     var diffs := ["Makkelijk: tragere tegenstanders, meer tijd", "Normaal", "Moeilijk: snellere tegenstanders, minder tijd"]
@@ -693,7 +709,7 @@ func _settings_page() -> Control:
     pol.text = "Politie inschakelen"
     pol.add_theme_font_size_override("font_size", 17)
     _checkbox_look(pol)
-    pol.position = Vector2(LIST_X + 220, y + 284.0)
+    pol.position = Vector2(LIST_X + 220, y + 284.0 + dy)
     pol.button_pressed = Game.police_enabled()
     pol.toggled.connect(func(on: bool): Game.set_police_enabled(on))
     page.add_child(pol)
@@ -827,6 +843,8 @@ func _controls_text() -> String:
             t = "Gas gaat vanzelf.\nSturen: links op het scherm (linker- of rechtervlak).\nRechts onderin: remmen.\nRechts daarboven: handrem."
         _:
             t = "Sturen: joystick links.\nRechts: gas, rem en handrem."
+    if Controls.has_pad():
+        t += "\nController: RT gas, LT rem, linkerstick sturen, A handrem, X achteruitkijken, Y camera, Start pauze."
     return t + "\nBovenin: pauze en R (terug naar checkpoint).\nLinks: ACHTER vasthouden om achteruit te kijken.\n\nAndere besturing kies je bij Instellingen.\nCamera wissel je in het pauzemenu.\nTelefoon warm? Zet Batterij sparen aan."
 
 func _help_page() -> Control:
