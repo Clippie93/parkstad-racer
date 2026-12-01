@@ -254,6 +254,8 @@ static func _stripes(car: Node3D, st: Dictionary, color: Color) -> void:
 
 # Startnummer in een wit rondje op beide deuren en op het dak.
 static func _numbers(car: Node3D, st: Dictionary, number: int, ring: Color) -> void:
+    # twee cijfers iets kleiner, zodat ze binnen het witte rondje blijven
+    var k: float = 0.78 if number >= 10 else 1.0
     var cab: Array = st["cabin"]
     var roof_a: Vector2 = cab[1]
     var roof_b: Vector2 = cab[2]
@@ -267,10 +269,10 @@ static func _numbers(car: Node3D, st: Dictionary, number: int, ring: Color) -> v
         f.position = Vector3(x * (BODY_HW + 0.02), 0.62, sz)
         f.rotation_degrees.y = 90.0 * x
         car.add_child(f)
-        Kit.label(f, str(number), Vector3.ZERO, 0.0055, Color("15181c"), 64)
+        Kit.label(f, str(number), Vector3.ZERO, 0.0055 * k, Color("15181c"), 64)
     var rf := Node3D.new()
     rf.position = Vector3(0, roof_a.y + 0.06, dz)
     rf.rotation_degrees = Vector3(-90, 0, 0)
     car.add_child(rf)
     Kit.cyl(rf, "Roof number disc", Vector3(0, 0, -0.005), 0.26, 0.26, 0.01, Color("f4f4ee"), 20, "z")
-    Kit.label(rf, str(number), Vector3(0, 0, 0.004), 0.006, Color("15181c"), 64)
+    Kit.label(rf, str(number), Vector3(0, 0, 0.004), 0.006 * k, Color("15181c"), 64)

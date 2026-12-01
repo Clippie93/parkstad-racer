@@ -808,8 +808,8 @@ func _apply_player_car(c: ArcadeCar) -> void:
 	c.car_style = String(info["style"])
 	c.body_color = Game.car_paint(id)
 	c.stripe_color = info["stripe"]
-	# samen racen: je spelernummer, zoals de anderen het op jouw auto zien (spookauto's krijgen ook hun nummer)
-	c.race_number = Game.net().my_id if Game.mp_active() and Game.net().my_id > 0 else 1
+	# je eigen startnummer (Profiel); samen racen zien de anderen het ook op jouw auto
+	c.race_number = Game.race_number()
 	c.offroad = float(info.get("offroad", 0.0))
 	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
 		# samen racen met gelijke auto's: de John Hatchback zonder upgrades, in je eigen kleur
@@ -873,6 +873,7 @@ func _car() -> void:
 	var lanes: Array = level.traffic_lanes
 	var grid_lanes: Array = [float(lanes[0]), -float(lanes[0])] if lanes.size() == 1 else [float(lanes[0]), float(lanes[1])]
 	var rival_i := 0
+	var used_numbers: Array = []
 	var rival_stats := _rival_stats()
 	var hard_race := _hard_slip()
 	for slot in range(8):
@@ -908,13 +909,13 @@ func _car() -> void:
 		rc.body_color = info[1]
 		rc.car_style = info[3]
 		rc.stripe_color = info[4]
-		rc.race_number = info[5]
-		if Game.mp_active():
-			# na de spelernummers, zodat geen twee auto's hetzelfde nummer hebben
-			var top := 0
-			for id in Game.mp["grid"]:
-				top = maxi(top, int(id))
-			rc.race_number = top + rival_i
+		# hun vaste nummer, behalve als jij dat nummer hebt gekozen: dan het eerste vrije
+		# (samen racen kan een ander nog hetzelfde nummer hebben, dat mag)
+		var num: int = info[5]
+		while num == Game.race_number() or used_numbers.has(num):
+			num = num % 99 + 1
+		used_numbers.append(num)
+		rc.race_number = num
 		_apply_stats(rc, rival_stats)
 		rc.transform = xf
 		rc.controls_enabled = false

@@ -492,8 +492,8 @@ func _slot_card(i: int, y: float) -> Control:
         sb.set_border_width_all(3)
     card.add_theme_stylebox_override("panel", sb)
     var buttons := HBoxContainer.new()
-    buttons.position = Vector2(LIST_W - 520, 34)
-    buttons.size = Vector2(500, 44)
+    buttons.position = Vector2(LIST_W - 680, 34)
+    buttons.size = Vector2(660, 44)
     buttons.alignment = BoxContainer.ALIGNMENT_END
     buttons.add_theme_constant_override("separation", 10)
     card.add_child(buttons)
@@ -509,6 +509,19 @@ func _slot_card(i: int, y: float) -> Control:
     head.add_theme_constant_override("separation", 14)
     card.add_child(head)
     head.add_child(_label("%d.  %s" % [i, info["name"]], 26, Color("f3df68") if active else Color.WHITE))
+    # startnummer zoals op de auto: zwart cijfer in een wit rondje
+    var num := _label(str(Game.race_number(i)), 18, Color("15181c"))
+    var nsb := StyleBoxFlat.new()
+    nsb.bg_color = Color("f4f4ee")
+    nsb.set_corner_radius_all(16)
+    nsb.content_margin_left = 9
+    nsb.content_margin_right = 9
+    num.add_theme_stylebox_override("normal", nsb)
+    num.custom_minimum_size = Vector2(32, 32)
+    num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    head.add_child(num)
     if active:
         var tag := _label("IN GEBRUIK", 15, Color("101722"))
         var tsb := StyleBoxFlat.new()
@@ -531,6 +544,7 @@ func _slot_card(i: int, y: float) -> Control:
             Game.select_slot(i)
             _reload()))
     buttons.add_child(_card_button("Hernoem", func(): _ask_name(i, false)))
+    buttons.add_child(_card_button("Startnummer", func(): _ask_number(i)))
     buttons.add_child(_card_button("Wis", func(): _ask_delete(i)))
     return card
 
@@ -593,6 +607,49 @@ func _ask_name(i: int, is_new: bool) -> void:
             Game.rename_slot(i, edit.text)
         _reload()
     dlg.confirmed.connect(ok)
+    dlg.canceled.connect(dlg.queue_free)
+    add_child(dlg)
+    dlg.popup_centered()
+    edit.grab_focus()
+    edit.select_all()
+
+# Eigen startnummer kiezen (0-99), staat op de deuren en het dak van je auto.
+func _ask_number(i: int) -> void:
+    var save := func(text: String) -> void:
+        var t := text.strip_edges()
+        if t.is_valid_int() and int(t) >= 0 and int(t) <= 99:
+            Game.set_race_number(int(t), i)
+            _reload()
+    var ask := "Startnummer op je auto (0 t/m 99):"
+    if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
+        var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(ask), JSON.stringify(str(Game.race_number(i)))], true)
+        if r != null:
+            save.call(String(r))
+        return
+    var dlg := ConfirmationDialog.new()
+    dlg.title = "Startnummer"
+    dlg.ok_button_text = "Opslaan"
+    dlg.cancel_button_text = "Annuleren"
+    var box := VBoxContainer.new()
+    box.add_child(_label(ask, 16, Color.WHITE))
+    var edit := LineEdit.new()
+    edit.max_length = 2
+    edit.custom_minimum_size = Vector2(320, 36)
+    edit.text = str(Game.race_number(i))
+    edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+    # alleen cijfers
+    edit.text_changed.connect(func(t: String):
+        var d := ""
+        for ch in t:
+            if ch >= "0" and ch <= "9":
+                d += ch
+        if d != t:
+            edit.text = d
+            edit.caret_column = d.length())
+    box.add_child(edit)
+    dlg.add_child(box)
+    dlg.register_text_enter(edit)
+    dlg.confirmed.connect(func(): save.call(edit.text))
     dlg.canceled.connect(dlg.queue_free)
     add_child(dlg)
     dlg.popup_centered()

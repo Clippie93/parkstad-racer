@@ -102,7 +102,7 @@ func _show_preview() -> void:
     preview_car.car_style = String(info["style"])
     preview_car.body_color = Game.car_paint(view_id)
     preview_car.stripe_color = info["stripe"]
-    preview_car.race_number = 1
+    preview_car.race_number = Game.race_number()
     preview_root.add_child(preview_car)
     preview_car.set_physics_process(false)
 

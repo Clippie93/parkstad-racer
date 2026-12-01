@@ -281,6 +281,15 @@ func player_name() -> String:
     var n := profile_name()
     return n if n != "" else "Speler"
 
+# Eigen startnummer van het profiel (Profiel > Startnummer), 0-99. Standaard 1.
+func race_number(i: int = -1) -> int:
+    return clampi(int(_cfg.get_value(_sec("profile", i), "number", 1)), 0, 99)
+
+func set_race_number(n: int, i: int = -1) -> void:
+    if slot_exists(slot if i == -1 else i):
+        _cfg.set_value(_sec("profile", i), "number", clampi(n, 0, 99))
+        _cfg.save(save_path)
+
 # ---------------------------------------------------------------- batterij
 # Beeldjes per seconde: tijdens het racen 60 (of 30 met Batterij sparen); in menu's, de
 # garage, het laadscherm, het pauzemenu en het eindscherm is 30 ruim genoeg. Telefoons met

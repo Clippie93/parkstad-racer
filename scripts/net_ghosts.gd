@@ -86,7 +86,7 @@ func _send_look() -> void:
 		return
 	net.send_json({"t": "car", "level": Game.current_index, "style": String(car.car_style),
 		"color": (car.body_color as Color).to_html(false), "stripe": (car.stripe_color as Color).to_html(false),
-		"name": Game.player_name()})
+		"name": Game.player_name(), "num": int(car.race_number)})
 
 func _send_state() -> void:
 	var car: Node3D = race.car
@@ -222,7 +222,8 @@ func _on_message(from: int, msg: Dictionary) -> void:
 			return
 	var g := _ghost(from)
 	var look := [String(msg.get("style", "hatch")), String(msg.get("color", "c72d28")),
-		String(msg.get("stripe", "f4f4ee")), String(msg.get("name", "Speler"))]
+		String(msg.get("stripe", "f4f4ee")), String(msg.get("name", "Speler")),
+		clampi(int(msg.get("num", from)), 0, 99)]
 	g["level"] = int(msg.get("level", -1))
 	if g["look"] != look:
 		g["look"] = look
@@ -361,8 +362,9 @@ func _build(id: int) -> void:
 	if g["node"] != null and is_instance_valid(g["node"]):
 		g["node"].queue_free()
 	var look: Array = g["look"]
-	# spelernummer als startnummer
-	g["node"] = _make_car(look[0], Color(look[1]), Color(look[2]), id, look[3], Color("f3df68"))
+	# zijn eigen startnummer (oudere versies sturen het niet mee: dan zijn spelernummer).
+	# Twee spelers met hetzelfde nummer mag, de naam boven de auto maakt het verschil.
+	g["node"] = _make_car(look[0], Color(look[1]), Color(look[2]), int(look[4]), look[3], Color("f3df68"))
 	g["placed"] = false
 
 func _make_car(style: String, color: Color, stripe: Color, number: int, label: String, label_color: Color) -> Node3D:
