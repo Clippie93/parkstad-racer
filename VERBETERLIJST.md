@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.2.5 (1-12)
+- ONTSNAPT en AANGEHOUDEN blijven in beeld (niet meer overschreven door een checkpoint); ACHTERVOLGING GESTAAKT in beeld als de OC stopt; "wij zijn hem kwijt" zonder over tussendoor.
+
 ## v1.2.4 (1-12)
 - Portofoon tijdens de achtervolging: door rood, aanrijding (auto, bestelbus, fietser, scooter, motor), lantaarnpaal, zeer hoge snelheid, berm, verkeerde weghelft, uit zicht, roekeloos rijgedrag; OC "denk om uw veiligheid" en "in verband met de veiligheid wordt de achtervolging gestaakt". Alle opnames door jou nagelopen.
 - Na een botsing niet meer ineens met topsnelheid wegschieten (vastzitten = snelheid zakt naar wat er echt gebeurt). Nog niet door jou bevestigd.
