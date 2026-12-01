@@ -49,6 +49,7 @@ const NUDGE_DAMP := 6.0            # per seconde: na ~0,4 s is de duw weg
 const NUDGE_MAX := 4.0             # m/s
 var controls_enabled := true
 signal bumped(power: float)
+var last_hit: Node = null      # waar je het laatst hard tegenaan botste (voor de portofoon)
 var bump_count := 0   # aantal botsingen (voor de race-statistiek)
 var start_transform: Transform3D   # R zet de auto hier terug (het laatste checkpoint)
 var camera: Camera3D
@@ -446,6 +447,8 @@ func _resolve_collisions(forward: Vector3) -> void:
             var lamps = other.get_meta("lamps")
             if is_instance_valid(lamps) and lamps.knock(int(other.get_meta("lamp_i")), motion):
                 lamp_hit = maxf(lamp_hit, motion.length())
+                if not ai and lamps.race != null and lamps.race.has_method("police_report"):
+                    lamps.race.police_report("lamp")
                 if lamps.race != null and lamps.race.has_method("lamp_net_knock"):
                     lamps.race.lamp_net_knock(int(other.get_meta("lamp_i")), motion)
             continue
@@ -500,6 +503,8 @@ func _resolve_collisions(forward: Vector3) -> void:
         if into <= 0.0:
             continue
         touched = true
+        if into > impact_speed:
+            last_hit = other
         impact_speed = maxf(impact_speed, into)
         var head_on: float = clampf(into / maxf(rel.length(), 0.1), 0.0, 1.0)
         var bounce: float = 0.0 if is_car else minf(into * WALL_BOUNCE, WALL_BOUNCE_MAX)

@@ -15,6 +15,7 @@ var s_max := 0.0
 var speed := 13.0
 var cur_speed := 13.0
 var oncoming := false
+var is_van := false           # bestelbus (voor de portofoon: "aanrijding met een bestelbus")
 var lane := 3.4
 
 func setup(r, start_s: float, end_s: float, v: float, against: bool, color: Color, van: bool, kind: int = -1) -> void:
@@ -24,6 +25,7 @@ func setup(r, start_s: float, end_s: float, v: float, against: bool, color: Colo
 	speed = v
 	cur_speed = v
 	oncoming = against
+	is_van = van
 	if not all.has(self):
 		all.append(self)
 	build_look(color, van, kind)

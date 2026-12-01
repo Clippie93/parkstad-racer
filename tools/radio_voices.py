@@ -19,7 +19,6 @@ oc = {
     "oc_koppel": "Ik koppel je aan de melding. Over.",
     "oc_ack": f"{RN}, O.C., begrepen. Over.",
     "oc_ack_sig": f"{RN}, O.C., begrepen. Ik geef het signalement door aan de andere eenheden. Over.",
-    "oc_abort": f"{RN}, O.C., over. Andere spoedmelding, breek de achtervolging af. Over.",
 }
 for k, p in places.items():
     oc[f"oc_flits_{k}"] = f"Voertuig geflitst met extreem hoge snelheid {p}."
@@ -28,6 +27,10 @@ for k, p in places.items():
     oc[f"oc_motor_{k}"] = f"Aanrijding met een motorrijder {p}, voertuig rijdt door."
 for c in colours:
     oc[f"oc_sig_{c}"] = f"Het betreft een {c} personenauto."
+# roze aan het eind: anders werd het "rozen personenauto"
+oc["oc_sig_roze"] = "Het betreft een personenauto in de kleur roze."
+oc["oc_veiligheid"] = f"{RN}, O.C., begrepen. Denk om uw veiligheid. Over."
+oc["oc_staken"] = f"{RN}, O.C. In verband met de veiligheid wordt de achtervolging gestaakt. Over."
 unit = {
     "u_kijken": f"O.C., {RN}, begrepen. Wij gaan kijken. Over.",
     "u_zicht": f"O.C., {RN}, over. Verdachte in zicht, wij zetten de achtervolging in. Over.",
@@ -35,8 +38,18 @@ unit = {
     "u_roekeloos": f"O.C., {RN}. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag. Over.",
     "u_staande": f"O.C., {RN}, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit. Over.",
     "u_kwijt": f"O.C., {RN}, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt. Over.",
-    "u_afbreken": f"O.C., {RN}, begrepen. Wij breken af. Over.",
+    "u_staken": f"O.C., {RN}, begrepen. Wij staken de achtervolging. Over.",
 }
+# meldingen tijdens de achtervolging, afwisselend "voertuig" (v) en "verdachte" (d)
+for sub, who in (("v", "Voertuig"), ("d", "Verdachte")):
+    unit[f"u_rood_{sub}"] = f"O.C., {RN}. {who} negeert het rode verkeerslicht. Over."
+    unit[f"u_lamp_{sub}"] = f"O.C., {RN}. {who} rijdt een lantaarnpaal omver. Over."
+    unit[f"u_snel_{sub}"] = f"O.C., {RN}. {who} rijdt met zeer hoge snelheid. Over."
+    unit[f"u_berm_{sub}"] = f"O.C., {RN}. {who} rijdt door de berm. Over."
+    unit[f"u_spook_{sub}"] = f"O.C., {RN}. {who} rijdt op de verkeerde weghelft. Over."
+    unit[f"u_uitzicht_{sub}"] = f"O.C., {RN}. {who} raakt uit zicht. Over."
+    for w in ("personenauto", "bestelbus", "fietser", "scooter", "motorrijder"):
+        unit[f"u_aanr_{w}_{sub}"] = f"O.C., {RN}. {who} veroorzaakt een aanrijding met een {w}. Over."
 dev = "mps" if torch.backends.mps.is_available() else "cpu"
 m = ChatterboxMultilingualTTS.from_pretrained(device=dev)
 only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None

@@ -219,6 +219,8 @@ func _physics_process(delta: float) -> void:
 				if not said_block:
 					said_block = true
 					race.police_radio("OC, %s. Wij zitten ervoor, geven een stopteken." % race.UNIT, "", ["u_stop"])
+			if gap > 170.0:
+				race.police_report("uitzicht")
 			_check_give_up(gap)
 		Mode.BLOCK:
 			chase_t += delta
@@ -244,7 +246,8 @@ func _physics_process(delta: float) -> void:
 				mode = Mode.CHASE      # je bent er weer langs
 				if not said_reckless:
 					said_reckless = true
-					race.police_radio("OC, %s. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag." % race.UNIT, "", ["u_roekeloos"])
+					race.police_radio("OC, %s. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag." % race.UNIT,
+						"%s, OC, begrepen. Denk om uw veiligheid." % race.UNIT, ["u_roekeloos"], ["oc_veiligheid"])
 			_check_give_up(gap)
 		Mode.LEAVE:
 			leave_t += delta

@@ -1169,6 +1169,8 @@ func _process(delta: float) -> void:
 		if radio_timer <= 0.0:
 			_radio_next()
 	police_cool = maxf(0.0, police_cool - delta)
+	if police != null and state == State.RACING:
+		_chase_watch(delta)
 	if get_tree().paused:
 		return
 	match state:
@@ -1985,13 +1987,16 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 	pc.drive_speed = absf(car.drive_speed) * 0.9
 	pc.controls_enabled = true
 	Sfx.note("politie erbij")
+	_said = {}
+	incidents = 0
+	_incident_t = -100.0
 	var p = pc.get_node("PoliceDriver")
 	p.setup(self, pc, l, Game.difficulty() == 2)
 	police = p
 	var where: String = place()
 	var what: String = message % where if message != "" else "Voertuig geflitst met extreem hoge snelheid %s." % where
 	var lid: String = String(Game.current_level()["id"])
-	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Het betreft een %s. Ik koppel je aan de melding." % [UNIT, what, suspect(false)],
+	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Het betreft %s. Ik koppel je aan de melding." % [UNIT, what, _betreft()],
 		"OC, %s, begrepen. Wij gaan kijken." % UNIT,
 		["oc_call", "oc_%s_%s" % [voice_kind, lid], "oc_sig_" + _color_key(), "oc_koppel"], ["u_kijken"])
 
@@ -2065,15 +2070,27 @@ func _radio_clip(n: String) -> AudioStream:
 # Alvast laden wat in deze race gezegd kan worden (geen hapering bij de eerste melding).
 func _radio_preload() -> void:
 	var lid: String = String(Game.current_level()["id"])
-	for n in ["oc_call", "oc_koppel", "oc_ack", "oc_ack_sig", "oc_abort", "oc_sig_" + _color_key(),
+	for n in ["oc_call", "oc_koppel", "oc_ack", "oc_ack_sig", "oc_sig_" + _color_key(),
 			"oc_flits_" + lid, "oc_fiets_" + lid, "oc_scooter_" + lid, "oc_motor_" + lid,
-			"u_kijken", "u_zicht", "u_stop", "u_roekeloos", "u_staande", "u_kwijt", "u_afbreken"]:
+			"u_kijken", "u_zicht", "u_stop", "u_roekeloos", "u_staande", "u_kwijt", "oc_staken", "u_staken", "oc_veiligheid"]:
 		_radio_clip(n)
+	for sub in ["v", "d"]:
+		for k in ["rood", "lamp", "snel", "berm", "spook", "uitzicht"]:
+			_radio_clip("u_%s_%s" % [k, sub])
+		for w in INCIDENT_WHAT:
+			_radio_clip("u_aanr_%s_%s" % [w, sub])
+	if not car.bumped.is_connected(_on_player_bump):
+		car.bumped.connect(_on_player_bump)
 
 func _color_key() -> String:
 	return color_word(car.body_color if car != null else Color.RED)
 
 # Elk bericht over de porto eindigt met "over".
+# "een rode personenauto"; roze aan het eind van de zin, anders sprak de stem het uit als "rozen".
+func _betreft() -> String:
+	var w := _color_key()
+	return "een personenauto in de kleur roze" if w == "roze" else "een %s personenauto" % w
+
 static func _over(t: String) -> String:
 	return t if t.ends_with("over.") else t + " Over."
 
@@ -2081,6 +2098,108 @@ static func _over(t: String) -> String:
 func place() -> String:
 	var lv: Dictionary = Game.current_level()
 	return "op de Buitenring" if String(lv["id"]) == "finale" else "in " + String(lv["name"])
+
+# ---------------------------------------------------------------- meldingen tijdens een achtervolging
+# Wat eenheid 21-12 ziet terwijl ze achter je zit: door rood, een aanrijding, een lantaarnpaal,
+# heel hard, door de berm, op de verkeerde weghelft, uit zicht. Afwisselend "voertuig" en
+# "verdachte". Na de tweede gevaarlijke actie zegt de OC "denk om uw veiligheid", na de derde
+# staakt de OC de achtervolging in verband met de veiligheid (geen ontsnapbonus).
+const INCIDENT_COOL := 6.0         # s tussen twee meldingen
+const INCIDENTS_TO_STOP := 3
+const INCIDENT_WHAT := ["personenauto", "bestelbus", "fietser", "scooter", "motorrijder"]
+const INCIDENT_ONCE := ["snel", "berm", "spook", "uitzicht"]
+const INCIDENT_DANGER := ["rood", "aanrijding", "lamp", "spook"]
+var _said := {}
+var incidents := 0
+var _incident_t := -100.0
+var _berm_t := 0.0
+var _spook_t := 0.0
+
+func chasing() -> bool:
+	return police != null and is_instance_valid(police) and police.mode != 2 and state == State.RACING   # 2 = Mode.LEAVE (police.gd)
+
+func police_report(kind: String, what := "") -> void:
+	if not chasing():
+		return
+	if kind in INCIDENT_ONCE and _said.has(kind):
+		return
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - _incident_t < INCIDENT_COOL or _radio_queue.size() > 1:
+		return
+	_incident_t = now
+	_said[kind] = true
+	var d := randf() < 0.5
+	var who: String = "Verdachte" if d else "Voertuig"
+	var sub: String = "d" if d else "v"
+	var line := ""
+	var clip := ""
+	match kind:
+		"rood":
+			line = "%s negeert het rode verkeerslicht." % who
+			clip = "u_rood_" + sub
+		"aanrijding":
+			if not INCIDENT_WHAT.has(what):
+				return
+			line = "%s veroorzaakt een aanrijding met een %s." % [who, what]
+			clip = "u_aanr_%s_%s" % [what, sub]
+		"lamp":
+			line = "%s rijdt een lantaarnpaal omver." % who
+			clip = "u_lamp_" + sub
+		"snel":
+			line = "%s rijdt met zeer hoge snelheid." % who
+			clip = "u_snel_" + sub
+		"berm":
+			line = "%s rijdt door de berm." % who
+			clip = "u_berm_" + sub
+		"spook":
+			line = "%s rijdt op de verkeerde weghelft." % who
+			clip = "u_spook_" + sub
+		"uitzicht":
+			line = "%s raakt uit zicht." % who
+			clip = "u_uitzicht_" + sub
+	if line == "":
+		return
+	var reply := ""
+	var reply_voice: Array = []
+	if kind in INCIDENT_DANGER:
+		incidents += 1
+		if incidents == INCIDENTS_TO_STOP - 1:
+			reply = "%s, OC, begrepen. Denk om uw veiligheid." % UNIT
+			reply_voice = ["oc_veiligheid"]
+	police_radio("OC, %s. %s" % [UNIT, line], reply, [clip], reply_voice)
+	if incidents >= INCIDENTS_TO_STOP:
+		police._escaped(false)
+
+# Botsing van jouw auto tijdens een achtervolging: met verkeer of een andere racer.
+func _on_player_bump(power: float) -> void:
+	if power < 5.0 or not chasing():
+		return
+	var h = car.last_hit
+	if h == null or not is_instance_valid(h) or h == police.car:
+		return
+	if h is TrafficCar:
+		police_report("aanrijding", "bestelbus" if h.is_van else "personenauto")
+	elif h is ArcadeCar:
+		police_report("aanrijding", "personenauto")
+
+# Elk beeldje tijdens een achtervolging: heel hard, door de berm, verkeerde weghelft.
+func _chase_watch(delta: float) -> void:
+	if not chasing():
+		_berm_t = 0.0
+		_spook_t = 0.0
+		return
+	if car.speed_kmh() > 160:
+		police_report("snel")
+	_berm_t = _berm_t + delta if car.off_road else 0.0
+	if _berm_t > 1.2:
+		police_report("berm")
+	# verkeerde weghelft: alleen op een gewone weg met verkeer in twee richtingen
+	if level.traffic_lanes.size() == 1:
+		var r = level.route
+		var lat: float = (car.global_position - r.pos_at(player_s)).dot(r.right_at(player_s))
+		_spook_t = _spook_t + delta if lat < -1.5 and not car.off_road else 0.0
+		if _spook_t > 2.0:
+			police_report("spook")
 
 # Signalement van jouw auto voor de portofoon: "een rode personenauto".
 func suspect(article := true) -> String:
@@ -2127,7 +2246,7 @@ func police_escaped(earned := true) -> void:
 	police_cool = 25.0
 	if not earned:
 		# hij was nog vlak bij je: geen ontsnapping, de politie heeft een andere melding
-		police_radio("%s, OC, over. Andere spoedmelding, breek de achtervolging af." % UNIT, "OC, %s, begrepen. Wij breken af." % UNIT, ["oc_abort"], ["u_afbreken"])
+		police_radio("%s, OC. In verband met de veiligheid wordt de achtervolging gestaakt." % UNIT, "OC, %s, begrepen. Wij staken de achtervolging." % UNIT, ["oc_staken"], ["u_staken"])
 		return
 	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik geef het signalement door aan de andere eenheden." % UNIT, ["u_kwijt"], ["oc_ack_sig"])
 	if state != State.RACING:
@@ -2186,6 +2305,7 @@ func rider_hit(kind: String) -> void:
 		return
 	if state != State.RACING:
 		return
+	police_report("aanrijding", "scooter" if kind == "scooter" else "motorrijder")
 	time_left = maxf(0.0, time_left - CYCLIST_TIME)
 	Sfx.play(self, "fail", -3.0)
 	_big("%s AANGEREDEN!\n-%d s" % [who, int(CYCLIST_TIME)], 1.8, Color("ef5a4f"))
@@ -2197,6 +2317,7 @@ func cyclist_hit() -> void:
 		return
 	if state != State.RACING:
 		return
+	police_report("aanrijding", "fietser")
 	time_left = maxf(0.0, time_left - CYCLIST_TIME)
 	Sfx.play(self, "fail", -3.0)
 	_big("FIETSER AANGEREDEN!\n-%d s" % int(CYCLIST_TIME), 1.8, Color("ef5a4f"))
@@ -2211,6 +2332,7 @@ func red_light_fine() -> void:
 		return
 	if state != State.RACING:
 		return
+	police_report("rood")
 	cash_red += RED_LIGHT_BONUS
 	Sfx.play(self, "coin", -5.0)
 	_big("DOOR ROOD!\n+%s" % Game.format_money(RED_LIGHT_BONUS), 1.4, Color("7be07b"))
