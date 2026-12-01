@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.2.1 (1-12)
+- Haperingen opsporen: elke hanger boven 0,1 s komt met plek en aanleiding in de log en de statistiek (jouw 2-3 korte hangers in Heerlen op de iPhone, 1-12).
+
 ## v1.2 (1-12)
 - **Gedaan sinds v1.1:** samen racen (kamers, eigen of gelijke auto's met lakkleur, startnummers op het dak, zacht botsen), lantaarnpalen en handwijzers die afknakken, van de map gevallen: terug naar het checkpoint, achteruitkijken (C / ACHTER) en spiegel, portofoon zoals het echt gaat (jouw voorbeelden: roepnummer, roepnummer, over; OC; spoedmelding met toestemming) met gesproken berichten (Chatterbox, twee stemmen) en het signalement met de lakkleur van jouw auto.
 - **Nog open:** alle 58 gesproken stukjes door jou laten beluisteren, haperen in ronde 1 op de iPhone nog bevestigen.
