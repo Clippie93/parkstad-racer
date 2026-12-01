@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.2.8 (1-12)
+- Menu bleef vastzitten na het kiezen in een keuzelijst op de telefoon (bv. Moeilijkheid); vegen werkt nu weer.
+
 ## v1.2.7 (1-12)
 - Eigen startnummer per profiel (Profiel > Startnummer, 0-99), ook zichtbaar bij samen racen (dubbele nummers mogen).
 - Portofoon loopt niet meer achter: berichten die bij het uitspreken niet meer kloppen vervallen.
