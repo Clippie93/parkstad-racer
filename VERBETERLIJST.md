@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.2.2 (1-12)
+- Camera wisselen tijdens het rijden (C), achteruitkijken op B; controller (RT gas, LT rem, stick sturen, A handrem, X achteruit, Y camera, Start pauze); toetsen en controllerknoppen zelf instellen (pc/Mac), op telefoon alleen de controller als er een gekoppeld is. Nog testen met een echte controller.
+
 ## v1.2.1 (1-12)
 - Haperingen opsporen: elke hanger boven 0,1 s komt met plek en aanleiding in de log en de statistiek (jouw 2-3 korte hangers in Heerlen op de iPhone, 1-12).
 
