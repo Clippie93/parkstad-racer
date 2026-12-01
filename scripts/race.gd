@@ -2063,7 +2063,7 @@ func police_escaped(earned := true) -> void:
 		# hij was nog vlak bij je: geen ontsnapping, de politie heeft een andere melding
 		police_radio("%s, OC, over. Andere spoedmelding, breek de achtervolging af." % UNIT, "OC, %s, begrepen. Wij breken af." % UNIT, ["oc_abort"], ["u_afbreken"])
 		return
-	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik zet het signalement uit." % UNIT, ["u_kwijt"], ["oc_ack_sig"])
+	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik geef het signalement door aan de andere eenheden." % UNIT, ["u_kwijt"], ["oc_ack_sig"])
 	if state != State.RACING:
 		return
 	cash_escape += POLICE_ESCAPE_BONUS

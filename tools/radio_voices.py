@@ -18,7 +18,7 @@ oc = {
     "oc_call": f"{RN}, O.C., over. Spoedmelding met toestemming.",
     "oc_koppel": "Ik koppel je aan de melding. Over.",
     "oc_ack": f"{RN}, O.C., begrepen. Over.",
-    "oc_ack_sig": f"{RN}, O.C., begrepen. Ik zet het signalement uit. Over.",
+    "oc_ack_sig": f"{RN}, O.C., begrepen. Ik geef het signalement door aan de andere eenheden. Over.",
     "oc_abort": f"{RN}, O.C., over. Andere spoedmelding, breek de achtervolging af. Over.",
 }
 for k, p in places.items():
