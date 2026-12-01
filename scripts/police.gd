@@ -35,6 +35,7 @@ var speed_factor := 1.0
 var prof := PackedFloat32Array()   # eigen snelheidsprofiel (zijn auto groeit mee met de jouwe)
 var said_close := false
 var said_block := false
+var said_reckless := false
 var siren: AudioStreamPlayer3D
 var lights: Array[MeshInstance3D] = []
 var beacon: OmniLight3D
@@ -241,6 +242,9 @@ func _physics_process(delta: float) -> void:
 				_caught()
 			elif gap > 4.0:
 				mode = Mode.CHASE      # je bent er weer langs
+				if not said_reckless:
+					said_reckless = true
+					race.police_radio("OC, %s. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag." % race.UNIT, "", ["u_roekeloos"])
 			_check_give_up(gap)
 		Mode.LEAVE:
 			leave_t += delta

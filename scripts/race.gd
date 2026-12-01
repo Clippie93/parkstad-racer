@@ -2065,7 +2065,7 @@ func _radio_preload() -> void:
 	var lid: String = String(Game.current_level()["id"])
 	for n in ["oc_call", "oc_koppel", "oc_ack", "oc_ack_sig", "oc_abort", "oc_sig_" + _color_key(),
 			"oc_flits_" + lid, "oc_fiets_" + lid, "oc_scooter_" + lid, "oc_motor_" + lid,
-			"u_kijken", "u_zicht", "u_stop", "u_staande", "u_kwijt", "u_afbreken"]:
+			"u_kijken", "u_zicht", "u_stop", "u_roekeloos", "u_staande", "u_kwijt", "u_afbreken"]:
 		_radio_clip(n)
 
 func _color_key() -> String:

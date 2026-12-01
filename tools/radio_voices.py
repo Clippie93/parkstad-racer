@@ -32,6 +32,7 @@ unit = {
     "u_kijken": f"O.C., {RN}, begrepen. Wij gaan kijken. Over.",
     "u_zicht": f"O.C., {RN}, over. Verdachte in zicht, wij zetten de achtervolging in. Over.",
     "u_stop": f"O.C., {RN}. Wij zitten ervoor, geven een stopteken. Over.",
+    "u_roekeloos": f"O.C., {RN}. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag. Over.",
     "u_staande": f"O.C., {RN}, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit. Over.",
     "u_kwijt": f"O.C., {RN}, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt. Over.",
     "u_afbreken": f"O.C., {RN}, begrepen. Wij breken af. Over.",
