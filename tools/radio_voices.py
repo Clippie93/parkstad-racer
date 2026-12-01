@@ -25,13 +25,23 @@ for k, p in places.items():
     oc[f"oc_fiets_{k}"] = f"Aanrijding met een fietser {p}, voertuig rijdt door."
     oc[f"oc_scooter_{k}"] = f"Aanrijding met een scooter {p}, voertuig rijdt door."
     oc[f"oc_motor_{k}"] = f"Aanrijding met een motorrijder {p}, voertuig rijdt door."
+    # tweede of volgende achtervolging in dezelfde race
+    oc[f"oc_wederom_{k}"] = f"Voertuig wederom geflitst met extreem hoge snelheid {p}."
 for c in colours:
     oc[f"oc_sig_{c}"] = f"Het betreft een {c} personenauto."
 # roze aan het eind: anders werd het "rozen personenauto"
 oc["oc_sig_roze"] = "Het betreft een personenauto in de kleur roze."
 oc["oc_veiligheid"] = f"{RN}, O.C., begrepen. Denk om uw veiligheid. Over."
 oc["oc_staken"] = f"{RN}, O.C. In verband met de veiligheid wordt de achtervolging gestaakt. Over."
+# vervolg: wat er de vorige keer gebeurde (race.gd spawn_police)
+oc["oc_eerder_kwijt"] = "Het betreft het voertuig dat eerder uit zicht raakte."
+oc["oc_eerder_gestaakt"] = "Het betreft het voertuig van de eerder gestaakte achtervolging."
+oc["oc_eerder_staande"] = "Bestuurder is eerder vandaag al staande gehouden."
+oc["oc_eerder_weer"] = "Het betreft wederom hetzelfde voertuig."
+oc["oc_koppel_opnieuw"] = "Ik koppel je opnieuw aan de melding. Over."
 unit = {
+    "u_opnieuw": f"O.C., {RN}, begrepen. Wij pakken hem opnieuw op. Over.",
+    "u_daar_weer": f"O.C., {RN}, begrepen. Daar is hij weer, wij gaan kijken. Over.",
     "u_kijken": f"O.C., {RN}, begrepen. Wij gaan kijken. Over.",
     "u_zicht": f"O.C., {RN}. Verdachte in zicht, wij zetten de achtervolging in. Over.",
     "u_stop": f"O.C., {RN}. Wij zitten ervoor, geven een stopteken. Over.",

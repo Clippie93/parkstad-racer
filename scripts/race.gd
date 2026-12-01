@@ -2003,9 +2003,34 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 	var where: String = place()
 	var what: String = message % where if message != "" else "Voertuig geflitst met extreem hoge snelheid %s." % where
 	var lid: String = String(Game.current_level()["id"])
-	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Het betreft %s. Ik koppel je aan de melding." % [UNIT, what, _betreft()],
-		"OC, %s, begrepen. Wij gaan kijken." % UNIT,
-		["oc_call", "oc_%s_%s" % [voice_kind, lid], "oc_sig_" + _color_key(), "oc_koppel"], ["u_kijken"])
+	chase_count += 1
+	if chase_count == 1:
+		police_radio("%s, OC, over. Spoedmelding met toestemming. %s Het betreft %s. Ik koppel je aan de melding." % [UNIT, what, _betreft()],
+			"OC, %s, begrepen. Wij gaan kijken." % UNIT,
+			["oc_call", "oc_%s_%s" % [voice_kind, lid], "oc_sig_" + _color_key(), "oc_koppel"], ["u_kijken"])
+		return
+	# Weer dezelfde auto: een lopend verhaal in plaats van steeds dezelfde oproep. Het OC
+	# kent de auto al (geen kleur meer) en zegt hoe het de vorige keer afliep.
+	var what_clip: String = "oc_%s_%s" % [voice_kind, lid]
+	if message == "":
+		what = "Voertuig wederom geflitst met extreem hoge snelheid %s." % where
+		what_clip = "oc_wederom_" + lid
+	var before: Array = PREVIOUS_CHASE.get(last_chase if chase_count == 2 else "", PREVIOUS_CHASE[""])
+	var back: bool = last_chase == "kwijt" and chase_count == 2
+	police_radio("%s, OC, over. Spoedmelding met toestemming. %s %s Ik koppel je opnieuw aan de melding." % [UNIT, what, before[0]],
+		"OC, %s, begrepen. Daar is hij weer, wij gaan kijken." % UNIT if back else "OC, %s, begrepen. Wij pakken hem opnieuw op." % UNIT,
+		["oc_call", what_clip, before[1], "oc_koppel_opnieuw"], ["u_daar_weer" if back else "u_opnieuw"])
+
+# Hoe de vorige achtervolging in deze race afliep (voor de vervolgoproep); "" = vanaf de
+# derde keer of als die niet afliep.
+var chase_count := 0
+var last_chase := ""
+const PREVIOUS_CHASE := {
+	"kwijt": ["Het betreft het voertuig dat eerder uit zicht raakte.", "oc_eerder_kwijt"],
+	"gestaakt": ["Het betreft het voertuig van de eerder gestaakte achtervolging.", "oc_eerder_gestaakt"],
+	"staande": ["Bestuurder is eerder vandaag al staande gehouden.", "oc_eerder_staande"],
+	"": ["Het betreft wederom hetzelfde voertuig.", "oc_eerder_weer"],
+}
 
 # Portofoon in politiejargon (zoals op C2000): de meldkamer roept de eenheid op, de
 # eenheid antwoordt. Berichten wachten op hun beurt, zodat je ze allemaal kunt lezen.
@@ -2107,7 +2132,9 @@ func _radio_preload() -> void:
 	var lid: String = String(Game.current_level()["id"])
 	for n in ["oc_call", "oc_koppel", "oc_ack", "oc_ack_sig", "oc_sig_" + _color_key(),
 			"oc_flits_" + lid, "oc_fiets_" + lid, "oc_scooter_" + lid, "oc_motor_" + lid,
-			"u_kijken", "u_zicht", "u_stop", "u_roekeloos", "u_staande", "u_kwijt", "oc_staken", "u_staken", "oc_veiligheid"]:
+			"u_kijken", "u_zicht", "u_stop", "u_roekeloos", "u_staande", "u_kwijt", "oc_staken", "u_staken", "oc_veiligheid",
+			"oc_wederom_" + lid, "oc_koppel_opnieuw", "oc_eerder_kwijt", "oc_eerder_gestaakt", "oc_eerder_staande",
+			"oc_eerder_weer", "u_opnieuw", "u_daar_weer"]:
 		_radio_clip(n)
 	for sub in ["v", "d"]:
 		for k in ["rood", "lamp", "snel", "berm", "spook", "uitzicht"]:
@@ -2273,6 +2300,7 @@ static func color_word(c: Color) -> String:
 
 func police_caught() -> void:
 	police_cool = 25.0
+	last_chase = "staande"
 	police_radio("OC, %s. Voertuig staat stil, bestuurder staande gehouden. Wij gaan over tot aanhouding." % UNIT, "%s, OC, begrepen." % UNIT, ["u_staande"], ["oc_ack"])
 	if state != State.RACING:
 		return
@@ -2284,6 +2312,7 @@ func police_caught() -> void:
 
 func police_escaped(earned := true) -> void:
 	police_cool = 25.0
+	last_chase = "kwijt" if earned else "gestaakt"
 	if not earned:
 		# hij was nog vlak bij je: geen ontsnapping, de politie heeft een andere melding
 		police_radio("%s, OC. In verband met de veiligheid wordt de achtervolging gestaakt." % UNIT, "OC, %s, begrepen. Wij staken de achtervolging." % UNIT, ["oc_staken"], ["u_staken"])
