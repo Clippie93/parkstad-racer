@@ -86,7 +86,11 @@ func _input(event: InputEvent) -> void:
 			_clamp()
 		return
 	if event is InputEventScreenTouch:
-		if event.pressed and not touching:
+		# Een nieuwe vinger neemt het altijd over. Het loslaten van de vorige komt soms
+		# nooit binnen: bij een keuzelijst (Moeilijkheid, Beeld) tik je in het lijstje,
+		# en dat is een apart venster dat het loslaten zelf opvangt. Dan bleef 'touching'
+		# aan staan en deed vegen daarna niets meer.
+		if event.pressed:
 			finger = event.index
 			touching = true
 			start = event.position
