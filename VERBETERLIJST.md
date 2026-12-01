@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.2.6 (1-12)
+- Blauwe lamp van het zwaailicht eruit (kleurde vooral de politieauto zelf, ook bij nacht getest); knipperende lichtbalk blijft, flitser ongewijzigd.
+
 ## v1.2.5 (1-12)
 - ONTSNAPT en AANGEHOUDEN blijven in beeld (niet meer overschreven door een checkpoint); ACHTERVOLGING GESTAAKT in beeld als de OC stopt; "wij zijn hem kwijt" zonder over tussendoor.
 
