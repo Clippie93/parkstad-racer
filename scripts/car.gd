@@ -3,6 +3,7 @@ class_name ArcadeCar
 const CarLook = preload("res://scripts/car_look.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const NetGhostCar = preload("res://scripts/net_ghost_car.gd")
+const SfxNote = preload("res://scripts/sfx.gd")
 
 # Arcade physics: easy to tune without relying on a wheel simulator.
 @export var max_forward_speed := 46.0 # m/s (~166 km/u)
@@ -765,6 +766,22 @@ func _smoke(on: bool) -> void:
             p.color_ramp = ramp
             add_child(p)
             smoke.append(p)
+    if on and not smoke[0].emitting:
+        SfxNote.note("bandenrook")   # voor het haperlogboek (race.gd _hitch)
     for p in smoke:
         if p.emitting != on:
             p.emitting = on
+
+# Een losse kopie van de rook, om tijdens het laden één keer te tekenen (race.gd _prewarm):
+# de rook heeft een eigen shader, en die zette de browser anders pas klaar bij de eerste
+# slip (een hapering van ~130 ms vlak na de start of in de eerste bocht).
+func smoke_sample() -> CPUParticles3D:
+    if smoke.is_empty():
+        _smoke(true)
+        _smoke(false)
+    var p := smoke[0].duplicate() as CPUParticles3D
+    p.local_coords = true
+    p.position = Vector3.ZERO
+    p.preprocess = 0.4
+    p.emitting = true
+    return p

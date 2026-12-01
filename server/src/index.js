@@ -604,6 +604,9 @@ export class Stats extends DurableObject {
 				// de traagste laadbeurten, met de tijd per stap (nth 1 = eerste race na openen)
 				slow_loads: q(`SELECT t, dev, br, gpu, lvl, load_ms, prewarm_ms, steps, nth FROM ev
 					WHERE day >= ? AND e = 'race_start' AND load_ms >= 8000 ORDER BY t DESC LIMIT 15`, since),
+				// de laatste races met haperingen (steps = "ms@meter:wat ..." per hapering)
+				hitch_runs: q(`SELECT t, dev, br, gpu, lvl, fps, slow, secs, steps, nth FROM ev
+					WHERE day >= ? AND e = 'race_end' AND steps IS NOT NULL AND steps != '' ORDER BY t DESC LIMIT 25`, since),
 			};
 			return Response.json(out);
 		}

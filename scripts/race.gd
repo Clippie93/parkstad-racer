@@ -446,6 +446,11 @@ func _prewarm() -> void:
 		l.pixel_size = 0.000001
 		l.text = PREWARM_CHARS + String(label_chars[key]).substr(0, 400)
 		hold.add_child(l)
+	# bandenrook (eigen shader, ontstaat pas bij de eerste slip), heel klein vlak voor de camera
+	if car != null:
+		var sm: CPUParticles3D = car.smoke_sample()
+		sm.scale = Vector3.ONE * 0.001
+		hold.add_child(sm)
 	# lamp erbij, zoals de flitser
 	var lamp := OmniLight3D.new()
 	lamp.omni_range = 1.0
