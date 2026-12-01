@@ -295,6 +295,7 @@ func _mode_button(title: String, text: String, at: Vector2, color: Color) -> But
 const Controls = preload("res://scripts/controls.gd")
 var _rebind: Array = []          # [actie, vakje ("k0", "k1", "p"), knop] terwijl we wachten
 var _keys_rows := {}             # actie -> [knop k0, knop k1, knop p]
+var _keys_note: Label            # melding als een toets ergens anders weggehaald is
 
 func _open_keys() -> void:
     _close_mode()
@@ -348,20 +349,26 @@ func _open_keys() -> void:
                 first = b
         _keys_rows[id] = row
         y += 46.0
+    _keys_note = _label("", 17, Color("f3a45a"))
+    _keys_note.position = Vector2(0, y - 2)
+    _keys_note.size = Vector2(1280, 24)
+    _keys_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mode_layer.add_child(_keys_note)
     var reset := Button.new()
     reset.text = "Standaard terug"
     reset.add_theme_font_size_override("font_size", 20)
-    reset.position = Vector2(400, y + 20)
+    reset.position = Vector2(400, y + 28)
     reset.size = Vector2(220, 50)
     reset.pressed.connect(func():
         _rebind = []
         Game.reset_key_bindings()
+        _keys_note.text = ""
         _refresh_keys())
     mode_layer.add_child(reset)
     var done := Button.new()
     done.text = "Klaar"
     done.add_theme_font_size_override("font_size", 20)
-    done.position = Vector2(660, y + 20)
+    done.position = Vector2(660, y + 28)
     done.size = Vector2(220, 50)
     done.pressed.connect(_close_keys)
     mode_layer.add_child(done)
@@ -418,7 +425,8 @@ func _rebind_input(event: InputEvent) -> bool:
 func _save_binding(id: String, code, pad) -> void:
     var keys: Dictionary = Game.key_bindings()
     var slot: String = _rebind[1]
-    # dezelfde toets of knop weghalen bij andere acties
+    # dezelfde toets of knop weghalen bij andere acties (en dat melden)
+    var moved: Array = []
     for a in Controls.ACTIONS:
         var other: String = a[0]
         var k: Array = Controls.key_codes(keys, other)
@@ -434,6 +442,9 @@ func _save_binding(id: String, code, pad) -> void:
             changed = true
         if changed:
             keys[other] = {"k": k, "p": p}
+            if other != id:
+                var none_left: bool = int(k[0]) == KEY_NONE and int(k[1]) == KEY_NONE if code != null else p == ""
+                moved.append(Controls.label(other) + (" (heeft nu geen %s meer!)" % ("toets" if code != null else "controllerknop") if none_left else ""))
     var mine: Array = Controls.key_codes(keys, id)
     var mine_p: String = Controls.pad_input(keys, id)
     if code != null:
@@ -443,6 +454,8 @@ func _save_binding(id: String, code, pad) -> void:
     keys[id] = {"k": mine, "p": mine_p}
     for other in keys:
         Game.set_key_binding(other, keys[other]["k"], keys[other]["p"])
+    var what: String = (Controls.key_name(int(code)) if code != null else Controls.pad_name(String(pad))) if (code != null and int(code) != KEY_NONE) or (pad != null and pad != "") else ""
+    _keys_note.text = ("%s is weggehaald bij: %s" % [what, ", ".join(moved)]) if not moved.is_empty() else ""
     _rebind = []
     _refresh_keys()
 
