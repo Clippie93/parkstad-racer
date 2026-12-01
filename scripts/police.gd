@@ -38,7 +38,6 @@ var said_block := false
 var said_reckless := false
 var siren: AudioStreamPlayer3D
 var lights: Array[MeshInstance3D] = []
-var beacon: OmniLight3D
 var blink := 0.0
 var lens_on: StandardMaterial3D
 var lens_off: StandardMaterial3D
@@ -140,12 +139,9 @@ func _dress() -> void:
 	for x in [-0.33, 0.33]:
 		var l := Kit.box(vis, "Lightbar lens", Vector3(x, 1.48, 0.1), Vector3(0.52, 0.1, 0.26), Color.WHITE, false, lens_off)
 		lights.append(l)
-	beacon = OmniLight3D.new()
-	beacon.light_color = Color("3a7bff")
-	beacon.omni_range = 14.0
-	beacon.light_energy = 0.0
-	beacon.position = Vector3(0, 1.9, 0.1)
-	car.add_child(beacon)
+	# (er zat ook een blauwe lamp boven de auto die de omgeving kleurde, maar zonder schaduw
+	# scheen die vooral op de politieauto zelf, ook op de achterkant, en nauwelijks op de weg;
+	# en elk voorwerp binnen 14 m werd er een tweede keer voor getekend. Eruit, 1-12.)
 	siren = AudioStreamPlayer3D.new()
 	siren.stream = Sfx.get_stream("siren")
 	siren.unit_size = 22.0
@@ -168,13 +164,12 @@ func _on_bump(power: float) -> void:
 func _process(delta: float) -> void:
 	if car == null:
 		return
-	# zwaailichten: links en rechts om en om, met een blauwe gloed
+	# zwaailichten: links en rechts om en om
 	blink += delta
 	var on: bool = mode != Mode.LEAVE or leave_t < 3.0
 	var phase: int = int(blink * 6.0) % 4
 	for i in range(lights.size()):
 		lights[i].material_override = lens_on if on and (phase == i or phase == i + 2) else lens_off
-	beacon.light_energy = (3.0 if phase % 2 == 0 else 1.2) if on else 0.0
 	if not on and siren.playing:
 		siren.stop()
 

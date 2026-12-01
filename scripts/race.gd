@@ -446,7 +446,7 @@ func _prewarm() -> void:
 		l.pixel_size = 0.000001
 		l.text = PREWARM_CHARS + String(label_chars[key]).substr(0, 400)
 		hold.add_child(l)
-	# lamp erbij, zoals het zwaailicht en de flitser
+	# lamp erbij, zoals de flitser
 	var lamp := OmniLight3D.new()
 	lamp.omni_range = 1.0
 	lamp.light_energy = 0.05
