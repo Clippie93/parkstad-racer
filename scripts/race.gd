@@ -123,6 +123,7 @@ var police_spare: ArcadeCar = null   # alvast gebouwde politieauto, onzichtbaar 
 var police_cool := 0.0     # na een achtervolging even geen nieuwe
 var radio_label: Label
 var radio_timer := 0.0
+var late_start := false     # samen racen: pas na GO klaar met laden
 var paid := false
 var race_clock := 0.0          # loopt door na jouw finish, voor de tijden van de anderen
 var result_cells: Array = []    # [positie, naam, tijd]-labels van de uitslag
@@ -446,6 +447,16 @@ func _prewarm() -> void:
 		l.pixel_size = 0.000001
 		l.text = PREWARM_CHARS + String(label_chars[key]).substr(0, 400)
 		hold.add_child(l)
+	# samen racen: het naambordje boven de spookauto's (met alle namen in de kamer)
+	if Game.in_room():
+		var names := ""
+		for id in Game.net().players:
+			names += String(Game.net().players[id])
+		for r in RIVALS:
+			names += String(r[0])
+		var nl: Label3D = NetGhosts.name_label(PREWARM_CHARS + names, Color.WHITE)
+		nl.pixel_size = 0.000001
+		hold.add_child(nl)
 	# bandenrook (eigen shader, ontstaat pas bij de eerste slip), heel klein vlak voor de camera
 	if car != null:
 		var sm: CPUParticles3D = car.smoke_sample()
@@ -740,9 +751,25 @@ var _ev_slow := 0              # beeldjes trager dan 50 ms (haperingen)
 const HITCH := 0.1
 var _hitches: Array = []
 
+# Geheugen van het spel in de browser (MB), of 0 buiten de browser. Groeit dat, dan
+# kopieert de browser al het geheugen naar een groter blok: op een telefoon kan dat
+# een hapering geven die niets met het spel zelf te maken heeft.
+var _heap_t := 0.0
+var _heap_last := 0
+func _heap_mb() -> int:
+	if not OS.has_feature("web"):
+		return 0
+	var v = JavaScriptBridge.eval("(typeof engine!=='undefined'&&engine.rtenv&&engine.rtenv.HEAP8)?engine.rtenv.HEAP8.length:0", true)
+	return int(v) / 1048576 if v != null else 0
+
 func _hitch(delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	var what: Array = []
+	var heap := _heap_mb()
+	if _heap_last > 0 and heap > _heap_last:
+		what.append("geheugen %d>%d MB" % [_heap_last, heap])
+	if heap > 0:
+		_heap_last = heap
 	for e in Sfx.recent:
 		if now - int(e[0]) <= 1000 + int(delta * 1000.0) and not what.has(e[1]):
 			what.append(e[1])
@@ -1164,6 +1191,10 @@ func _process(delta: float) -> void:
 			_ev_slow += 1
 		if delta > HITCH:
 			_hitch(delta)
+		_heap_t -= delta
+		if _heap_t <= 0.0:
+			_heap_t = 1.0
+			_heap_last = _heap_mb()
 	if car != null:
 		speed_gauge.set_speed(car.speed_kmh())
 	if _big_lock > 0.0:
@@ -1188,11 +1219,14 @@ func _process(delta: float) -> void:
 	match state:
 		State.COUNTDOWN:
 			if Game.mp_active() and net_ghosts != null:
-				var left: float = net_ghosts.countdown_left()
-				if left < 0.0:
+				# (vroeger gaf "GO al voorbij" hier een negatief getal en bleef een trage
+				# lader eeuwig wachten; nu start hij meteen, de klok loopt al sinds GO)
+				if not net_ghosts.has_go():
 					_big("Wachten op de andere spelers...", 0.0, Color("cfd3d6"), true)
 					_update_hud()
 					return
+				var left: float = net_ghosts.countdown_left()
+				late_start = left < -0.5
 				countdown = left
 				if countdown <= 0.5:
 					world.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -1210,7 +1244,10 @@ func _process(delta: float) -> void:
 				car.controls_enabled = true
 				for d in rivals:
 					d.car.controls_enabled = true
-				_big("GO!", 0.9, Color("7be07b"), true)
+				if late_start:
+					_big("GO!\nDe anderen zijn al onderweg", 2.0, Color("7be07b"), true)
+				else:
+					_big("GO!", 0.9, Color("7be07b"), true)
 				_race_event_start()
 		State.RACING:
 			if free:
@@ -1594,6 +1631,7 @@ func _camera_button_text() -> String:
 	return "Camera: " + Game.camera_view_name(Game.camera_view())
 
 func _next_camera() -> void:
+	Sfx.note("camera")
 	var views: Array = Game.CAMERA_VIEWS
 	var cur := 0
 	for i in range(views.size()):

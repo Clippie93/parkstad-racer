@@ -7,6 +7,7 @@ extends Node
 # snelheid x (servertijd nu - servertijd van het bericht), en daar vloeiend naartoe. Zo
 # staan ze ook goed naast het verkeer (dat op elk scherm op dezelfde plek rijdt).
 const CarLook = preload("res://scripts/car_look.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 const GhostCar = preload("res://scripts/net_ghost_car.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
 const Breakaway = preload("res://scripts/levels/breakaway.gd")
@@ -32,7 +33,8 @@ var sent := 0
 var status: Label
 # ---- gezamenlijke race (fase 2) ----
 const GO_DELAY_MS := 3500.0      # tussen het startsein en GO: het aftellen 3-2-1
-const LOAD_WAIT := 25.0          # host wacht hoogstens zo lang op trage laders
+const LOAD_WAIT := 40.0          # host wacht hoogstens zo lang op trage laders (wie later
+                                 # klaar is, rijdt alsnog mee: zie countdown_left)
 var go_at := -1.0                # servertijd (ms) van GO; -1 = nog niet bekend
 var loaded := {}                 # host: wie is klaar met laden
 var _my_loaded_t := -1.0
@@ -178,6 +180,10 @@ func _on_message(from: int, msg: Dictionary) -> void:
 	match String(msg.get("t", "")):
 		"loaded":
 			loaded[from] = true
+			# te laat klaar (het startsein is al gegeven, of hij miste het tijdens het laden):
+			# hem het startsein nog een keer sturen, dan rijdt hij alsnog mee
+			if net.is_host() and go_at >= 0.0:
+				net.send_json({"t": "go", "at": go_at, "to": from})
 			return
 		"go":
 			go_at = float(msg.get("at", -1.0))
@@ -367,23 +373,31 @@ func _build(id: int) -> void:
 	g["node"] = _make_car(look[0], Color(look[1]), Color(look[2]), int(look[4]), look[3], Color("f3df68"))
 	g["placed"] = false
 
-func _make_car(style: String, color: Color, stripe: Color, number: int, label: String, label_color: Color) -> Node3D:
-	var root := GhostCar.new()
-	root.name = "Ghost"
-	var tilt := Node3D.new()
-	tilt.name = "Tilt"
-	root.add_child(tilt)
-	CarLook.build(tilt, color, stripe, style, number)
+# Naambordje boven een spookauto. Ook gebruikt door race.gd _prewarm: dit soort tekst
+# (eigen grootte, rand, altijd naar je toe en altijd zichtbaar) komt verder nergens voor,
+# dus de browser zette die pas klaar bij de eerste spookauto (soms midden in de race).
+static func name_label(text: String, color: Color) -> Label3D:
 	var lab := Label3D.new()
-	lab.text = label
+	lab.text = text
 	lab.font_size = 56
 	lab.pixel_size = 0.01
 	lab.outline_size = 12
 	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lab.no_depth_test = true
 	lab.fixed_size = false
+	lab.modulate = color
+	return lab
+
+func _make_car(style: String, color: Color, stripe: Color, number: int, label: String, label_color: Color) -> Node3D:
+	Sfx.note("spookauto " + label)   # voor het haperlogboek
+	var root := GhostCar.new()
+	root.name = "Ghost"
+	var tilt := Node3D.new()
+	tilt.name = "Tilt"
+	root.add_child(tilt)
+	CarLook.build(tilt, color, stripe, style, number)
+	var lab := name_label(label, label_color)
 	lab.position = Vector3(0, 2.6, 0)
-	lab.modulate = label_color
 	root.add_child(lab)
 	root.visible = false
 	race.world.add_child(root)
@@ -544,11 +558,13 @@ func _host_go() -> void:
 	go_at = net.server_time_ms() + GO_DELAY_MS
 	net.send_json({"t": "go", "at": go_at})
 
-# Seconden tot GO (+0,5 zoals het gewone aftellen), of -1 als het startsein er nog niet is.
+# Seconden tot GO (+0,5 zoals het gewone aftellen); negatief als GO al voorbij is (wie te
+# laat klaar was met laden, start dan meteen). Of het startsein er al is: has_go().
 func countdown_left() -> float:
-	if go_at < 0.0:
-		return -1.0
 	return (go_at - net.server_time_ms()) / 1000.0 + 0.5
+
+func has_go() -> bool:
+	return go_at >= 0.0
 
 func send_finish(time: float) -> void:
 	net.send_json({"t": "finish", "time": time})

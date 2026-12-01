@@ -119,6 +119,7 @@ func _on_bump(power: float) -> void:
 	if player:
 		Sfx.play(self, "bump", db, randf_range(0.9, 1.1))
 	else:
+		Sfx.note("botsing " + String(car.name))   # voor het haperlogboek
 		var p := AudioStreamPlayer3D.new()
 		p.stream = Sfx.get_stream("bump")
 		p.bus = "SFX"
