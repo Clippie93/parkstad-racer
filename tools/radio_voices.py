@@ -27,7 +27,7 @@ for k, p in places.items():
     oc[f"oc_scooter_{k}"] = f"Aanrijding met een scooter {p}, voertuig rijdt door."
     oc[f"oc_motor_{k}"] = f"Aanrijding met een motorrijder {p}, voertuig rijdt door."
 for c in colours:
-    oc[f"oc_sig_{c}"] = f"Signalement: {c} personenauto."
+    oc[f"oc_sig_{c}"] = f"Het betreft een {c} personenauto."
 unit = {
     "u_kijken": f"O.C., {RN}, begrepen. Wij gaan kijken. Over.",
     "u_zicht": f"O.C., {RN}, over. Verdachte in zicht, wij zetten de achtervolging in. Over.",

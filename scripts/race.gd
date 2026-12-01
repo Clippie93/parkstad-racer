@@ -1954,7 +1954,7 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 	var where: String = place()
 	var what: String = message % where if message != "" else "Voertuig geflitst met extreem hoge snelheid %s." % where
 	var lid: String = String(Game.current_level()["id"])
-	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Signalement: %s. Ik koppel je aan de melding." % [UNIT, what, suspect(false)],
+	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Het betreft een %s. Ik koppel je aan de melding." % [UNIT, what, suspect(false)],
 		"OC, %s, begrepen. Wij gaan kijken." % UNIT,
 		["oc_call", "oc_%s_%s" % [voice_kind, lid], "oc_sig_" + _color_key(), "oc_koppel"], ["u_kijken"])
 
