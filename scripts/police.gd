@@ -213,7 +213,7 @@ func _physics_process(delta: float) -> void:
 			lane = move_toward(lane, _pass_lane(p_lat), 3.0 * delta)
 			if gap < 60.0 and not said_close:
 				said_close = true
-				race.police_radio("OC, %s, over. Verdachte in zicht, wij zetten de achtervolging in." % race.UNIT, "%s, OC, begrepen." % race.UNIT, ["u_zicht"], ["oc_ack"])
+				race.police_radio("OC, %s. Verdachte in zicht, wij zetten de achtervolging in." % race.UNIT, "%s, OC, begrepen." % race.UNIT, ["u_zicht"], ["oc_ack"])
 			if gap < -6.0:
 				mode = Mode.BLOCK
 				if not said_block:

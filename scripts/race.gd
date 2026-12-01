@@ -2233,7 +2233,7 @@ static func color_word(c: Color) -> String:
 
 func police_caught() -> void:
 	police_cool = 25.0
-	police_radio("OC, %s, over. Voertuig staat stil, bestuurder staande gehouden. Wij schrijven een bekeuring uit." % UNIT, "%s, OC, begrepen." % UNIT, ["u_staande"], ["oc_ack"])
+	police_radio("OC, %s. Voertuig staat stil, bestuurder staande gehouden. Wij gaan over tot aanhouding." % UNIT, "%s, OC, begrepen." % UNIT, ["u_staande"], ["oc_ack"])
 	if state != State.RACING:
 		return
 	var fine: int = _scaled(POLICE_FINE)
