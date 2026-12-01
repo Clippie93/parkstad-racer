@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v1.2.7 (1-12)
+- Eigen startnummer per profiel (Profiel > Startnummer, 0-99), ook zichtbaar bij samen racen (dubbele nummers mogen).
+- Portofoon loopt niet meer achter: berichten die bij het uitspreken niet meer kloppen vervallen.
+- Lopend verhaal bij een volgende achtervolging in dezelfde race (wederom geflitst, hoe het vorige keer afliep, opnieuw koppelen).
+
 ## v1.2.6 (1-12)
 - Blauwe lamp van het zwaailicht eruit (kleurde vooral de politieauto zelf, ook bij nacht getest); knipperende lichtbalk blijft, flitser ongewijzigd.
 
