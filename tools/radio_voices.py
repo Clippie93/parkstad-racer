@@ -37,7 +37,7 @@ unit = {
     "u_stop": f"O.C., {RN}. Wij zitten ervoor, geven een stopteken. Over.",
     "u_roekeloos": f"O.C., {RN}. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag. Over.",
     "u_staande": f"O.C., {RN}. Voertuig staat stil, bestuurder staande gehouden. Wij gaan over tot aanhouding. Over.",
-    "u_kwijt": f"O.C., {RN}, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt. Over.",
+    "u_kwijt": f"O.C., {RN}. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt. Over.",
     "u_staken": f"O.C., {RN}, begrepen. Wij staken de achtervolging. Over.",
 }
 # meldingen tijdens de achtervolging, afwisselend "voertuig" (v) en "verdachte" (d)

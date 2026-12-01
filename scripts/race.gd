@@ -1160,10 +1160,16 @@ func _process(delta: float) -> void:
 			_hitch(delta)
 	if car != null:
 		speed_gauge.set_speed(car.speed_kmh())
+	if _big_lock > 0.0:
+		_big_lock -= delta
 	if big_timer > 0.0:
 		big_timer -= delta
 		if big_timer <= 0.0:
 			big_label.text = ""
+			if _big_lock <= 0.0 and not _big_next.is_empty():
+				var nx: Array = _big_next
+				_big_next = []
+				_big(nx[0], nx[1], nx[2], nx[3])
 	if radio_timer > 0.0:
 		radio_timer -= delta
 		if radio_timer <= 0.0:
@@ -2240,20 +2246,23 @@ func police_caught() -> void:
 	cash_fines += fine
 	time_left = maxf(0.0, time_left - POLICE_TIME)
 	Sfx.play(self, "fail", -4.0)
-	_big("AANGEHOUDEN!\n-%d s   BOETE  %s" % [int(POLICE_TIME), Game.format_money(fine)], 2.0, Color("6fa8ff"))
+	_big("AANGEHOUDEN!\n-%d s   BOETE  %s" % [int(POLICE_TIME), Game.format_money(fine)], 2.0, Color("6fa8ff"), false, true)
 
 func police_escaped(earned := true) -> void:
 	police_cool = 25.0
 	if not earned:
 		# hij was nog vlak bij je: geen ontsnapping, de politie heeft een andere melding
 		police_radio("%s, OC. In verband met de veiligheid wordt de achtervolging gestaakt." % UNIT, "OC, %s, begrepen. Wij staken de achtervolging." % UNIT, ["oc_staken"], ["u_staken"])
+		# niet ontsnapt (hij zat nog vlak bij je of jij reed te roekeloos): geen bonus, wel in beeld
+		if state == State.RACING:
+			_big("ACHTERVOLGING GESTAAKT", 2.0, Color("6fa8ff"), false, true)
 		return
-	police_radio("OC, %s, over. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik geef het signalement door aan de andere eenheden." % UNIT, ["u_kwijt"], ["oc_ack_sig"])
+	police_radio("OC, %s. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt." % UNIT, "%s, OC, begrepen. Ik geef het signalement door aan de andere eenheden." % UNIT, ["u_kwijt"], ["oc_ack_sig"])
 	if state != State.RACING:
 		return
 	cash_escape += POLICE_ESCAPE_BONUS
 	Sfx.play(self, "coin", -5.0)
-	_big("ONTSNAPT!\n+%s" % Game.format_money(POLICE_ESCAPE_BONUS), 1.6, Color("7be07b"))
+	_big("ONTSNAPT!\n+%s" % Game.format_money(POLICE_ESCAPE_BONUS), 2.0, Color("7be07b"), false, true)
 
 func police_gone(p) -> void:
 	if police == p:
@@ -2379,7 +2388,16 @@ func _payout(pos: int) -> Array:
 # Melding midden boven in beeld. Gewone meldingen (checkpoint, flitser, ronde) klein en hoog in
 # de lucht, zodat ze de weg en het verkeer niet bedekken; het aftellen (big = true) groot, want
 # dan sta je toch stil.
-func _big(text: String, hold: float, color: Color, big := false) -> void:
+# important: de afloop van een achtervolging (ontsnapt, aangehouden, gestaakt) blijft staan;
+# een gewone melding die dan binnenkomt (checkpoint, camera ...) wacht tot hij weg is.
+var _big_lock := 0.0
+var _big_next: Array = []
+func _big(text: String, hold: float, color: Color, big := false, important := false) -> void:
+	if _big_lock > 0.0 and not important:
+		_big_next = [text, hold, color, big]
+		return
+	if important:
+		_big_lock = hold
 	big_label.text = text
 	big_label.add_theme_font_size_override("font_size", 54 if big else 32)
 	big_label.position.y = 150.0 if big else 92.0
