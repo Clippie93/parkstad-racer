@@ -1923,7 +1923,7 @@ func spawn_police(kmh: int, message := "", always := false) -> void:
 	p.setup(self, pc, l, Game.difficulty() == 2)
 	police = p
 	var where: String = place()
-	var what: String = message % where if message != "" else "Voertuig geflitst met %d km/u %s." % [kmh, where]
+	var what: String = message % where if message != "" else "Voertuig geflitst met extreem hoge snelheid %s." % where
 	police_radio("%s, OC, over. Spoedmelding met toestemming. %s Signalement: %s. Ik koppel je aan de melding." % [UNIT, what, suspect(false)],
 		"OC, %s, begrepen. Wij gaan kijken." % UNIT)
 
@@ -1934,9 +1934,9 @@ const RADIO_SHOW := 4.2
 var _radio_queue: Array = []
 
 func police_radio(text: String, reply := "") -> void:
-	_radio_queue.append(text)
+	_radio_queue.append(_over(text))
 	if reply != "":
-		_radio_queue.append(reply)
+		_radio_queue.append(_over(reply))
 	while _radio_queue.size() > 4:
 		_radio_queue.pop_front()
 	if radio_timer <= 0.0:
@@ -1952,6 +1952,10 @@ func _radio_next() -> void:
 	radio_timer = maxf(RADIO_SHOW if _radio_queue.is_empty() else 3.2, text.length() / 26.0)
 	# de meldkamer en de eenheid klinken elk anders
 	Sfx.play(self, "radio2" if text.begins_with("OC") else "radio", -7.0)
+
+# Elk bericht over de porto eindigt met "over".
+static func _over(t: String) -> String:
+	return t if t.ends_with("over.") else t + " Over."
 
 # Waar het gebeurt: "in Heerlen", in de finale "op de Buitenring".
 func place() -> String:
