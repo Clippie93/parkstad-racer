@@ -1,0 +1,376 @@
+extends Node
+# Online account: je profielen staan ook op de server (cliffwings-accounts, zie
+# accounts/src/index.js), zodat je op elk gekoppeld apparaat verder speelt.
+#
+# Het account wordt vanzelf aangemaakt; een ander apparaat koppel je met een code van 6
+# tekens. De server bewaart alleen; samenvoegen gebeurt hier:
+#   - geld: wat er op elk apparaat bij (of af) is gekomen sinds de vorige sync wordt opgeteld
+#   - auto's: alle auto's van beide kanten; upgrades en medailles: het hoogste niveau
+#   - records: de snelste tijd; "laatst gespeeld": de nieuwste
+#   - de rest (naam, startnummer, lak, gekozen auto): wat hier veranderd is, anders de server
+# Instellingen van het apparaat (besturing, geluid, moeilijkheid) gaan niet mee.
+#
+# "base" is de save van de server zoals die het laatst in dit apparaat is verwerkt. Het
+# verschil tussen hier en base is wat hier gebeurd is; dat komt bovenop de server. Zo telt
+# geld nooit dubbel, ook niet als een sync halverwege afbreekt.
+#
+# In de save (sectie "account", alleen voor dit apparaat): id, token, base (JSON) en
+# deleted (profielen die hier gewist zijn). Elk profiel heeft een vaste "pid".
+
+signal changed   # status of profielen veranderd (menu ververst)
+
+const GAME := "parkstad"
+const DEFAULT_URL := "https://cliffwings-accounts.cliffwings.workers.dev"
+const SEC := "account"
+const DELAY := 3.0        # na een opslag even wachten (meerdere opslagen achter elkaar)
+const RETRY := 60.0       # geen verbinding: zo lang later opnieuw
+const TIMEOUT := 15.0
+
+var game: Node
+var url := ""
+var enabled := false
+var busy := false
+var status := ""
+var last_ok := 0          # unix-tijd van de laatste gelukte sync
+var _again := false
+var _wait := -1.0
+var _claiming := false
+
+func setup(g: Node) -> void:
+	game = g
+	var env := OS.get_environment("PARKSTAD_ACCOUNTS")
+	url = env if env != "" else DEFAULT_URL
+	# Automatische tests (eigen PARKSTAD_SAVE, of zonder scherm) maken geen accounts aan op
+	# de echte server, tenzij ze er zelf om vragen met PARKSTAD_ACCOUNTS.
+	var test := OS.get_environment("PARKSTAD_SAVE") != "" or DisplayServer.get_name() == "headless"
+	enabled = env != "" or not test
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if enabled:
+		_wait = 0.5
+
+func _process(delta: float) -> void:
+	if _wait >= 0.0:
+		_wait -= delta
+		if _wait < 0.0:
+			sync()
+
+# Na een opslag: straks syncen.
+func soon() -> void:
+	if not enabled:
+		return
+	if busy:
+		_again = true
+	else:
+		_wait = DELAY
+
+func account_id() -> String:
+	return String(game._cfg.get_value(SEC, "id", ""))
+
+# Accountcode zoals in het menu: K7QX-3MPA (voor herstel door Cliff).
+func pretty_id() -> String:
+	var a := account_id()
+	return a.substr(0, 4) + "-" + a.substr(4) if a.length() == 8 else a
+
+func _token() -> String:
+	return String(game._cfg.get_value(SEC, "token", ""))
+
+func _store() -> void:
+	game._cfg.save(game.save_path)
+
+# ---------------------------------------------------------------- verbinding
+
+# Eén verzoek; geeft {status, body} terug (status 0: geen verbinding).
+func _call(method: int, path: String, data = null) -> Dictionary:
+	var http := HTTPRequest.new()
+	http.timeout = TIMEOUT
+	add_child(http)
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if _token() != "":
+		headers.append("Authorization: Bearer " + _token())
+	var err := http.request(url + path, headers, method, "" if data == null else JSON.stringify(data))
+	if err != OK:
+		http.queue_free()
+		return {"status": 0, "body": null}
+	var res: Array = await http.request_completed
+	http.queue_free()
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+		return {"status": 0, "body": null}
+	return {"status": int(res[1]), "body": JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())}
+
+func _set_status(text: String) -> void:
+	status = text
+	changed.emit()
+
+func _fail(text: String) -> void:
+	busy = false
+	_set_status(text)
+	_wait = RETRY
+
+func sync() -> void:
+	if not enabled or _claiming:
+		return
+	if busy:
+		_again = true
+		return
+	busy = true
+	_set_status("Synchroniseren...")
+	if _token() == "":
+		var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/account")
+		if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+			_fail("Geen verbinding, probeert het later opnieuw")
+			return
+		game._cfg.set_value(SEC, "id", String(r["body"]["account"]))
+		game._cfg.set_value(SEC, "token", String(r["body"]["token"]))
+		game._cfg.set_value(SEC, "base", "")
+		_store()
+	for _attempt in 4:
+		var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/save/" + GAME)
+		if r["status"] == 401:
+			# account onbekend (bv. gewist): volgende keer een nieuw account
+			game._cfg.set_value(SEC, "token", "")
+			_store()
+			_fail("Account niet gevonden, wordt opnieuw aangemaakt")
+			return
+		if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+			_fail("Geen verbinding, probeert het later opnieuw")
+			return
+		var rev := int(r["body"].get("rev", 0))
+		var server_doc := _clean_doc(r["body"].get("data"))
+		var merged := merge(server_doc)
+		if rev > 0 and _same(merged, server_doc):
+			_done(merged)
+			return
+		var p: Dictionary = await _call(HTTPClient.METHOD_PUT, "/save/" + GAME, {"rev": rev, "data": merged})
+		if p["status"] == 200:
+			_done(merged)
+			return
+		if p["status"] != 409:
+			_fail("Opslaan op de server mislukt, probeert het later opnieuw")
+			return
+		# iemand anders was net eerder: opnieuw ophalen en samenvoegen
+	_fail("Synchroniseren mislukt, probeert het later opnieuw")
+
+func _done(doc: Dictionary) -> void:
+	game._cfg.set_value(SEC, "base", JSON.stringify(doc, "", true))
+	_store()
+	busy = false
+	last_ok = int(Time.get_unix_time_from_system())
+	var t := Time.get_time_dict_from_system()
+	_set_status("Gesynchroniseerd om %02d:%02d" % [t["hour"], t["minute"]])
+	if _again:
+		_again = false
+		_wait = DELAY
+
+# ---------------------------------------------------------------- koppelen
+
+# Koppelcode voor een ander apparaat; geeft "" terug zonder verbinding.
+func link_code() -> String:
+	if _token() == "":
+		await sync()
+	if _token() == "":
+		return ""
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/link")
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return ""
+	return String(r["body"].get("code", ""))
+
+# Dit apparaat aan een ander account koppelen met de code van dat account. De profielen
+# van hier worden daarna samengevoegd met die van het account. Geeft "" of een foutmelding.
+func claim(code: String) -> String:
+	while busy:
+		await get_tree().process_frame
+	_claiming = true
+	var old_token := _token()
+	game._cfg.set_value(SEC, "token", "")   # het verzoek zonder token
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/claim", {"code": code})
+	_claiming = false
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		game._cfg.set_value(SEC, "token", old_token)
+		if r["status"] == 0:
+			return "Geen verbinding met de server"
+		return String((r["body"] as Dictionary).get("error", "Koppelen mislukt")) if typeof(r["body"]) == TYPE_DICTIONARY else "Koppelen mislukt"
+	game._cfg.set_value(SEC, "id", String(r["body"]["account"]))
+	game._cfg.set_value(SEC, "token", String(r["body"]["token"]))
+	game._cfg.set_value(SEC, "base", "")    # nieuw account: alles van hier komt erbij
+	_store()
+	await sync()
+	return ""
+
+# ---------------------------------------------------------------- samenvoegen
+
+func _clean_doc(d) -> Dictionary:
+	var out := {"profiles": {}, "deleted": []}
+	if typeof(d) == TYPE_DICTIONARY:
+		if typeof(d.get("profiles")) == TYPE_DICTIONARY:
+			out["profiles"] = d["profiles"]
+		if typeof(d.get("deleted")) == TYPE_ARRAY:
+			out["deleted"] = d["deleted"]
+	return out
+
+func _same(a: Dictionary, b: Dictionary) -> bool:
+	return JSON.stringify(a, "", true) == JSON.stringify(b, "", true)
+
+func _base() -> Dictionary:
+	return _clean_doc(JSON.parse_string(String(game._cfg.get_value(SEC, "base", ""))) if String(game._cfg.get_value(SEC, "base", "")) != "" else null)
+
+func pid(i: int) -> String:
+	return String(game._cfg.get_value(game._sec("profile", i), "pid", ""))
+
+# Profiel op plek i als {sectie: {sleutel: waarde als tekst}}.
+func read_profile(i: int) -> Dictionary:
+	var out := {}
+	for name in game.PROFILE_SECTIONS:
+		var sec: String = game._sec(name, i)
+		if not game._cfg.has_section(sec):
+			continue
+		var d := {}
+		for k in game._cfg.get_section_keys(sec):
+			d[k] = var_to_str(game._cfg.get_value(sec, k))
+		out[name] = d
+	return out
+
+func _write_profile(i: int, prof: Dictionary) -> void:
+	game._erase_slot(i)
+	for name in prof:
+		if not game.PROFILE_SECTIONS.has(name) or typeof(prof[name]) != TYPE_DICTIONARY:
+			continue
+		for k in prof[name]:
+			var v = _value(prof[name][k])
+			if v != null:
+				game._cfg.set_value(game._sec(name, i), String(k), v)
+
+# Alleen gewone waarden terug uit tekst (geen objecten).
+static func _value(s):
+	if typeof(s) != TYPE_STRING:
+		return null
+	var v = str_to_var(s)
+	return v if typeof(v) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_COLOR, TYPE_ARRAY, TYPE_DICTIONARY] else null
+
+static func _num(s, fallback: float = 0.0) -> float:
+	var v = _value(s)
+	return float(v) if typeof(v) in [TYPE_INT, TYPE_FLOAT] else fallback
+
+# Eén sleutel samenvoegen: l = hier, s = server, b = base (tekst of null).
+static func merge_key(sec: String, key: String, l, s, b):
+	if l == null and s == null:
+		return null
+	if sec == "profile" and key == "money":
+		var bv := _num(b)
+		var lv := _num(l, bv)    # niet hier: hier niets veranderd
+		return var_to_str(maxi(0, int(_num(s) + lv - bv)))
+	if sec == "profile" and key == "owned":
+		var out: Array = []
+		for side in [s, l]:
+			var a = _value(side)
+			if typeof(a) == TYPE_ARRAY:
+				for c in a:
+					if not out.has(c):
+						out.append(c)
+		return var_to_str(out)
+	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades":
+		return l if s == null or (l != null and _num(l) > _num(s)) else s
+	if sec == "best":
+		var lt := _num(l)
+		var st := _num(s)
+		if lt <= 0.0:
+			return s if s != null else l
+		return l if st <= 0.0 or lt < st else s
+	# de rest: wat hier veranderd is, anders de server
+	if l != null and l != b:
+		return l
+	return s if s != null else l
+
+static func merge_profile(l: Dictionary, s: Dictionary, b: Dictionary) -> Dictionary:
+	var out := {}
+	var secs := {}
+	for d in [l, s]:
+		for k in d:
+			secs[k] = true
+	for sec in secs:
+		var ls: Dictionary = l.get(sec, {})
+		var ss: Dictionary = s.get(sec, {})
+		var bs: Dictionary = b.get(sec, {})
+		var keys := {}
+		for d in [ls, ss]:
+			for k in d:
+				keys[k] = true
+		var m := {}
+		for k in keys:
+			var v = merge_key(String(sec), String(k), ls.get(k), ss.get(k), bs.get(k))
+			if v != null:
+				m[k] = v
+		out[sec] = m
+	return out
+
+static func _name_of(prof: Dictionary) -> String:
+	var v = _value((prof.get("profile", {}) as Dictionary).get("name"))
+	return String(v).strip_edges().to_lower() if typeof(v) == TYPE_STRING else ""
+
+# Voegt de save van de server samen met de profielen hier, zet het resultaat hier neer en
+# geeft het terug (om naar de server te sturen).
+func merge(server_doc: Dictionary) -> Dictionary:
+	var base := _base()
+	var deleted: Array = (server_doc["deleted"] as Array).duplicate()
+	for p in game._cfg.get_value(SEC, "deleted", []):
+		if not deleted.has(p):
+			deleted.append(p)
+	var sp: Dictionary = server_doc["profiles"]
+	var bp: Dictionary = base["profiles"]
+	var local := {}    # pid -> plek
+	for i in range(1, game.SLOTS + 1):
+		if game.slot_exists(i):
+			if pid(i) == "":
+				game._cfg.set_value(game._sec("profile", i), "pid", game.new_pid())
+			local[pid(i)] = i
+	# Een profiel van hier met dezelfde naam als een profiel op de server dat hier nog niet
+	# staat (bv. op twee apparaten "Cliff" gespeeld vóór het koppelen): dat is hetzelfde profiel.
+	for p in sp:
+		if deleted.has(p) or local.has(p):
+			continue
+		for q in local.keys():
+			if not sp.has(q) and _name_of(sp[p]) != "" and _name_of(read_profile(local[q])) == _name_of(sp[p]):
+				var i: int = local[q]
+				local.erase(q)
+				local[p] = i
+				game._cfg.set_value(game._sec("profile", i), "pid", p)
+				break
+	var out := {"profiles": {}, "deleted": deleted}
+	for p in sp:
+		if deleted.has(p):
+			continue
+		var l: Dictionary = read_profile(local[p]) if local.has(p) else {}
+		out["profiles"][p] = merge_profile(l, sp[p], bp.get(p, {}))
+	for p in local:
+		if deleted.has(p) or out["profiles"].has(p):
+			continue
+		if out["profiles"].size() < game.SLOTS:
+			out["profiles"][p] = read_profile(local[p])
+	# hier neerzetten
+	for p in local.keys():
+		if deleted.has(p):
+			game._erase_slot(local[p])
+			local.erase(p)
+	for p in out["profiles"]:
+		var i: int = local.get(p, -1)
+		if i < 0:
+			for j in range(1, game.SLOTS + 1):
+				if not game.slot_exists(j):
+					i = j
+					break
+		if i < 0:
+			continue
+		_write_profile(i, out["profiles"][p])
+	if not game.slot_exists(game.slot):
+		for j in range(1, game.SLOTS + 1):
+			if game.slot_exists(j):
+				game.slot = j
+				game._cfg.set_value("settings", "slot", j)
+				break
+		if not game.slot_exists(game.slot):
+			game.create_slot(1, "Speler 1")
+	# vanaf nu is dit de server zoals hier verwerkt (zie "base" bovenaan)
+	game._cfg.set_value(SEC, "base", JSON.stringify(server_doc, "", true))
+	_store()
+	game._name_changed()
+	changed.emit()
+	return out

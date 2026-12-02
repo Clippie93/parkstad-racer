@@ -44,12 +44,19 @@ static func web_event(kind: String, data: Dictionary = {}) -> void:
 static func version() -> String:
     return String(ProjectSettings.get_setting("application/config/version", ""))
 var _cfg := ConfigFile.new()
+# online account: profielen syncen tussen apparaten (zie account_sync.gd)
+const AccountSync = preload("res://scripts/account_sync.gd")
+var account: Node = null
 var races_opened := 0   # races geladen sinds het spel open is (statistiek: eerste keer laden is koud)
 
 func _ready() -> void:
     _cfg.load(save_path)
     _migrate_slots()
     _migrate()
+    account = AccountSync.new()
+    account.name = "Account"
+    add_child(account)
+    account.setup(self)
     apply_controls()
     _setup_audio()
     _set_tab_icon()
@@ -289,6 +296,7 @@ func set_race_number(n: int, i: int = -1) -> void:
     if slot_exists(slot if i == -1 else i):
         _cfg.set_value(_sec("profile", i), "number", clampi(n, 0, 99))
         _cfg.save(save_path)
+        _sync_soon()
 
 # ---------------------------------------------------------------- batterij
 # Beeldjes per seconde: tijdens het racen 60 (of 30 met Batterij sparen); in menu's, de
@@ -547,8 +555,32 @@ func _migrate() -> void:
                 _cfg.erase_section(_sec("best", i))
         _cfg.set_value("settings", "records_reset", 1)
         changed = true
+    # elk profiel een vaste code, zodat het op andere apparaten hetzelfde profiel blijft
+    for i in range(1, SLOTS + 1):
+        if slot_exists(i) and String(_cfg.get_value(_sec("profile", i), "pid", "")) == "":
+            _cfg.set_value(_sec("profile", i), "pid", new_pid())
+            changed = true
     if changed:
         _cfg.save(save_path)
+
+func new_pid() -> String:
+    var b := PackedByteArray()
+    for _i in 6:
+        b.append(randi() % 256)
+    return b.hex_encode()
+
+func _sync_soon() -> void:
+    if account != null:
+        account.soon()
+
+# Profiel op plek i is weg (gewist of overschreven): ook op de andere apparaten wissen.
+func _mark_deleted(i: int) -> void:
+    var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
+    if p != "":
+        var list: Array = _cfg.get_value("account", "deleted", [])
+        if not list.has(p):
+            list.append(p)
+        _cfg.set_value("account", "deleted", list)
 
 # ---------------------------------------------------------------- profielen
 # Er zijn 3 opslagplekken. Alles van een speler (geld, auto's, upgrades, lak, records,
@@ -566,6 +598,7 @@ func _sec(name: String, i: int = -1) -> String:
 func _save() -> void:
     _cfg.set_value(_sec("profile"), "last", int(Time.get_unix_time_from_system()))
     _cfg.save(save_path)
+    _sync_soon()
 
 # Oude opslag (zonder profielen) wordt profiel 1, zodat er niets verloren gaat.
 func _migrate_slots() -> void:
@@ -625,8 +658,11 @@ func _erase_slot(i: int) -> void:
 
 # Nieuw (leeg) profiel op plek i en meteen kiezen.
 func create_slot(i: int, name: String) -> void:
+    if slot_exists(i):
+        _mark_deleted(i)
     _erase_slot(i)
     _cfg.set_value(_sec("profile", i), "name", _clean_name(name, i))
+    _cfg.set_value(_sec("profile", i), "pid", new_pid())
     _cfg.set_value(_sec("profile", i), "owned", ["john"])
     _cfg.set_value(_sec("profile", i), "selected", "john")
     slot = i
@@ -638,21 +674,25 @@ func rename_slot(i: int, name: String) -> void:
     if slot_exists(i):
         _cfg.set_value(_sec("profile", i), "name", _clean_name(name, i))
         _cfg.save(save_path)
+        _sync_soon()
         if i == slot:
             _name_changed()
 
 # Wist een profiel. Was het het actieve profiel, dan wordt een ander gekozen (of een nieuw
 # leeg profiel gemaakt als er geen meer over is).
 func delete_slot(i: int) -> void:
+    _mark_deleted(i)
     _erase_slot(i)
     if i == slot:
         for j in range(1, SLOTS + 1):
             if slot_exists(j):
                 select_slot(j)
+                _sync_soon()
                 return
         create_slot(1, "Speler 1")
         return
     _cfg.save(save_path)
+    _sync_soon()
 
 func _clean_name(name: String, i: int) -> String:
     var n: String = name.strip_edges().substr(0, 16)
@@ -827,6 +867,7 @@ func mp_paint() -> Color:
 func set_mp_paint(c: Color) -> void:
     _cfg.set_value(_sec("profile"), "mp_paint", c)
     _cfg.save(save_path)
+    _sync_soon()
 
 func set_car_paint(car_id: String, c: Color) -> void:
     _cfg.set_value(_sec("paint"), car_id, c)
