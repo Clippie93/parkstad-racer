@@ -472,7 +472,150 @@ func _profile_page() -> Control:
     var note := _label("Elk profiel heeft eigen geld, auto's, upgrades, records en medailles. Geluidsinstellingen gelden voor alle profielen.", 15, Color("8d96a0"))
     note.position = Vector2(LIST_X + 4, y + 4)
     page.add_child(note)
+    page.add_child(_account_card(y + 44.0))
     return page
+
+# Online account: profielen syncen tussen je apparaten (zie account_sync.gd).
+var account_status: Label = null
+
+func _account_card(y: float) -> Control:
+    var card := Panel.new()
+    card.position = Vector2(LIST_X, y)
+    card.size = Vector2(LIST_W, 112)
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("1a2230")
+    sb.set_corner_radius_all(8)
+    card.add_theme_stylebox_override("panel", sb)
+    var head := _label("Online opslaan", 26, Color.WHITE)
+    head.position = Vector2(22, 14)
+    card.add_child(head)
+    account_status = _label("", 18, Color("cfd3d6"))
+    account_status.position = Vector2(26, 52)
+    card.add_child(account_status)
+    var l3 := _label("Al je profielen staan ook online. Speel je op een ander apparaat, koppel het dan met een code.", 15, Color("8d96a0"))
+    l3.position = Vector2(26, 80)
+    card.add_child(l3)
+    var buttons := HBoxContainer.new()
+    buttons.position = Vector2(LIST_W - 680, 34)
+    buttons.size = Vector2(660, 44)
+    buttons.alignment = BoxContainer.ALIGNMENT_END
+    buttons.add_theme_constant_override("separation", 10)
+    card.add_child(buttons)
+    var b1 := _card_button("Koppel ander apparaat", _show_link_code)
+    b1.custom_minimum_size.x = 230
+    buttons.add_child(b1)
+    var b2 := _card_button("Code invoeren", _ask_link_code)
+    b2.custom_minimum_size.x = 170
+    buttons.add_child(b2)
+    _update_account()
+    if not Game.account.changed.is_connected(_update_account):
+        Game.account.changed.connect(_update_account)
+        Game.account.merged.connect(_rebuild_profiles)
+    return card
+
+func _update_account() -> void:
+    if account_status == null or not is_instance_valid(account_status):
+        return
+    var a: Node = Game.account
+    if not a.enabled:
+        account_status.text = "Uit (testversie)"
+        return
+    var t: String = a.status if a.status != "" else "Nog niet gesynchroniseerd"
+    if a.account_id() != "":
+        t += "     Accountcode: " + a.pretty_id()
+    account_status.text = t
+
+# Er kwam iets binnen van een ander apparaat: profielkaarten opnieuw opbouwen.
+func _rebuild_profiles() -> void:
+    Header.refresh_who(self)
+    Header.refresh_cash(self)
+    if profile_page == null or _dialog_open():
+        return
+    var idx := profile_page.get_index()
+    var vis := profile_page.visible
+    profile_page.queue_free()
+    profile_page = _profile_page()
+    add_child(profile_page)
+    move_child(profile_page, idx)
+    profile_page.visible = vis
+    if vis and scroll != null:
+        _fit_page.call_deferred("profile")
+
+func _dialog_open() -> bool:
+    for c in get_children():
+        if c is Window and (c as Window).visible:
+            return true
+    return false
+
+func _info(title: String, text: String) -> void:
+    var dlg := AcceptDialog.new()
+    dlg.title = title
+    dlg.dialog_text = text
+    dlg.ok_button_text = "OK"
+    dlg.confirmed.connect(dlg.queue_free)
+    dlg.canceled.connect(dlg.queue_free)
+    add_child(dlg)
+    dlg.popup_centered()
+
+func _show_link_code() -> void:
+    account_status.text = "Code aanvragen..."
+    var code: String = await Game.account.link_code()
+    _update_account()
+    if code == "":
+        _info("Koppelen", "Geen verbinding met de server. Probeer het straks opnieuw.")
+        return
+    var dlg := AcceptDialog.new()
+    dlg.title = "Koppel ander apparaat"
+    dlg.ok_button_text = "Klaar"
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", 10)
+    box.add_child(_label("Kies op je andere apparaat Profiel > Code invoeren en vul in:", 16, Color.WHITE))
+    var big := _label("%s %s" % [code.substr(0, 3), code.substr(3)], 54, Color("f3df68"))
+    big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    box.add_child(big)
+    box.add_child(_label("De code is 10 minuten geldig. Al je profielen komen dan op beide apparaten;\nstaat daar een profiel met dezelfde naam, dan worden ze samengevoegd\n(geld opgeteld, auto's en upgrades blijven).", 15, Color("cfd3d6")))
+    dlg.add_child(box)
+    dlg.confirmed.connect(dlg.queue_free)
+    dlg.canceled.connect(dlg.queue_free)
+    add_child(dlg)
+    dlg.popup_centered()
+
+func _ask_link_code() -> void:
+    var ask := "Koppelcode van je andere apparaat (6 tekens):"
+    if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
+        var r = JavaScriptBridge.eval("prompt(%s, '')" % JSON.stringify(ask), true)
+        if r != null and String(r).strip_edges() != "":
+            _claim(String(r))
+        return
+    var dlg := ConfirmationDialog.new()
+    dlg.title = "Code invoeren"
+    dlg.ok_button_text = "Koppelen"
+    dlg.cancel_button_text = "Annuleren"
+    var box := VBoxContainer.new()
+    box.add_child(_label(ask, 16, Color.WHITE))
+    var edit := LineEdit.new()
+    edit.max_length = 7
+    edit.custom_minimum_size = Vector2(320, 36)
+    box.add_child(edit)
+    dlg.add_child(box)
+    dlg.register_text_enter(edit)
+    dlg.confirmed.connect(func():
+        dlg.queue_free()
+        _claim(edit.text))
+    dlg.canceled.connect(dlg.queue_free)
+    add_child(dlg)
+    dlg.popup_centered()
+    edit.grab_focus()
+
+func _claim(code: String) -> void:
+    account_status.text = "Koppelen..."
+    var err: String = await Game.account.claim(code)
+    if err != "":
+        _update_account()
+        _info("Koppelen mislukt", err.substr(0, 1).to_upper() + err.substr(1))
+        return
+    _rebuild_profiles()
+    _info("Gekoppeld", "Dit apparaat is gekoppeld. Je profielen zijn samengevoegd.")
 
 func _slot_card(i: int, y: float) -> Control:
     var active: bool = Game.slot_exists(i) and i == Game.slot

@@ -17,7 +17,8 @@ extends Node
 # In de save (sectie "account", alleen voor dit apparaat): id, token, base (JSON) en
 # deleted (profielen die hier gewist zijn). Elk profiel heeft een vaste "pid".
 
-signal changed   # status of profielen veranderd (menu ververst)
+signal changed   # status veranderd (menu)
+signal merged    # er kwam iets binnen: profielen hier zijn veranderd
 
 const GAME := "parkstad"
 const DEFAULT_URL := "https://cliffwings-accounts.cliffwings.workers.dev"
@@ -310,6 +311,7 @@ static func _name_of(prof: Dictionary) -> String:
 # geeft het terug (om naar de server te sturen).
 func merge(server_doc: Dictionary) -> Dictionary:
 	var base := _base()
+	var before := _snapshot()
 	var deleted: Array = (server_doc["deleted"] as Array).duplicate()
 	for p in game._cfg.get_value(SEC, "deleted", []):
 		if not deleted.has(p):
@@ -371,6 +373,13 @@ func merge(server_doc: Dictionary) -> Dictionary:
 	# vanaf nu is dit de server zoals hier verwerkt (zie "base" bovenaan)
 	game._cfg.set_value(SEC, "base", JSON.stringify(server_doc, "", true))
 	_store()
-	game._name_changed()
-	changed.emit()
+	if _snapshot() != before:
+		game._name_changed()
+		merged.emit()
 	return out
+
+func _snapshot() -> String:
+	var all := {}
+	for i in range(1, game.SLOTS + 1):
+		all[str(i)] = read_profile(i)
+	return JSON.stringify(all, "", true)
