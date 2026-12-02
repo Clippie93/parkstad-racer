@@ -1,5 +1,12 @@
 # Verbeterlijst gebouwen
 
+## v1.4.3 (2-12)
+- Omgereden verkeersborden en handwijzers: de paal valt nu mee om in plaats van te verdwijnen.
+- Snelheids- en voorrangsborden staan op de stoep aan de kant van het fietspad, niet meer in voortuinen of huizen.
+- Bushokjes en ondergrondse containers niet meer in voortuinen of heggen: het huis op die plek maakt plaats. Bloembakken staan tussen de huizen, niet meer voor opritten of tuinpaden. Gecontroleerd in alle levels: niets meer op een perceel.
+- Twee-onder-een-kap: de topgeveltjes boven de voordeur zijn dicht, met een raampje en een kleine overstek.
+- Theepothuis (Simpelveld): het einde van het rode tuinpad knippert niet meer.
+
 ## v1.4.2 (2-12)
 - Zebrapaden zonder paaltjes op de stoep (staan er in het echt nooit).
 - Verkeersborden (snelheid, voorrangsweg, zebrapad) botsen en vallen om als je er hard tegenaan rijdt, net als handwijzers en lantaarnpalen; in multiplayer bij iedereen.
