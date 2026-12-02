@@ -481,7 +481,7 @@ var account_status: Label = null
 func _account_card(y: float) -> Control:
     var card := Panel.new()
     card.position = Vector2(LIST_X, y)
-    card.size = Vector2(LIST_W, 112)
+    card.size = Vector2(LIST_W, 164)
     var sb := StyleBoxFlat.new()
     sb.bg_color = Color("1a2230")
     sb.set_corner_radius_all(8)
@@ -492,15 +492,19 @@ func _account_card(y: float) -> Control:
     account_status = _label("", 18, Color("cfd3d6"))
     account_status.position = Vector2(26, 52)
     card.add_child(account_status)
-    var l3 := _label("Al je profielen staan ook online. Speel je op een ander apparaat, koppel het dan met een code.", 15, Color("8d96a0"))
+    var l3 := _label("Al je profielen staan ook online. Op een ander apparaat: log daar ook in met Google, of koppel het met een code.", 15, Color("8d96a0"))
     l3.position = Vector2(26, 80)
     card.add_child(l3)
     var buttons := HBoxContainer.new()
-    buttons.position = Vector2(LIST_W - 680, 34)
+    buttons.position = Vector2(LIST_W - 680, 106)
     buttons.size = Vector2(660, 44)
     buttons.alignment = BoxContainer.ALIGNMENT_END
     buttons.add_theme_constant_override("separation", 10)
     card.add_child(buttons)
+    if not Game.account.google():
+        var bg := _card_button("Inloggen met Google", _google_login)
+        bg.custom_minimum_size.x = 230
+        buttons.add_child(bg)
     var b1 := _card_button("Koppel ander apparaat", _show_link_code)
     b1.custom_minimum_size.x = 230
     buttons.add_child(b1)
@@ -521,9 +525,23 @@ func _update_account() -> void:
         account_status.text = "Uit (testversie)"
         return
     var t: String = a.status if a.status != "" else "Nog niet gesynchroniseerd"
+    if a.google():
+        t = "Ingelogd met Google   ·   " + t
     if a.account_id() != "":
-        t += "     Accountcode: " + a.pretty_id()
+        t += "   ·   Accountcode: " + a.pretty_id()
     account_status.text = t
+    if a.notice != "" and not a.busy and not _dialog_open():
+        var n: String = a.notice
+        a.notice = ""
+        _rebuild_profiles()
+        _info("Online opslaan", n)
+
+func _google_login() -> void:
+    account_status.text = "Naar Google..."
+    var err: String = await Game.account.start_google()
+    if err != "":
+        _update_account()
+        _info("Inloggen met Google", err)
 
 # Er kwam iets binnen van een ander apparaat: profielkaarten opnieuw opbouwen.
 func _rebuild_profiles() -> void:
@@ -543,7 +561,8 @@ func _rebuild_profiles() -> void:
 
 func _dialog_open() -> bool:
     for c in get_children():
-        if c is Window and (c as Window).visible:
+        # alleen invulvensters (naam, startnummer, code); een melding mag blijven staan
+        if c is ConfirmationDialog and (c as Window).visible:
             return true
     return false
 

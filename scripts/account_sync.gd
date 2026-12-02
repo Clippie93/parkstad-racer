@@ -36,10 +36,17 @@ var last_ok := 0          # unix-tijd van de laatste gelukte sync
 var _again := false
 var _wait := -1.0
 var _claiming := false
+var notice := ""          # melding voor het menu (bv. na inloggen met Google)
+var _poll := -1.0         # inloggen in een ander venster (computer): zo vaak kijken
+const LOGIN_MAX := 15 * 60
 
 func setup(g: Node) -> void:
 	game = g
 	var env := OS.get_environment("PARKSTAD_ACCOUNTS")
+	# webversie lokaal testen: http://localhost:8060/?accounts=http://localhost:8790
+	if OS.has_feature("web") and env == "":
+		var local = JavaScriptBridge.eval("(['localhost','127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('accounts')) || ''", true)
+		env = String(local) if local != null else ""
 	url = env if env != "" else DEFAULT_URL
 	# Automatische tests (eigen PARKSTAD_SAVE, of zonder scherm) maken geen accounts aan op
 	# de echte server, tenzij ze er zelf om vragen met PARKSTAD_ACCOUNTS.
@@ -50,6 +57,12 @@ func setup(g: Node) -> void:
 		_wait = 0.5
 
 func _process(delta: float) -> void:
+	if _poll >= 0.0:
+		_poll -= delta
+		if _poll < 0.0 and _login_id() != "":
+			_poll = 3.0
+			if not busy:
+				sync()
 	if _wait >= 0.0:
 		_wait -= delta
 		if _wait < 0.0:
@@ -123,7 +136,9 @@ func sync() -> void:
 		game._cfg.set_value(SEC, "id", String(r["body"]["account"]))
 		game._cfg.set_value(SEC, "token", String(r["body"]["token"]))
 		game._cfg.set_value(SEC, "base", "")
+		game._cfg.set_value(SEC, "google", false)
 		_store()
+	await _poll_login()
 	for _attempt in 4:
 		var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/save/" + GAME)
 		if r["status"] == 401:
@@ -189,12 +204,98 @@ func claim(code: String) -> String:
 		if r["status"] == 0:
 			return "Geen verbinding met de server"
 		return String((r["body"] as Dictionary).get("error", "Koppelen mislukt")) if typeof(r["body"]) == TYPE_DICTIONARY else "Koppelen mislukt"
-	game._cfg.set_value(SEC, "id", String(r["body"]["account"]))
-	game._cfg.set_value(SEC, "token", String(r["body"]["token"]))
-	game._cfg.set_value(SEC, "base", "")    # nieuw account: alles van hier komt erbij
-	_store()
+	_switch(r["body"])
+	var me: Dictionary = await _call(HTTPClient.METHOD_GET, "/me")
+	if me["status"] == 200 and typeof(me["body"]) == TYPE_DICTIONARY:
+		game._cfg.set_value(SEC, "google", bool(me["body"].get("google", false)))
 	await sync()
 	return ""
+
+# Dit apparaat gaat naar een ander account (koppelcode of Google).
+func _switch(body: Dictionary) -> void:
+	game._cfg.set_value(SEC, "id", String(body["account"]))
+	game._cfg.set_value(SEC, "token", String(body["token"]))
+	game._cfg.set_value(SEC, "base", "")    # nieuw account: alles van hier komt erbij
+	_store()
+
+# ---------------------------------------------------------------- inloggen met Google
+# De pagina gaat naar Google en daarna terug naar het spel (dat dan opnieuw laadt); geen
+# pop-up, die blokkeert Safari vaak. Na terugkomst vraagt sync() aan de server hoe het afliep.
+
+func google() -> bool:
+	return bool(game._cfg.get_value(SEC, "google", false))
+
+func _login_id() -> String:
+	var id := String(game._cfg.get_value(SEC, "login", ""))
+	var t := int(game._cfg.get_value(SEC, "login_t", 0))
+	if id == "" and OS.has_feature("web"):
+		# webversie: de id staat in localStorage (zie start_google)
+		var v = JavaScriptBridge.eval("(function(){try{return localStorage.getItem('parkstad_login')||''}catch(e){return ''}})()", true)
+		var parts := String(v if v != null else "").split("|")
+		if parts.size() == 2:
+			id = parts[0]
+			t = int(parts[1])
+	if int(Time.get_unix_time_from_system()) - t > LOGIN_MAX:
+		return ""
+	return id
+
+func _clear_login() -> void:
+	game._cfg.set_value(SEC, "login", "")
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(){try{localStorage.removeItem('parkstad_login')}catch(e){}})()", true)
+
+# Geeft "" of een foutmelding.
+func start_google() -> String:
+	if _token() == "":
+		await sync()
+	if _token() == "":
+		return "Geen verbinding met de server"
+	var chars := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	var id := ""
+	for _i in 32:
+		id += chars[randi() % chars.length()]
+	game._cfg.set_value(SEC, "login", id)
+	game._cfg.set_value(SEC, "login_t", int(Time.get_unix_time_from_system()))
+	_store()
+	var back := ""
+	if OS.has_feature("web"):
+		# de save gaat in de browser pas iets later naar de opslag; de pagina gaat zo meteen
+		# weg, dus de id ook in localStorage (dat schrijft meteen)
+		JavaScriptBridge.eval("(function(){try{localStorage.setItem('parkstad_login', %s)}catch(e){}})()" % JSON.stringify("%s|%d" % [id, int(Time.get_unix_time_from_system())]), true)
+		back = String(JavaScriptBridge.eval("location.href.split('#')[0]", true))
+	var u := "%s/auth/google/start?login=%s&back=%s" % [url, id, back.uri_encode()]
+	if OS.get_environment("PARKSTAD_NO_BROWSER") != "":
+		print("LOGIN_URL=", u)       # tests: de test volgt de link zelf
+		_poll = 3.0
+	elif OS.has_feature("web"):
+		JavaScriptBridge.eval("location.href = %s" % JSON.stringify(u), true)
+	else:
+		OS.shell_open(u)             # computer: inloggen in de browser, het spel kijkt mee
+		_poll = 3.0
+	return ""
+
+func _poll_login() -> void:
+	var id := _login_id()
+	if id == "":
+		return
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/auth/poll", {"login": id})
+	if r["status"] == 0 or (r["status"] == 200 and typeof(r["body"]) == TYPE_DICTIONARY and r["body"].get("pending", false)):
+		return                       # nog niet klaar: volgende keer
+	_clear_login()
+	_poll = -1.0
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		var err := String((r["body"] as Dictionary).get("error", "inloggen mislukt")) if typeof(r["body"]) == TYPE_DICTIONARY else "inloggen mislukt"
+		notice = err.substr(0, 1).to_upper() + err.substr(1) + "."
+		_store()
+		return
+	game._cfg.set_value(SEC, "google", true)
+	if r["body"].has("token"):
+		_switch(r["body"])
+		notice = "Ingelogd met Google. Je had al een account: je profielen van hier zijn daarmee samengevoegd."
+	else:
+		notice = "Ingelogd met Google. Log op je andere apparaten ook in met Google, dan komen je profielen daar ook."
+		_store()
+	changed.emit()
 
 # ---------------------------------------------------------------- samenvoegen
 
