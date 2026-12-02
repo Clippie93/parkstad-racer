@@ -1,6 +1,6 @@
 extends Node3D
 const Sfx = preload("res://scripts/sfx.gd")
-# Paal die afknakt als je er hard tegenaan rijdt (handwijzer), net als de lantaarnpalen
+# Paal die afknakt als je er hard tegenaan rijdt (handwijzer, verkeersbord), net als de lantaarnpalen
 # (lampposts.gd): alles onder `pivot` valt om in jouw rijrichting, rond de knik op
 # hoogte hinge_y; wat ernaast hangt (de voet) blijft staan. De auto verliest snelheid in
 # car.gd (het botsblok in pivot heeft meta "breakaway" = deze node). Bij samen racen valt
@@ -11,6 +11,7 @@ static var all: Array = []
 
 var pivot := Node3D.new()
 var hinge_y := 0.6
+var tag := "handwijzer"   # voor het haperlogboek (Sfx.note)
 var race = null
 var down := false
 var _t := 0.0
@@ -40,7 +41,7 @@ func knock(dir: Vector3) -> bool:
 	local.y = 0.0
 	_axis = Vector3.UP.cross(local.normalized()).normalized()
 	down = true
-	Sfx.note("handwijzer")
+	Sfx.note(tag)
 	_t = 0.0
 	for b in pivot.find_children("*", "CollisionObject3D", true, false):
 		b.queue_free()

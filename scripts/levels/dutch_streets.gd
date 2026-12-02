@@ -2,7 +2,7 @@ extends RefCounted
 # Nederlandse verkeerselementen langs de route van een level. Wordt na level.build()
 # aangeroepen door de race (build(level, race)), dus elk level krijgt ze vanzelf.
 # - fietsers op de rode fietspaden, met een onderbroken witte streep en af en toe een fiets
-# - zebrapaden met blauwe borden en paaltjes (in de bebouwde kom)
+# - zebrapaden met blauwe borden (in de bebouwde kom)
 # - snelheidsborden (50 in de kom, 80 erbuiten, 100 op de Buitenring)
 # - voorrangswegborden (oranje ruit) en handwijzers vlak voor de kruisingen
 # - moderne bushaltes (tegelperron, abri), flitspalen, bloembakken, ondergrondse containers
@@ -88,8 +88,18 @@ func _round_sign(f: Node3D, x: float, y: float, ring: Color, face: Color, text: 
         # drie cijfers (100) passen anders niet binnen de rode rand
         Kit.label(f, text, Vector3(x, y, 0.045), 0.0075 if text.length() <= 2 else 0.0052, ink, 64)
 
-func _post(f: Node3D, x: float, h: float) -> void:
-    Kit.box(f, "Sign post", Vector3(x, h * 0.5, -0.04), Vector3(0.07, h, 0.07), Color("9aa0a4"))
+# Bordpaal die omvalt als je ertegen rijdt (zie breakaway.gd), net als de handwijzers en
+# lantaarnpalen. Geeft de node terug waar het bord aan moet hangen (valt mee om).
+func _post(f: Node3D, x: float, h: float) -> Node3D:
+    var bw := Breakaway.new()
+    bw.name = "Bord knak"
+    bw.race = race_node
+    bw.hinge_y = 0.05
+    bw.tag = "bord"
+    f.add_child(bw)
+    var post := Kit.box(bw.pivot, "Sign post", Vector3(x, h * 0.5, -0.04), Vector3(0.07, h, 0.07), Color("9aa0a4"), true)
+    post.set_meta("breakaway", bw)
+    return bw.pivot
 
 # ---------------------------------------------------------------- fietsers
 func _cyclists() -> void:
@@ -183,14 +193,11 @@ func _zebra(s: float) -> void:
     while x < lv.road_hw - 0.5:
         Kit.box(f, "Zebra bar", Vector3(x, 0.05, 0), Vector3(0.5, 0.02, 4.0), Color("f2f2ee"))
         x += 1.0
-    # zebrabord (L2) aan beide kanten vlak voor het zebrapad, en Amsterdammertjes langs de band
+    # zebrabord (L2) aan beide kanten vlak voor het zebrapad (geen paaltjes op de stoep: die
+    # staan er in het echt nooit, jouw opmerking 2-12)
     for side in [-1.0, 1.0]:
         var g := _spot(s - side * 2.6, side, _walk_offset())
-        _post(g, 0.0, 2.75)
-        _zebra_sign(g, 2.75)
-        for k in range(5):
-            var bo := _spot(s - 6.0 + float(k) * 3.0, side, lv.road_hw + lv.CURB_W * 0.5)
-            Kit.cyl(bo, "Bollard", Vector3(0, 0.45, 0), 0.08, 0.1, 0.9, Color("6b2e22"), 8)
+        _zebra_sign(_post(g, 0.0, 2.75), 2.75)
 
 # Bord L2 (voetgangersoversteekplaats): blauw vierkant met witte rand, witte driehoek met
 # de punt omhoog, daarin een zwarte lopende voetganger op een zwart zebrapad.
@@ -244,8 +251,7 @@ func _speed_signs() -> void:
         var off: float = (lv.road_hw + 2.4) if lv.dual else (_walk_offset() + 1.6)
         if _free(s, 25.0) and _ok_place(s, 1.0, off) and not lv.roadside_blocked(s):
             var f := _spot(s, 1.0, off)
-            _post(f, 0.0, 2.6)
-            _round_sign(f, 0.0, 2.6, Color("c8202a"), Color("f4f4ee"), limit, Color("1a1a1a"))
+            _round_sign(_post(f, 0.0, 2.6), 0.0, 2.6, Color("c8202a"), Color("f4f4ee"), limit, Color("1a1a1a"))
             used.append(s)
             s += 420.0
         else:
@@ -262,12 +268,12 @@ func _priority_signs() -> void:
             if s < 5.0 or s > r.length - 5.0 or not _ok_place(s, side, off):
                 continue
             var f := _spot(s, side, off)
-            _post(f, 0.0, 2.5)
-            var back := Kit.box(f, "Sign back", Vector3(0, 2.55, -0.025), Vector3(0.62, 0.62, 0.012), Color("8d9396"))
+            var bp := _post(f, 0.0, 2.5)
+            var back := Kit.box(bp, "Sign back", Vector3(0, 2.55, -0.025), Vector3(0.62, 0.62, 0.012), Color("8d9396"))
             back.rotation_degrees.z = 45.0
-            var outer := Kit.box(f, "Priority sign border", Vector3(0, 2.55, 0), Vector3(0.62, 0.62, 0.03), Color("f4f4ee"))
+            var outer := Kit.box(bp, "Priority sign border", Vector3(0, 2.55, 0), Vector3(0.62, 0.62, 0.03), Color("f4f4ee"))
             outer.rotation_degrees.z = 45.0
-            var inner := Kit.box(f, "Priority sign", Vector3(0, 2.55, 0.02), Vector3(0.42, 0.42, 0.03), Color("f2a20c"))
+            var inner := Kit.box(bp, "Priority sign", Vector3(0, 2.55, 0.02), Vector3(0.42, 0.42, 0.03), Color("f2a20c"))
             inner.rotation_degrees.z = 45.0
             used.append(s)
 
