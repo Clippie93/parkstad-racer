@@ -17,6 +17,8 @@
 //                                  vervalt die token; heeft dat account dan geen apparaten
 //                                  meer, dan wordt het met zijn saves gewist.
 //   POST /admin/link            <- {"account":"K7QX3MPA"}  -> {"code":...}  herstel met de hand
+//   POST /admin/show            <- {"account":"K7QX3MPA"}  -> alles wat er van dat account is (inzage)
+//   POST /admin/delete          <- {"account":"K7QX3MPA"}  -> account met saves, apparaten en Google weg
 //                                  (Authorization: Bearer <ADMIN_KEY>, geheim op Cloudflare)
 //   GET  /auth/google/start?login=<id>&back=<url>   -> naar Google (in de browser, de hele pagina)
 //   GET  /auth/google/callback  <- Google stuurt de browser hier terug -> terug naar <back>
@@ -245,15 +247,35 @@ export class Accounts extends DurableObject {
 			}
 			return json({ account: row.account, token: await this.newToken(row.account) });
 		}
-		if (path === "/admin/link" && method === "POST") {
+		if (path.startsWith("/admin/") && method === "POST") {
 			if (!admin) {
 				return json({ error: "geen toegang" }, 401);
 			}
 			const id = String((data && data.account) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-			if (!sql.exec("SELECT id FROM accounts WHERE id = ?", id).toArray().length) {
+			const acc = sql.exec("SELECT id, created FROM accounts WHERE id = ?", id).toArray()[0];
+			if (!acc) {
 				return json({ error: "account onbekend" }, 404);
 			}
-			return json(this.newLink(id, now));
+			if (path === "/admin/link") {
+				return json(this.newLink(id, now));
+			}
+			if (path === "/admin/show") {
+				const iso = (t) => new Date(t).toISOString();
+				return json({
+					account: id,
+					created: iso(acc.created),
+					devices: sql.exec("SELECT created, used FROM tokens WHERE account = ? ORDER BY created", id).toArray()
+						.map((r) => ({ linked: iso(r.created), last_seen: iso(r.used) })),
+					google: sql.exec("SELECT created FROM identities WHERE account = ?", id).toArray()
+						.map((r) => ({ linked: iso(r.created), stored: "alleen een hash van het Google-id" })),
+					saves: sql.exec("SELECT game, rev, updated, data FROM saves WHERE account = ?", id).toArray()
+						.map((r) => ({ game: r.game, version: r.rev, updated: iso(r.updated), data: JSON.parse(r.data) })),
+				});
+			}
+			if (path === "/admin/delete") {
+				this.forget(id);
+				return json({ deleted: id });
+			}
 		}
 
 		// vanaf hier: alleen met een geldige token

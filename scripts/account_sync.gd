@@ -120,8 +120,22 @@ func _fail(text: String) -> void:
 	_set_status(text)
 	_wait = RETRY
 
+# Online opslaan uit op dit apparaat (het account is op verzoek gewist): niet stilletjes een
+# nieuw account maken en alles weer uploaden; de speler zet het zelf weer aan.
+func is_off() -> bool:
+	return bool(game._cfg.get_value(SEC, "off", false))
+
+func turn_on() -> void:
+	game._cfg.set_value(SEC, "off", false)
+	game._cfg.set_value(SEC, "token", "")
+	game._cfg.set_value(SEC, "id", "")
+	game._cfg.set_value(SEC, "google", false)
+	game._cfg.set_value(SEC, "base", "")
+	_store()
+	sync()
+
 func sync() -> void:
-	if not enabled or _claiming:
+	if not enabled or _claiming or is_off():
 		return
 	if busy:
 		_again = true
@@ -142,10 +156,13 @@ func sync() -> void:
 	for _attempt in 4:
 		var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/save/" + GAME)
 		if r["status"] == 401:
-			# account onbekend (bv. gewist): volgende keer een nieuw account
+			# account gewist (op verzoek): online opslaan hier uit
+			game._cfg.set_value(SEC, "off", true)
 			game._cfg.set_value(SEC, "token", "")
 			_store()
-			_fail("Account niet gevonden, wordt opnieuw aangemaakt")
+			busy = false
+			_set_status("Online account gewist; online opslaan staat uit")
+			merged.emit()            # menu: kaart opnieuw opbouwen
 			return
 		if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 			_fail("Geen verbinding, probeert het later opnieuw")

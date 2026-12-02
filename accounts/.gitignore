@@ -3,3 +3,4 @@ node_modules/
 .dev.vars
 .admin_key
 .google_secret
+inzage_*.json

@@ -501,6 +501,17 @@ func _account_card(y: float) -> Control:
     buttons.alignment = BoxContainer.ALIGNMENT_END
     buttons.add_theme_constant_override("separation", 10)
     card.add_child(buttons)
+    if Game.account.is_off():
+        var on := _card_button("Online opslaan aanzetten", func():
+            Game.account.turn_on()
+            _rebuild_profiles())
+        on.custom_minimum_size.x = 270
+        buttons.add_child(on)
+        _update_account()
+        if not Game.account.changed.is_connected(_update_account):
+            Game.account.changed.connect(_update_account)
+            Game.account.merged.connect(_rebuild_profiles)
+        return card
     if not Game.account.google():
         var bg := _card_button("Inloggen met Google", _google_login)
         bg.custom_minimum_size.x = 230
@@ -523,6 +534,9 @@ func _update_account() -> void:
     var a: Node = Game.account
     if not a.enabled:
         account_status.text = "Uit (testversie)"
+        return
+    if a.is_off():
+        account_status.text = "Staat uit (je online account is gewist)"
         return
     var t: String = a.status if a.status != "" else "Nog niet gesynchroniseerd"
     if a.google():
