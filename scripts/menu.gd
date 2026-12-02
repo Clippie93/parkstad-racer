@@ -200,9 +200,7 @@ func _sign_status(i: int, at: Vector2) -> Control:
             var medal: int = Game.best_medal(id)
             text = "%s   %s" % [Game.format_time(best), Game.MEDAL_NAMES[medal]]
             color = Game.MEDAL_COLORS[medal]
-        else:
-            text = "nog niet gereden"
-            color = Color("cfd3d6")
+        # nog geen tijd op dit niveau: geen tekst, de rij met niveaus eronder zegt genoeg
     var l := _label(text, 20, color)
     l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     l.custom_minimum_size = Vector2(SIGN_W, 0)
