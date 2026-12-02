@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.4.1 (2-12)
+- Racen: tekst "nog niet gereden" weg (de rij Makkelijk/Normaal/Moeilijk zegt genoeg); na een sync wordt het tabblad Racen bijgewerkt met records en medailles van je andere apparaat. Inloggen met Google getest op de iPhone: werkt.
+
 ## v1.4 (2-12)
 - Online opslaan: je profielen staan ook online (account wordt vanzelf aangemaakt), synchroniseren bij opstarten en na elke opslag. Ander apparaat: inloggen met Google of koppelen met een code. Samenvoegen: geld opgeteld, auto's en upgrades behouden, hoogste medaille, snelste record.
 - Zelf regelen bij Profiel > Online opslaan: Mijn gegevens (download) en Account wissen. Privacyverklaring op cliffwings.nl/parkstad-racer/privacy/. Beheer: tools/account.sh (inzien, wissen, herstel).
