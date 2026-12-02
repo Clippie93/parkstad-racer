@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v1.4 (2-12)
+- Online opslaan: je profielen staan ook online (account wordt vanzelf aangemaakt), synchroniseren bij opstarten en na elke opslag. Ander apparaat: inloggen met Google of koppelen met een code. Samenvoegen: geld opgeteld, auto's en upgrades behouden, hoogste medaille, snelste record.
+- Zelf regelen bij Profiel > Online opslaan: Mijn gegevens (download) en Account wissen. Privacyverklaring op cliffwings.nl/parkstad-racer/privacy/. Beheer: tools/account.sh (inzien, wissen, herstel).
+- Nieuwe server cliffwings-accounts (ook bruikbaar voor Heuvelland Racer). Wacht op jouw test met echt Google op de iPhone.
+
 ## v1.3.1 (2-12)
 - Uitleg: kolom Besturing eruit (staat bij Instellingen), nieuwe kolom Politie, teksten nagelopen op de huidige versie (niet op Makkelijk, scooter/motor, slipstream, roekeloos = gestaakt, startnummer, Batterij sparen).
 - Tab Samen heet nu Multiplayer, TEST-label weg.
@@ -148,9 +153,9 @@ Uit jouw eigen testritten.
 | Finale (jouw opmerking, 23-11) | ~~Checkpointnamen klopten niet met de bezienswaardigheden~~ **opgelost 23-11** | Volgorde langs de ring nu: Kerkrade (stadion, Rolduc), Heerlen (ON I), Landgraaf (Pinkpop, SnowWorld), Brunssum (Gregoriuskerk), Simpelveld (station en stoomtrein, nieuw checkpoint), Beekdaelen (Terborgh), Voerendaal (Cortenbach); elk checkpoint net na zijn bezienswaardigheden, stadsranden bij hun eigen stuk. De Schinveldse bossen met de AWACS liggen nog bij start/finish (tussen Voerendaal en Kerkrade). |
 | Alle levels | Verdeling bezienswaardigheden nalopen | Sinds de rondjes hebben alle gemeente-levels een terugweg zonder bezienswaardigheden. Dezelfde controle als bij Heerlen per level. |
 
-## Online account: voortgang synchroniseren tussen apparaten (jouw idee, 2-12; in aanbouw)
+## Online account: voortgang synchroniseren tussen apparaten (jouw idee, 2-12; gebouwd in v1.4)
 - Eén cliffwings-account voor alle spellen (Parkstad Racer, later Heuvelland Racer): eigen server (Worker "cliffwings-accounts", map `accounts/`), per spel een eigen save. De server rekent niets uit; het spel voegt samen.
-- Account wordt vanzelf aangemaakt (geen e-mail, geen wachtwoord, geen persoonsgegevens). Ander apparaat koppelen met een code van 6 tekens, 10 minuten geldig. Herstel doe je met de hand: het menu toont een korte accountcode die je aan Cliff doorgeeft.
+- Account wordt vanzelf aangemaakt (geen e-mail, geen wachtwoord). Ander apparaat: inloggen met Google (alleen een hash van het Google-id) of een koppelcode van 6 tekens, 10 minuten geldig. Inzien en wissen doet de speler zelf; herstel zonder Google met tools/account.sh. Inloggen met Apple kan pas met een betaald Apple Developer-account.
 - Alle profielen syncen (max. 3). Een profiel met dezelfde naam op een nieuw gekoppeld apparaat wordt samengevoegd.
 - Samenvoegen:
   - geld: wat je op elk apparaat erbij verdiend (of uitgegeven) hebt, wordt opgeteld
