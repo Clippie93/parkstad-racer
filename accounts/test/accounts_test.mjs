@@ -37,4 +37,38 @@ const d2 = await call("POST", "/claim", null, { code: dl.body.code });     // tw
 const l3 = await call("POST", "/link", a.body.token);
 await call("POST", "/claim", d.body.token, { code: l3.body.code });         // eerste apparaat van d gaat naar a
 check((await call("GET", "/me", d2.body.token)).body.account === d.body.account, "account met ander apparaat blijft");
+// inloggen met (nep-)Google
+async function google(token, fake, login, cancel) {
+	const back = encodeURIComponent("http://localhost:9/spel/");
+	const r1 = await fetch(`${BASE}/auth/google/start?login=${login}&back=${back}&fake=${fake}`, { redirect: "manual" });
+	let cb = r1.headers.get("location");
+	if (cancel) cb = `${BASE}/auth/google/callback?state=${login}&error=access_denied`;
+	const r2 = await fetch(cb, { redirect: "manual" });
+	check(r2.status === 302 && r2.headers.get("location") === "http://localhost:9/spel/", "terug naar het spel");
+	return call("POST", "/auth/poll", token, { login });
+}
+const lid = () => "L" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+const g1 = "g" + Date.now();
+let p = await google(a.body.token, g1, lid());
+check(p.body.account === a.body.account && p.body.google && !p.body.token, "google aan account A");
+check((await call("GET", "/me", a.body.token)).body.google === true, "me: google");
+const e = await call("POST", "/account");
+p = await google(e.body.token, g1, lid());
+check(p.body.account === a.body.account && p.body.token, "ander apparaat met dezelfde google: naar A");
+check((await call("GET", "/me", e.body.token)).status === 401, "oud account weg");
+const pend = lid();
+await fetch(`${BASE}/auth/google/start?login=${pend}&fake=x`, { redirect: "manual" });
+check((await call("POST", "/auth/poll", a.body.token, { login: pend })).body.pending === true, "nog bezig");
+p = await google(a.body.token, "x", lid(), true);
+check(p.status === 400 && p.body.error === "inloggen geannuleerd", "geannuleerd");
+// koppelcode vanaf een account met google: google gaat mee naar het nieuwe account
+const gg = await call("POST", "/account");
+const g3 = "h" + Date.now();
+await google(gg.body.token, g3, lid());
+const h = await call("POST", "/account");
+const hl = await call("POST", "/link", h.body.token);
+await call("POST", "/claim", gg.body.token, { code: hl.body.code });
+const n = await call("POST", "/account");
+p = await google(n.body.token, g3, lid());
+check(p.body.account === h.body.account, "google verhuist mee bij koppelen");
 console.log("alles goed:", ok, "controles");

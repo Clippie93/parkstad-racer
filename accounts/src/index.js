@@ -18,6 +18,17 @@
 //                                  meer, dan wordt het met zijn saves gewist.
 //   POST /admin/link            <- {"account":"K7QX3MPA"}  -> {"code":...}  herstel met de hand
 //                                  (Authorization: Bearer <ADMIN_KEY>, geheim op Cloudflare)
+//   GET  /auth/google/start?login=<id>&back=<url>   -> naar Google (in de browser, de hele pagina)
+//   GET  /auth/google/callback  <- Google stuurt de browser hier terug -> terug naar <back>
+//   POST /auth/poll             <- {"login":"<id>"}  (met token) -> {"pending":true}, of
+//                                  {"account","google":true} en bij een ander account ook "token"
+// Inloggen met Google: het spel kiest zelf een willekeurige login-id, stuurt de pagina naar
+// /auth/google/start en vraagt na terugkomst met /auth/poll hoe het afliep. Hoort de Google-
+// identiteit al bij een ander account, dan gaat dit apparaat naar dat account (zoals bij een
+// koppelcode); anders hangt Google voortaan aan het account van dit apparaat. Van Google
+// bewaren we alleen een hash van het vaste id ("sub"): geen naam, geen e-mail (scope: openid).
+// Geheimen op Cloudflare: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. Lokaal testen zonder Google:
+// FAKE_GOOGLE=1 in .dev.vars, dan geeft /auth/google/start?...&fake=<naam> die naam als id.
 // Met token: header "Authorization: Bearer <token>".
 //
 // Bewaard: accountcode, gehashte tokens (SHA-256, de token zelf nooit), de saves, en voor
@@ -70,6 +81,71 @@ async function body(request) {
 	try { return JSON.parse(text); } catch (e) { return null; }
 }
 
+// Alleen terug naar de eigen site (of localhost om te testen).
+function safeBack(back) {
+	try {
+		const u = new URL(back);
+		const host = u.hostname;
+		if ((u.protocol === "https:" && (host === "cliffwings.nl" || host.endsWith(".cliffwings.nl")))
+			|| host === "localhost" || host === "127.0.0.1") {
+			return u.toString();
+		}
+	} catch (e) { /* geen geldige url */ }
+	return "";
+}
+
+function page(text) {
+	return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Parkstad Racer</title><body style="font-family:system-ui;background:#101722;color:#fff;padding:40px;font-size:20px">
+<p>${text}</p></body>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+function jwtPayload(jwt) {
+	const part = String(jwt || "").split(".")[1] || "";
+	return JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+}
+
+async function google(request, env, box, url) {
+	const redirect = url.origin + "/auth/google/callback";
+	if (url.pathname === "/auth/google/start") {
+		const login = url.searchParams.get("login") || "";
+		if (!/^[A-Za-z0-9_-]{16,64}$/.test(login)) {
+			return page("Ongeldige aanvraag.");
+		}
+		await box.loginStart(login, safeBack(url.searchParams.get("back") || ""));
+		if (env.FAKE_GOOGLE === "1") {
+			return Response.redirect(`${redirect}?state=${login}&code=fake:${encodeURIComponent(url.searchParams.get("fake") || "test")}`, 302);
+		}
+		const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: "code",
+			scope: "openid", state: login, prompt: "select_account" });
+		return Response.redirect("https://accounts.google.com/o/oauth2/v2/auth?" + q, 302);
+	}
+	// callback
+	const login = url.searchParams.get("state") || "";
+	const code = url.searchParams.get("code") || "";
+	let sub = "";
+	if (code && env.FAKE_GOOGLE === "1" && code.startsWith("fake:")) {
+		sub = code.slice(5);
+	} else if (code) {
+		const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
+				redirect_uri: redirect, grant_type: "authorization_code" }) });
+		if (r.ok) {
+			// rechtstreeks van Google over https: de inhoud van id_token is te vertrouwen
+			const p = jwtPayload((await r.json()).id_token);
+			if (p.aud === env.GOOGLE_CLIENT_ID && ["accounts.google.com", "https://accounts.google.com"].includes(p.iss)) {
+				sub = String(p.sub || "");
+			}
+		}
+	}
+	const back = await box.loginDone(login, sub ? await sha("google:" + sub) : "", sub ? "" : (url.searchParams.get("error") || "mislukt"));
+	if (back) {
+		return Response.redirect(back, 302);
+	}
+	return page(sub ? "Ingelogd met Google. Ga terug naar Parkstad Racer." : "Inloggen is niet gelukt. Ga terug naar Parkstad Racer en probeer het opnieuw.");
+}
+
 export default {
 	async fetch(request, env) {
 		if (request.method === "OPTIONS") {
@@ -77,6 +153,10 @@ export default {
 		}
 		// alles in één object: weinig spelers, en zo blijven koppelcodes en saves bij elkaar
 		const box = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("all"));
+		const url = new URL(request.url);
+		if (url.pathname === "/auth/google/start" || url.pathname === "/auth/google/callback") {
+			return google(request, env, box, url);
+		}
 		const ip = request.headers.get("CF-Connecting-IP") || "local";
 		const admin = env.ADMIN_KEY && bearer(request) === env.ADMIN_KEY;
 		return box.handle(request.method, new URL(request.url).pathname, bearer(request),
@@ -93,6 +173,40 @@ export class Accounts extends DurableObject {
 		sql.exec("CREATE TABLE IF NOT EXISTS saves (account TEXT, game TEXT, rev INTEGER, data TEXT, updated INTEGER, PRIMARY KEY (account, game))");
 		sql.exec("CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, account TEXT, expires INTEGER)");
 		sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT, kind TEXT, t INTEGER)");
+		sql.exec("CREATE TABLE IF NOT EXISTS identities (provider TEXT, sub TEXT, account TEXT, created INTEGER, PRIMARY KEY (provider, sub))");
+		sql.exec("CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, back TEXT, created INTEGER, sub TEXT, err TEXT)");
+	}
+
+	loginStart(id, back) {
+		const sql = this.ctx.storage.sql;
+		sql.exec("DELETE FROM logins WHERE created < ?", Date.now() - 30 * 60 * 1000);
+		sql.exec("INSERT OR REPLACE INTO logins (id, back, created, sub, err) VALUES (?, ?, ?, '', '')", id, back, Date.now());
+	}
+
+	loginDone(id, sub, err) {
+		const sql = this.ctx.storage.sql;
+		const row = sql.exec("SELECT back FROM logins WHERE id = ?", id).toArray()[0];
+		if (!row) {
+			return "";
+		}
+		sql.exec("UPDATE logins SET sub = ?, err = ? WHERE id = ?", sub, err, id);
+		return row.back;
+	}
+
+	// Het apparaat gaat van account "old" naar een ander account. Heeft old daarna geen
+	// apparaten meer, dan verdwijnt het; zijn Google-koppeling gaat mee als het nieuwe
+	// account er nog geen heeft.
+	retire(tok, old, target) {
+		const sql = this.ctx.storage.sql;
+		return sha(tok).then((h) => {
+			sql.exec("DELETE FROM tokens WHERE hash = ?", h);
+			if (sql.exec("SELECT COUNT(*) AS n FROM tokens WHERE account = ?", old).one().n === 0) {
+				if (!sql.exec("SELECT sub FROM identities WHERE account = ?", target).toArray().length) {
+					sql.exec("UPDATE identities SET account = ? WHERE account = ?", target, old);
+				}
+				this.forget(old);
+			}
+		});
 	}
 
 	async handle(method, path, tok, data, ip, admin) {
@@ -127,10 +241,7 @@ export class Accounts extends DurableObject {
 			sql.exec("DELETE FROM links WHERE code = ?", c);
 			const old = await this.who(tok, now);
 			if (old && old !== row.account) {
-				sql.exec("DELETE FROM tokens WHERE hash = ?", await sha(tok));
-				if (sql.exec("SELECT COUNT(*) AS n FROM tokens WHERE account = ?", old).one().n === 0) {
-					this.forget(old);
-				}
+				await this.retire(tok, old, row.account);
 			}
 			return json({ account: row.account, token: await this.newToken(row.account) });
 		}
@@ -150,8 +261,34 @@ export class Accounts extends DurableObject {
 		if (!account) {
 			return json({ error: "niet ingelogd" }, 401);
 		}
+		const hasGoogle = (a) => sql.exec("SELECT sub FROM identities WHERE account = ? AND provider = 'google'", a).toArray().length > 0;
 		if (path === "/me" && method === "GET") {
-			return json({ account });
+			return json({ account, google: hasGoogle(account) });
+		}
+		if (path === "/auth/poll" && method === "POST") {
+			const id = String((data && data.login) || "");
+			const row = sql.exec("SELECT sub, err FROM logins WHERE id = ?", id).toArray()[0];
+			if (!row) {
+				return json({ error: "inloggen verlopen, probeer het opnieuw" }, 404);
+			}
+			if (!row.sub && !row.err) {
+				return json({ pending: true });
+			}
+			sql.exec("DELETE FROM logins WHERE id = ?", id);
+			if (!row.sub) {
+				return json({ error: row.err === "access_denied" ? "inloggen geannuleerd" : "inloggen bij Google mislukt" }, 400);
+			}
+			const owner = sql.exec("SELECT account FROM identities WHERE provider = 'google' AND sub = ?", row.sub).toArray()[0];
+			if (owner && owner.account !== account) {
+				// deze Google-gebruiker heeft al een account: dit apparaat gaat daarheen
+				await this.retire(tok, account, owner.account);
+				return json({ account: owner.account, token: await this.newToken(owner.account), google: true });
+			}
+			if (!owner) {
+				sql.exec("DELETE FROM identities WHERE provider = 'google' AND account = ?", account);
+				sql.exec("INSERT INTO identities (provider, sub, account, created) VALUES ('google', ?, ?, ?)", row.sub, account, now);
+			}
+			return json({ account, google: true });
 		}
 		if (path === "/link" && method === "POST") {
 			return json(this.newLink(account, now));
@@ -205,7 +342,7 @@ export class Accounts extends DurableObject {
 
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links"]) {
+		for (const t of ["tokens", "saves", "links", "identities"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);
