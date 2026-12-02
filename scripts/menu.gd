@@ -614,6 +614,20 @@ func _rebuild_profiles() -> void:
     Header.refresh_cash(self)
     if profile_page == null or _dialog_open():
         return
+    # ook de steden: records, medailles en wat vrijgespeeld is kunnen van een ander apparaat komen
+    if race_page != null and mode_layer == null:
+        var focus := get_viewport().gui_get_focus_owner()
+        var had_focus: bool = focus != null and race_page.is_ancestor_of(focus)
+        var ridx := race_page.get_index()
+        var rvis := race_page.visible
+        race_page.queue_free()
+        first_level = null
+        race_page = _race_page()
+        add_child(race_page)
+        move_child(race_page, ridx)
+        race_page.visible = rvis
+        if had_focus and first_level != null:
+            first_level.call_deferred("grab_focus")
     var idx := profile_page.get_index()
     var vis := profile_page.visible
     profile_page.queue_free()
