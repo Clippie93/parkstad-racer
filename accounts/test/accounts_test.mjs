@@ -71,4 +71,13 @@ await call("POST", "/claim", gg.body.token, { code: hl.body.code });
 const n = await call("POST", "/account");
 p = await google(n.body.token, g3, lid());
 check(p.body.account === h.body.account, "google verhuist mee bij koppelen");
+// zelf inzien en wissen
+const z = await call("POST", "/account");
+await call("PUT", "/save/parkstad", z.body.token, { rev: 0, data: { profiles: { p1: { profile: { name: "\"Zelf\"" } } } } });
+const zl = await call("POST", "/link", z.body.token);
+const z2 = await call("POST", "/claim", null, { code: zl.body.code });
+const ex = await call("GET", "/export", z.body.token);
+check(ex.body.account === z.body.account && ex.body.devices.length === 2 && ex.body.saves[0].data.profiles.p1, "eigen gegevens");
+check((await call("POST", "/delete", z.body.token)).body.deleted === z.body.account, "zelf wissen");
+check((await call("GET", "/me", z2.body.token)).status === 401, "ook het andere apparaat is eruit");
 console.log("alles goed:", ok, "controles");

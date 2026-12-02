@@ -12,3 +12,8 @@ class_name = "Accounts"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Accounts"]
+
+# Inloggen met Google: de client-ID is niet geheim; het secret staat als geheim op Cloudflare
+# (GOOGLE_CLIENT_SECRET), net als ADMIN_KEY. Lokaal overschrijft .dev.vars dit (nep-Google).
+[vars]
+GOOGLE_CLIENT_ID = "99282907628-fn9qm9k0g22vj6richol4dckr6bpqk3d.apps.googleusercontent.com"

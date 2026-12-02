@@ -17,6 +17,8 @@
 //                                  vervalt die token; heeft dat account dan geen apparaten
 //                                  meer, dan wordt het met zijn saves gewist.
 //   POST /admin/link            <- {"account":"K7QX3MPA"}  -> {"code":...}  herstel met de hand
+//   GET  /export                -> alles wat er van je eigen account is (met token; inzage)
+//   POST /delete                -> je eigen account wissen, op alle apparaten (met token)
 //   POST /admin/show            <- {"account":"K7QX3MPA"}  -> alles wat er van dat account is (inzage)
 //   POST /admin/delete          <- {"account":"K7QX3MPA"}  -> account met saves, apparaten en Google weg
 //                                  (Authorization: Bearer <ADMIN_KEY>, geheim op Cloudflare)
@@ -219,7 +221,7 @@ export class Accounts extends DurableObject {
 		const hits = (kind, ms) => sql.exec("SELECT COUNT(*) AS n FROM hits WHERE ip = ? AND kind = ? AND t > ?", ip, kind, now - ms).one().n;
 
 		if (path === "/account" && method === "POST") {
-			if (hits("new", 60 * 60 * 1000) >= NEW_ACCOUNTS) {
+			if (hits("new", 60 * 60 * 1000) >= (parseInt(this.env.NEW_ACCOUNTS_PER_HOUR, 10) || NEW_ACCOUNTS)) {
 				return json({ error: "te veel nieuwe accounts, probeer het later" }, 429);
 			}
 			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'new', ?)", ip, now);
@@ -260,17 +262,7 @@ export class Accounts extends DurableObject {
 				return json(this.newLink(id, now));
 			}
 			if (path === "/admin/show") {
-				const iso = (t) => new Date(t).toISOString();
-				return json({
-					account: id,
-					created: iso(acc.created),
-					devices: sql.exec("SELECT created, used FROM tokens WHERE account = ? ORDER BY created", id).toArray()
-						.map((r) => ({ linked: iso(r.created), last_seen: iso(r.used) })),
-					google: sql.exec("SELECT created FROM identities WHERE account = ?", id).toArray()
-						.map((r) => ({ linked: iso(r.created), stored: "alleen een hash van het Google-id" })),
-					saves: sql.exec("SELECT game, rev, updated, data FROM saves WHERE account = ?", id).toArray()
-						.map((r) => ({ game: r.game, version: r.rev, updated: iso(r.updated), data: JSON.parse(r.data) })),
-				});
+				return json(this.export(id));
 			}
 			if (path === "/admin/delete") {
 				this.forget(id);
@@ -311,6 +303,13 @@ export class Accounts extends DurableObject {
 				sql.exec("INSERT INTO identities (provider, sub, account, created) VALUES ('google', ?, ?, ?)", row.sub, account, now);
 			}
 			return json({ account, google: true });
+		}
+		if (path === "/export" && method === "GET") {
+			return json(this.export(account));
+		}
+		if (path === "/delete" && method === "POST") {
+			this.forget(account);
+			return json({ deleted: account });
 		}
 		if (path === "/link" && method === "POST") {
 			return json(this.newLink(account, now));
@@ -360,6 +359,23 @@ export class Accounts extends DurableObject {
 		}
 		this.ctx.storage.sql.exec("UPDATE tokens SET used = ? WHERE hash = ?", now, h);
 		return row.account;
+	}
+
+	// Alles wat er van een account bewaard is (inzage).
+	export(id) {
+		const sql = this.ctx.storage.sql;
+		const iso = (t) => new Date(t).toISOString();
+		const acc = sql.exec("SELECT created FROM accounts WHERE id = ?", id).one();
+		return {
+			account: id,
+			created: iso(acc.created),
+			devices: sql.exec("SELECT created, used FROM tokens WHERE account = ? ORDER BY created", id).toArray()
+				.map((r) => ({ linked: iso(r.created), last_seen: iso(r.used) })),
+			google: sql.exec("SELECT created FROM identities WHERE account = ?", id).toArray()
+				.map((r) => ({ linked: iso(r.created), stored: "alleen een hash van het Google-id" })),
+			saves: sql.exec("SELECT game, rev, updated, data FROM saves WHERE account = ?", id).toArray()
+				.map((r) => ({ game: r.game, version: r.rev, updated: iso(r.updated), data: JSON.parse(r.data) })),
+		};
 	}
 
 	forget(account) {

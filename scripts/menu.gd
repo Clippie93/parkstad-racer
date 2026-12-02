@@ -522,6 +522,17 @@ func _account_card(y: float) -> Control:
     var b2 := _card_button("Code invoeren", _ask_link_code)
     b2.custom_minimum_size.x = 170
     buttons.add_child(b2)
+    # links: je eigen gegevens (inzage) en je account wissen
+    var own := HBoxContainer.new()
+    own.position = Vector2(22, 106)
+    own.add_theme_constant_override("separation", 10)
+    card.add_child(own)
+    var bd := _card_button("Mijn gegevens", _download_data)
+    bd.custom_minimum_size.x = 170
+    own.add_child(bd)
+    var bx := _card_button("Account wissen", _ask_delete_account)
+    bx.custom_minimum_size.x = 170
+    own.add_child(bx)
     _update_account()
     if not Game.account.changed.is_connected(_update_account):
         Game.account.changed.connect(_update_account)
@@ -549,6 +560,46 @@ func _update_account() -> void:
         a.notice = ""
         _rebuild_profiles()
         _info("Online opslaan", n)
+
+func _download_data() -> void:
+    account_status.text = "Gegevens ophalen..."
+    var text: String = await Game.account.export_data()
+    _update_account()
+    if text == "":
+        _info("Mijn gegevens", "Geen verbinding met de server. Probeer het straks opnieuw.")
+        return
+    var file := "parkstad-racer-gegevens-%s.json" % Game.account.account_id()
+    if OS.has_feature("web"):
+        JavaScriptBridge.download_buffer(text.to_utf8_buffer(), file, "application/json")
+        return
+    var path := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS).path_join(file)
+    var f := FileAccess.open(path, FileAccess.WRITE)
+    if f == null:
+        _info("Mijn gegevens", "Opslaan mislukt.")
+        return
+    f.store_string(text)
+    f.close()
+    _info("Mijn gegevens", "Opgeslagen in:\n" + path)
+
+func _ask_delete_account() -> void:
+    var dlg := ConfirmationDialog.new()
+    dlg.title = "Online account wissen"
+    dlg.dialog_text = "Je online account wordt gewist, op al je gekoppelde apparaten:\nde online voortgang, de koppelingen en de Google-koppeling.\nWat er op dit apparaat staat, blijft hier staan; online opslaan gaat uit.\nDit kan niet ongedaan worden gemaakt."
+    dlg.ok_button_text = "Wissen"
+    dlg.cancel_button_text = "Annuleren"
+    dlg.confirmed.connect(func():
+        dlg.queue_free()
+        account_status.text = "Wissen..."
+        var err: String = await Game.account.delete_account()
+        if err != "":
+            _update_account()
+            _info("Online account wissen", err)
+            return
+        _info("Online account wissen", "Je online account is gewist. Online opslaan staat uit;\nje kunt het later weer aanzetten."))
+    dlg.canceled.connect(dlg.queue_free)
+    add_child(dlg)
+    dlg.popup_centered()
+    dlg.get_cancel_button().grab_focus()
 
 func _google_login() -> void:
     account_status.text = "Naar Google..."

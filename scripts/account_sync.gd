@@ -235,6 +235,38 @@ func _switch(body: Dictionary) -> void:
 	game._cfg.set_value(SEC, "base", "")    # nieuw account: alles van hier komt erbij
 	_store()
 
+# ---------------------------------------------------------------- zelf inzien en wissen
+
+# Alles wat er online van je bewaard is, als nette JSON-tekst ("" zonder verbinding).
+func export_data() -> String:
+	if _token() == "":
+		return ""
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/export")
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return ""
+	return JSON.stringify(r["body"], "  ")
+
+# Wist het online account (op alle apparaten); online opslaan gaat hier uit. De voortgang
+# op dit apparaat zelf blijft staan. Geeft "" of een foutmelding.
+func delete_account() -> String:
+	while busy:
+		await get_tree().process_frame
+	if _token() == "":
+		return "Er is nog geen online account"
+	_claiming = true                 # tijdens het wissen niet syncen
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/delete")
+	_claiming = false
+	if r["status"] != 200:
+		return "Geen verbinding met de server" if r["status"] == 0 else "Wissen mislukt"
+	game._cfg.set_value(SEC, "off", true)
+	game._cfg.set_value(SEC, "token", "")
+	game._cfg.set_value(SEC, "google", false)
+	game._cfg.set_value(SEC, "base", "")
+	_store()
+	_set_status("Online account gewist; online opslaan staat uit")
+	merged.emit()
+	return ""
+
 # ---------------------------------------------------------------- inloggen met Google
 # De pagina gaat naar Google en daarna terug naar het spel (dat dan opnieuw laadt); geen
 # pop-up, die blokkeert Safari vaak. Na terugkomst vraagt sync() aan de server hoe het afliep.
