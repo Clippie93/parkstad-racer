@@ -3,7 +3,7 @@ extends RefCounted
 # Alle tabs horen bij het menu, behalve "garage": dat is een eigen scène.
 const Sfx = preload("res://scripts/sfx.gd")
 
-const TABS := [["race", "Racen"], ["together", "Samen"], ["garage", "Garage"], ["profile", "Profiel"], ["help", "Uitleg"], ["settings", "Instellingen"]]
+const TABS := [["race", "Racen"], ["together", "Multiplayer"], ["garage", "Garage"], ["profile", "Profiel"], ["help", "Uitleg"], ["settings", "Instellingen"]]
 const BAR_Y := 92.0
 const TAB_H := 46.0
 const CONTENT_Y := BAR_Y + TAB_H + 24.0

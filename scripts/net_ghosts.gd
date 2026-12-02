@@ -439,7 +439,7 @@ func _process(delta: float) -> void:
 		for id in ghosts:
 			if int(ghosts[id]["level"]) == Game.current_index:
 				here += 1
-		status.text = ("Samen  %s  ·  verbinding herstellen..." % net.code) if net.reconnecting else "Samen  %s  ·  %d in dit level  ·  ping %d ms" % [net.code, here, int(net.rtt_ms)]
+		status.text = ("Multiplayer  %s  ·  verbinding herstellen..." % net.code) if net.reconnecting else "Multiplayer  %s  ·  %d in dit level  ·  ping %d ms" % [net.code, here, int(net.rtt_ms)]
 	_stats_t -= delta
 	if _stats_t <= 0.0:
 		_stats_t = 5.0

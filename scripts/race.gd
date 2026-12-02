@@ -1388,7 +1388,7 @@ func _finish_mp() -> void:
 	var lines := [
 		["GEWONNEN!" if pos == 1 else "FINISH!  %de VAN %d" % [pos, n], 42, Color("f3df68") if pos <= 3 else Color.WHITE],
 		["%s   %s   -   samen in kamer %s" % [level.level_title, Game.format_time(elapsed), Game.net().code], 24, Color.WHITE],
-		["Samen racen: prijzengeld wel, medailles en records niet.", 16, Color("cfd3d6")],
+		["Multiplayer: prijzengeld wel, medailles en records niet.", 16, Color("cfd3d6")],
 	]
 	lines.append_array(_payout(pos))
 	_show_panel(lines, [["Terug naar de kamer", _back_to_room]], _results_tabs())

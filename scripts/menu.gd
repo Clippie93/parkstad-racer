@@ -42,7 +42,6 @@ var lobby_paint_sw: Array = []    # [knop, kleur]
 var lobby_info: Label
 var first_level: Button
 var help_box: VBoxContainer
-var controls_help: Label     # Besturing-kolom: tekst hangt af van toetsenbord of aanraken
 var scroll: Node
 
 func _ready() -> void:
@@ -88,8 +87,6 @@ func _show(id: String) -> void:
     if scroll != null:
         scroll.set_content_height(720.0)
         if id == "help":
-            if controls_help != null:
-                controls_help.text = _controls_text()   # besturing kan bij Instellingen gewijzigd zijn
             _fit_help.call_deferred()
         else:
             _fit_page.call_deferred(id)
@@ -379,8 +376,6 @@ func _open_keys() -> void:
 func _close_keys() -> void:
     _rebind = []
     _close_mode()
-    if controls_help != null:
-        controls_help.text = _controls_text()
 
 func _refresh_keys() -> void:
     var keys: Dictionary = Game.key_bindings()
@@ -892,39 +887,15 @@ func _js_true(expr: String) -> bool:
     var r = JavaScriptBridge.eval("(%s) ? 1 : 0" % expr, true)
     return r != null and typeof(r) in [TYPE_INT, TYPE_FLOAT, TYPE_BOOL] and int(r) == 1
 
-# Besturing-uitleg voor dit apparaat: toetsen, of de gekozen aanraakbesturing.
-func _controls_text() -> String:
-    if not TouchControls.enabled():
-        var keys: Dictionary = Game.key_bindings()
-        var lines: Array = []
-        for act in Controls.ACTIONS:
-            var names: Array = []
-            for c in Controls.key_codes(keys, act[0]):
-                if int(c) != KEY_NONE:
-                    names.append(Controls.key_name(int(c)))
-            var extra := " (vasthouden)" if act[0] == "look_back" else ""
-            lines.append("%s: %s%s" % [act[1], " / ".join(names) if not names.is_empty() else "-", extra])
-        return "\n".join(lines) + "\n\nController: RT gas, LT rem, linkerstick sturen, A handrem, X achteruitkijken, Y camera, Start pauze.\nAanpassen: Instellingen > Toetsen en controller instellen."
-    var t: String
-    match Game.touch_scheme():
-        "tilt":
-            t = "Gas gaat vanzelf.\nSturen: kantel de telefoon.\nLinks vasthouden: remmen.\nRechts vasthouden: handrem."
-        "tap":
-            t = "Gas gaat vanzelf.\nSturen: links op het scherm (linker- of rechtervlak).\nRechts onderin: remmen.\nRechts daarboven: handrem."
-        _:
-            t = "Sturen: joystick links.\nRechts: gas, rem en handrem."
-    if Controls.has_pad():
-        t += "\nController: RT gas, LT rem, linkerstick sturen, A handrem, X achteruitkijken, Y camera, Start pauze."
-    return t + "\nBovenin: pauze en R (terug naar checkpoint).\nLinks: ACHTER vasthouden om achteruit te kijken.\n\nAndere besturing kies je bij Instellingen.\nCamera wissel je in het pauzemenu.\nTelefoon warm? Zet Batterij sparen aan."
-
 func _help_page() -> Control:
     var page := Control.new()
     page.set_anchors_preset(Control.PRESET_FULL_RECT)
     page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    # (de besturing staat bij Instellingen > Toetsen en controller / Besturing)
     var cols := [
-        ["Besturing", _controls_text()],
-        ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVrij rijden: zonder klok en tegenstanders.\n\nHet niveau kies je bij Instellingen."],
-        ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nGeflitst? Dan komt de politie. Aangehouden: boete en tijdverlies. Ontsnapt: bonus.\n\nFietser geraakt: -8 s en de politie komt.\n\nIn de garage: auto's, upgrades en lak."],
+        ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
+        ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden, boete en tijdverlies.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
+        ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nFietser, scooter of motorrijder geraakt: -8 s.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
     ]
     help_box = VBoxContainer.new()
     help_box.position = Vector2(LIST_X, Header.CONTENT_Y)
@@ -943,8 +914,6 @@ func _help_page() -> Control:
         row.add_child(col)
         col.add_child(_label(String(c[0]), 26, Color("f3df68")))
         var body := _label(String(c[1]), 18, Color("cfd3d6"))
-        if c[0] == "Besturing":
-            controls_help = body
         body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         body.custom_minimum_size = Vector2(w, 0)
         col.add_child(body)
@@ -1030,24 +999,16 @@ static func _box_texture(on: bool) -> Texture2D:
                             img.set_pixelv(q, ink)
     return ImageTexture.create_from_image(img)
 
-# ---------------------------------------------------------------- samen racen (test)
+# ---------------------------------------------------------------- multiplayer
 # Fase 1 van de multiplayer (MULTIPLAYER_PLAN.md): kamer maken of meedoen met een code.
 # Daarna kiest iedereen zelf hetzelfde level bij Racen en zie je elkaar als spookauto.
 func _together_page() -> Control:
     var page := Control.new()
     page.set_anchors_preset(Control.PRESET_FULL_RECT)
     page.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    var head := _label("Samen racen", 26, Color("f3df68"))
+    var head := _label("Multiplayer", 26, Color("f3df68"))
     head.position = Vector2(LIST_X, Header.CONTENT_Y)
     page.add_child(head)
-    var tag := _label("TEST", 14, Color("101722"))
-    var tag_bg := ColorRect.new()
-    tag_bg.color = Color("e07b28")
-    tag_bg.position = Vector2(LIST_X + 182.0, Header.CONTENT_Y + 8.0)
-    tag_bg.size = Vector2(52, 22)
-    page.add_child(tag_bg)
-    tag.position = tag_bg.position + Vector2(8, 1)
-    page.add_child(tag)
     var info := _label("Maak een kamer en geef de code aan je vrienden, of doe mee met hun code. De host " +
         "(wie de kamer maakte) kiest rechts het level, de auto's en of er tegenstanders van de computer " +
         "meedoen, en start de race voor iedereen. De host kiest ook of je tegen elkaar kunt botsen.", 17, Color("cfd3d6"))
