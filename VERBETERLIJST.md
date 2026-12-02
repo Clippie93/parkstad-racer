@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v1.3.1 (2-12)
+- Uitleg: kolom Besturing eruit (staat bij Instellingen), nieuwe kolom Politie, teksten nagelopen op de huidige versie (niet op Makkelijk, scooter/motor, slipstream, roekeloos = gestaakt, startnummer, Batterij sparen).
+- Tab Samen heet nu Multiplayer, TEST-label weg.
+
 ## v1.3 (2-12)
 - Samen racen: wie pas na het startsein klaar is met laden, start meteen ("De anderen zijn al onderweg") in plaats van eeuwig te wachten (laptop van een collega, sessie moest opnieuw); host stuurt het startsein opnieuw en wacht 40 s (was 25). Getest met twee bots, gast laadde 63 s.
 - Naambordjes van spookauto's tijdens het laden voorbereid; haperlogboek legt ook geheugengroei van de browser, camera wisselen, botsingen van tegenstanders en nieuwe spookauto's vast.
