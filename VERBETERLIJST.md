@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v1.4.2 (2-12)
+- Zebrapaden zonder paaltjes op de stoep (staan er in het echt nooit).
+- Verkeersborden (snelheid, voorrangsweg, zebrapad) botsen en vallen om als je er hard tegenaan rijdt, net als handwijzers en lantaarnpalen; in multiplayer bij iedereen.
+
 ## v1.4.1 (2-12)
 - Racen: tekst "nog niet gereden" weg (de rij Makkelijk/Normaal/Moeilijk zegt genoeg); na een sync wordt het tabblad Racen bijgewerkt met records en medailles van je andere apparaat. Inloggen met Google getest op de iPhone: werkt.
 
