@@ -44,4 +44,7 @@ for f in build/web/*; do
 	[ "$(basename "$f")" = "index.wasm" ] && continue
 	cp "$f" "$SITE/"
 done
+# privacyverklaring (ook nodig voor inloggen met Google): cliffwings.nl/parkstad-racer/privacy/
+mkdir -p "$SITE/privacy"
+cp web/privacy.html "$SITE/privacy/index.html"
 ls -la "$SITE"
