@@ -13,6 +13,9 @@
 //   PUT  /save/<spel>           <- {"rev":3,"data":{...}}  -> {"rev":4}, of 409 {"rev":5,"data":{...}}
 //   POST /link                  -> {"code":"AB3K7Q","expires":600}       koppelcode (met token)
 //   POST /claim                 <- {"code":"AB3K7Q"}  -> {"account":"...","token":"..."}
+//                                  Met de token van het vorige account van dit apparaat erbij
+//                                  vervalt die token; heeft dat account dan geen apparaten
+//                                  meer, dan wordt het met zijn saves gewist.
 //   POST /admin/link            <- {"account":"K7QX3MPA"}  -> {"code":...}  herstel met de hand
 //                                  (Authorization: Bearer <ADMIN_KEY>, geheim op Cloudflare)
 // Met token: header "Authorization: Bearer <token>".
@@ -122,6 +125,13 @@ export class Accounts extends DurableObject {
 				return json({ error: "code onbekend of verlopen" }, 404);
 			}
 			sql.exec("DELETE FROM links WHERE code = ?", c);
+			const old = await this.who(tok, now);
+			if (old && old !== row.account) {
+				sql.exec("DELETE FROM tokens WHERE hash = ?", await sha(tok));
+				if (sql.exec("SELECT COUNT(*) AS n FROM tokens WHERE account = ?", old).one().n === 0) {
+					this.forget(old);
+				}
+			}
 			return json({ account: row.account, token: await this.newToken(row.account) });
 		}
 		if (path === "/admin/link" && method === "POST") {
@@ -191,6 +201,14 @@ export class Accounts extends DurableObject {
 		}
 		this.ctx.storage.sql.exec("UPDATE tokens SET used = ? WHERE hash = ?", now, h);
 		return row.account;
+	}
+
+	forget(account) {
+		const sql = this.ctx.storage.sql;
+		for (const t of ["tokens", "saves", "links"]) {
+			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
+		}
+		sql.exec("DELETE FROM accounts WHERE id = ?", account);
 	}
 
 	newLink(account, now) {

@@ -181,12 +181,11 @@ func claim(code: String) -> String:
 	while busy:
 		await get_tree().process_frame
 	_claiming = true
-	var old_token := _token()
-	game._cfg.set_value(SEC, "token", "")   # het verzoek zonder token
+	# met de token van het huidige account erbij: de server ruimt dat account op als geen
+	# ander apparaat het nog gebruikt
 	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/claim", {"code": code})
 	_claiming = false
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
-		game._cfg.set_value(SEC, "token", old_token)
 		if r["status"] == 0:
 			return "Geen verbinding met de server"
 		return String((r["body"] as Dictionary).get("error", "Koppelen mislukt")) if typeof(r["body"]) == TYPE_DICTIONARY else "Koppelen mislukt"

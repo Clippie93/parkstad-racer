@@ -24,4 +24,17 @@ check(b.body.account === a.body.account && b.body.token !== a.body.token, "koppe
 check((await call("GET", "/save/parkstad", b.body.token)).body.data.geld === 5, "tweede apparaat ziet save");
 check((await call("POST", "/claim", null, { code: l.body.code })).status === 404, "code maar één keer");
 check((await call("POST", "/admin/link", "fout", { account: a.body.account })).status === 401, "admin zonder sleutel");
+// koppelen met een eigen (oud) account: dat oude account verdwijnt, tenzij een ander apparaat het nog gebruikt
+const c = await call("POST", "/account");
+await call("PUT", "/save/parkstad", c.body.token, { rev: 0, data: { oud: 1 } });
+const l2 = await call("POST", "/link", a.body.token);
+const c2 = await call("POST", "/claim", c.body.token, { code: l2.body.code });
+check(c2.body.account === a.body.account, "koppelen vanaf eigen account");
+check((await call("GET", "/me", c.body.token)).status === 401, "oude token vervallen");
+const d = await call("POST", "/account");
+const dl = await call("POST", "/link", d.body.token);
+const d2 = await call("POST", "/claim", null, { code: dl.body.code });     // tweede apparaat op account d
+const l3 = await call("POST", "/link", a.body.token);
+await call("POST", "/claim", d.body.token, { code: l3.body.code });         // eerste apparaat van d gaat naar a
+check((await call("GET", "/me", d2.body.token)).body.account === d.body.account, "account met ander apparaat blijft");
 console.log("alles goed:", ok, "controles");
