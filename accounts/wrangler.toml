@@ -1,0 +1,14 @@
+# Accounts van cliffwings-spellen (Parkstad Racer, later Heuvelland Racer): een account per
+# speler, per spel een eigen save, en apparaten koppelen met een code. Zie src/index.js.
+name = "cliffwings-accounts"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
+# SQLite-opslag (gratis plan van Cloudflare)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Accounts"]

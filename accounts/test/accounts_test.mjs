@@ -1,0 +1,27 @@
+// Test van de accountserver tegen `npm run dev` (standaard http://localhost:8790).
+const BASE = process.env.ACCOUNTS_URL || "http://localhost:8790";
+let ok = 0;
+function check(c, what) { if (!c) { console.error("FOUT:", what); process.exit(1); } ok++; }
+async function call(method, path, token, body) {
+	const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+	return { status: r.status, body: await r.json() };
+}
+const a = await call("POST", "/account");
+check(a.status === 200 && a.body.account.length === 8 && a.body.token, "account aanmaken");
+check((await call("GET", "/me", a.body.token)).body.account === a.body.account, "me");
+check((await call("GET", "/me", "fout")).status === 401, "foute token");
+let s = await call("GET", "/save/parkstad", a.body.token);
+check(s.body.rev === 0 && s.body.data === null, "lege save");
+s = await call("PUT", "/save/parkstad", a.body.token, { rev: 0, data: { geld: 5 } });
+check(s.body.rev === 1, "save 1");
+s = await call("PUT", "/save/parkstad", a.body.token, { rev: 0, data: { geld: 6 } });
+check(s.status === 409 && s.body.rev === 1 && s.body.data.geld === 5, "oude rev geeft 409");
+check((await call("GET", "/save/heuvelland", a.body.token)).body.rev === 0, "ander spel apart");
+const l = await call("POST", "/link", a.body.token);
+check(l.body.code.length === 6, "koppelcode");
+const b = await call("POST", "/claim", null, { code: l.body.code.toLowerCase() });
+check(b.body.account === a.body.account && b.body.token !== a.body.token, "koppelen");
+check((await call("GET", "/save/parkstad", b.body.token)).body.data.geld === 5, "tweede apparaat ziet save");
+check((await call("POST", "/claim", null, { code: l.body.code })).status === 404, "code maar één keer");
+check((await call("POST", "/admin/link", "fout", { account: a.body.account })).status === 401, "admin zonder sleutel");
+console.log("alles goed:", ok, "controles");

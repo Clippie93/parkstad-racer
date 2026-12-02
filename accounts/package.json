@@ -1,0 +1,10 @@
+{
+  "name": "cliffwings-accounts",
+  "private": true,
+  "description": "Accounts en saves van cliffwings-spellen (Cloudflare Worker + Durable Object)",
+  "scripts": {
+    "dev": "../server/node_modules/.bin/wrangler dev",
+    "deploy": "../server/node_modules/.bin/wrangler deploy",
+    "test": "node test/accounts_test.mjs"
+  }
+}
