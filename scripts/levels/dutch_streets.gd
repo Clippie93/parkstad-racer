@@ -21,6 +21,7 @@ var crossings: Array = []   # afstanden van de kruisingen met verkeerslichten
 var race_node = null        # de race (voor wat bij samen racen doorgegeven wordt)
 var zebra_s: Array = []     # afstanden van de zebrapaden
 var bus_s: Array = []       # afstanden van de bushaltes
+var spots: Array = []       # [s, kant, offset] van alles wat via _spot is neergezet (voor controles)
 
 func build(level, race) -> void:
     lv = level
@@ -63,6 +64,7 @@ func _straight(s: float) -> bool:
 
 # Een plek naast de weg op afstand s: side 1 = rechts, offset = meters vanaf de wegas.
 func _spot(s: float, side: float, offset: float) -> Node3D:
+    spots.append([s, side, offset])
     var f := Node3D.new()
     var p: Vector3 = r.pos_at(s) + r.right_at(s) * side * offset
     var b: Basis = r.basis_at(s)
@@ -77,7 +79,53 @@ func _walk_offset() -> float:
 
 func _ok_place(s: float, side: float, offset: float) -> bool:
     var p: Vector3 = r.pos_at(s) + r.right_at(s) * side * offset
-    return not lv.in_landmark(p) and r.distance_to(p) > offset - 1.5 and not lv.near_lamp(p, 1.2)
+    return not lv.in_landmark(p) and r.distance_to(p) > offset - 1.5 and not lv.near_lamp(p, 1.2) and not lv.on_plot(p, 0.3)
+
+# Is een strook naast de weg (along meter voor en achter s, van offset o0 tot o1) vrij van
+# huizen en voortuinen? Voor alles wat groter is dan een paal: bushokje, containers.
+func _clear_of_houses(s: float, side: float, along: float, o0: float, o1: float, margin := 0.2) -> bool:
+    var n: int = maxi(2, ceili(along * 2.0 / 1.5))
+    for i in range(n + 1):
+        var ss: float = s - along + along * 2.0 * float(i) / float(n)
+        if r.closed:
+            ss = fposmod(ss, r.length)
+        else:
+            ss = clampf(ss, 0.0, r.length)
+        for o in [o0, (o0 + o1) * 0.5, o1]:
+            var p: Vector3 = r.pos_at(ss) + r.right_at(ss) * side * float(o)
+            if lv.on_plot(p, margin) or lv.in_landmark(p):
+                return false
+    return true
+
+# Als _ok_place, maar huizen tellen niet mee (die kunnen nog plaatsmaken).
+func _spot_ok(s: float, side: float, off: float) -> bool:
+    var p: Vector3 = r.pos_at(s) + r.right_at(s) * side * off
+    return lv.is_town(s) and _free(s, 12.0) and not lv.in_landmark(p) and r.distance_to(p) > off - 1.5 and not lv.near_lamp(p, 1.2)
+
+# Maak een strook vrij: huizen waarvan perceel of voortuin erin ligt vervallen (zoals bij
+# de plaatsnaamborden). Alleen buiten landmarks.
+func _make_room(s: float, side: float, along: float, o0: float, o1: float) -> bool:
+    if not _clear_of_landmarks(s, side, along, o0, o1):
+        return false
+    var n: int = maxi(2, ceili(along * 2.0 / 1.5))
+    for i in range(n + 1):
+        var ss: float = s - along + along * 2.0 * float(i) / float(n)
+        ss = fposmod(ss, r.length) if r.closed else clampf(ss, 0.0, r.length)
+        for o in [o0, (o0 + o1) * 0.5, o1]:
+            lv._clear_plots_at(r.pos_at(ss) + r.right_at(ss) * side * float(o), 0.2)
+    return true
+
+func _clear_of_landmarks(s: float, side: float, along: float, o0: float, o1: float) -> bool:
+    for a in [-along, 0.0, along]:
+        var ss: float = fposmod(s + a, r.length) if r.closed else clampf(s + a, 0.0, r.length)
+        for o in [o0, o1]:
+            if lv.in_landmark(r.pos_at(ss) + r.right_at(ss) * side * float(o)):
+                return false
+    return true
+
+# Borden staan op de stoep, aan de kant van het fietspad (niet achteraan in de voortuinen).
+func _sign_offset() -> float:
+    return lv.road_hw + lv.CURB_W + lv.BIKE_W + 0.35
 
 # Rond verkeersbord op een paal; het bord kijkt naar het aankomende verkeer (+Z van de plek).
 func _round_sign(f: Node3D, x: float, y: float, ring: Color, face: Color, text: String, ink: Color) -> void:
@@ -248,7 +296,7 @@ func _speed_signs() -> void:
     while s < r.length - 40.0:
         var town: bool = lv.is_town(s)
         var limit: String = "100" if lv.dual else ("50" if town else "80")
-        var off: float = (lv.road_hw + 2.4) if lv.dual else (_walk_offset() + 1.6)
+        var off: float = (lv.road_hw + 2.4) if lv.dual else _sign_offset()
         if _free(s, 25.0) and _ok_place(s, 1.0, off) and not lv.roadside_blocked(s):
             var f := _spot(s, 1.0, off)
             _round_sign(_post(f, 0.0, 2.6), 0.0, 2.6, Color("c8202a"), Color("f4f4ee"), limit, Color("1a1a1a"))
@@ -262,7 +310,7 @@ func _priority_signs() -> void:
     for c in crossings:
         for side in [1.0, -1.0]:
             var s: float = float(c) - side * 26.0
-            var off: float = _walk_offset() + 1.0
+            var off: float = _sign_offset()
             if r.closed:
                 s = fposmod(s, r.length)
             if s < 5.0 or s > r.length - 5.0 or not _ok_place(s, side, off):
@@ -429,7 +477,8 @@ func _bus_stops() -> void:
     while s < r.length - 60.0 and made < 2:
         var side: float = 1.0 if made == 0 else -1.0
         var off: float = _walk_offset() + 2.4
-        if lv.is_town(s) and _straight(s) and _free(s, 50.0) and _ok_place(s, side, off):
+        # het bushokje staat achter de stoep: wat daar aan tuin of huis ligt maakt plaats
+        if _straight(s) and _free(s, 50.0) and _spot_ok(s, side, off) and _make_room(s, side, 4.8, off - 1.9, off + 1.9):
             _bus_stop(s, side)
             used.append(s)
             bus_s.append(s)
@@ -551,7 +600,20 @@ func _planters_and_bins() -> void:
     while s < r.length - 20.0:
         var side: float = 1.0 if k % 2 == 0 else -1.0
         var off: float = _walk_offset() + (1.7 if k % 3 == 2 else 0.3)
-        if lv.is_town(s) and _free(s, 12.0) and _ok_place(s, side, off):
+        var outer: float = _walk_offset() + lv.WALK_W * 0.5
+        # containers achter de stoep alleen waar geen tuin is; bloembakken alleen waar
+        # er achter de stoep geen huis staat (anders staan ze voor een oprit of tuinpad)
+        var room := false
+        if k % 3 == 2:
+            room = _spot_ok(s, side, off) and _make_room(s, side, 4.4, off - 1.0, off + 1.0)
+        else:
+            # schuif een paar meter op tot de bak tussen twee huizen staat
+            for t in range(8):
+                if _spot_ok(s, side, off) and _clear_of_houses(s, side, 1.2, outer + 0.1, outer + 2.5):
+                    room = true
+                    break
+                s += 3.0
+        if room:
             var f := _spot(s, side, off)
             if k % 3 == 2:
                 # iets achter het trottoir, zodat ze niet tussen de lantaarnpalen staan

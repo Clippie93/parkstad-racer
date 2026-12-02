@@ -42,6 +42,7 @@ var no_overtake: Array = []        # [[s0, s1], ...]: hier niet links inhalen (b
 # Straatbebouwing: welke huistypes (zie houses.gd) en hoe vaak, per level in te stellen.
 var street_mix := {"row": 3, "semi": 2, "detached": 1}
 var plots: Array = []              # [body, type, transform, gevelkleur, dakkleur, muurschildering, kant, s]
+var built_plots: Array = []        # de huizen die er na finish_streetscape() staan (voor controles)
 # Kans dat na een pand een open plek komt met een muurschildering op de zijgevel van het
 # volgende pand (Heerlen: street-art).
 var murals := 0.0
@@ -355,6 +356,19 @@ func _clear_plots_at(p: Vector3, margin: float) -> void:
                 pl[0].queue_free()
             plots.remove_at(i)
 
+# Ligt p op een perceel (huis of voortuin, binnen margin meter)? Alleen zolang de huizen
+# nog als plot bestaan, dus vóór finish_streetscape(): daar plaatst DutchStreets zijn spul.
+func on_plot(p: Vector3, margin: float) -> bool:
+    for pl in plots:
+        var body: Node = pl[0]
+        if not is_instance_valid(body) or body.is_queued_for_deletion():
+            continue
+        var inf: Dictionary = Houses.info(String(pl[1]))
+        var q: Vector3 = (pl[2] as Transform3D).affine_inverse() * p
+        if absf(q.x) < float(inf["w"]) * 0.5 + margin and q.z > -float(inf["d"]) - margin and q.z < float(inf["front"]) + margin:
+            return true
+    return false
+
 # Na de kruisingen (die huizen op hun zijweg weghalen): alle overgebleven huizen per type
 # als MultiMesh, in vakken van CHUNK meter.
 func finish_streetscape() -> void:
@@ -364,6 +378,7 @@ func finish_streetscape() -> void:
         if is_instance_valid(body) and not body.is_queued_for_deletion():
             left.append(p)
     _choose_murals(left)
+    built_plots = left
     var by_kind := {}
     for p in left:
         var body: Node = p[0]

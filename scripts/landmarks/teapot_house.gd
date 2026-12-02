@@ -156,7 +156,8 @@ func _teapot(p: Vector3, side: float) -> void:
 func _front_garden(fz: float) -> void:
 	var gz: float = fz + 1.3
 	Kit.box(self, "Gravel", Vector3(0, 0.06, gz), Vector3(W, 0.12, 2.6), Color("e6e3dc"))
-	Kit.box(self, "Garden path", Vector3(0.6, 0.08, gz), Vector3(1.3, 0.14, 2.6), Color("8c4a3c"))
+	# iets korter dan het grind: anders vallen de kopse kanten samen en knippert het
+	Kit.box(self, "Garden path", Vector3(0.6, 0.08, gz - 0.02), Vector3(1.3, 0.14, 2.56), Color("8c4a3c"))
 	# smeedijzeren hekje met speerpunten, open bij het pad
 	var hz: float = fz + 2.6
 	for s in [-1.0, 1.0]:

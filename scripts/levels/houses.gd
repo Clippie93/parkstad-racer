@@ -247,9 +247,15 @@ static func _semi(root: Node3D) -> void:
 		_b(root, "glass", Vector3(dx, 1.1, 0.05), Vector3(1.0, 2.2, 0.08))
 		_b(root, "trim", Vector3(dx, 2.35, 0.08), Vector3(1.4, 0.15, 0.3))
 		# topgeveltje boven de voordeur: een stukje dak met de punt naar de straat
-		_roof(root, "roof", Vector3(c - side * 1.0, h - 0.6, -0.4), 3.4, 2.6, 2.4, false)
-		_gable_walls(root, Vector3(c - side * 1.0, h - 0.6, -0.4), 2.8, 3.4, 1.2, 2.4, false)
-		_window(root, c - side * 1.0, h + 0.5, 0.9, 0.9)
+		# de gevel steekt een stukje (0.45) uit, net voor de dakgoot langs; het dakje
+		# heeft alleen een kleine overstek en loopt achter tot in het grote dak
+		var gx: float = c - side * 1.0
+		_roof(root, "roof", Vector3(gx, h - 0.6, -0.55), 3.4, 2.5, 2.4, false)
+		_gable_walls(root, Vector3(gx, h - 0.6, -0.275), 2.8, 3.4, 1.45, 2.4, false)
+		_b(root, "wall", Vector3(gx, h - 0.64, 0.225), Vector3(2.8, 0.92, 0.45))
+		_b(root, "trim", Vector3(gx, h - 1.12, 0.25), Vector3(3.0, 0.12, 0.55))
+		_b(root, "trim", Vector3(gx, h + 0.5, 0.48), Vector3(1.1, 1.1, 0.06))
+		_b(root, "glass", Vector3(gx, h + 0.5, 0.51), Vector3(0.9, 0.9, 0.06))
 		_window(root, c + side * 1.3, 4.2, 1.6, 1.2)
 		gaps.append(dx)
 	_garden(root, w, 3.4, gaps)
