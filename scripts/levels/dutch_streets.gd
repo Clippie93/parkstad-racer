@@ -595,37 +595,88 @@ func _speed_cameras(race, count: int) -> void:
             s += 30.0
 
 func _planters_and_bins() -> void:
+    _container_sites()
     var s := 40.0
     var k := 0
     while s < r.length - 20.0:
         var side: float = 1.0 if k % 2 == 0 else -1.0
-        var off: float = _walk_offset() + (1.7 if k % 3 == 2 else 0.3)
+        var off: float = _walk_offset() + 0.3
         var outer: float = _walk_offset() + lv.WALK_W * 0.5
-        # containers achter de stoep alleen waar geen tuin is; bloembakken alleen waar
-        # er achter de stoep geen huis staat (anders staan ze voor een oprit of tuinpad)
-        var room := false
-        if k % 3 == 2:
-            room = _spot_ok(s, side, off) and _make_room(s, side, 4.4, off - 1.0, off + 1.0)
-        else:
-            # schuif een paar meter op tot de bak tussen twee huizen staat
-            for t in range(8):
-                if _spot_ok(s, side, off) and _clear_of_houses(s, side, 1.2, outer + 0.1, outer + 2.5):
-                    room = true
-                    break
-                s += 3.0
-        if room:
-            var f := _spot(s, side, off)
-            if k % 3 == 2:
-                # iets achter het trottoir, zodat ze niet tussen de lantaarnpalen staan
-                _containers(f)
-            else:
-                # betonnen bloembak met groen en bloemen
-                Kit.box(f, "Planter", Vector3(0, 0.35, 0), Vector3(1.6, 0.7, 0.8), Color("b8b2a6"), true)
-                Kit.box(f, "Planter green", Vector3(0, 0.78, 0), Vector3(1.4, 0.2, 0.6), Color("4f7d3a"))
-                for i in range(4):
-                    Kit.cyl(f, "Flower", Vector3(-0.5 + float(i) * 0.33, 0.92, 0.05), 0.12, 0.12, 0.1, [Color("d23c6e"), Color("f2c230"), Color("e8e6e0"), Color("c8202a")][i], 8)
-            k += 1
-        s += 85.0
+        # bloembakken alleen waar er achter de stoep geen huis staat (anders staan ze voor
+        # een oprit of tuinpad): zoek verder tot een lege plek, bv. tussen twee huizen
+        if not (_spot_ok(s, side, off) and _clear_of_houses(s, side, 1.2, outer + 0.1, outer + 2.5)):
+            s += 3.0
+            continue
+        var f := _spot(s, side, off)
+        # betonnen bloembak met groen en bloemen
+        Kit.box(f, "Planter", Vector3(0, 0.35, 0), Vector3(1.6, 0.7, 0.8), Color("b8b2a6"), true)
+        Kit.box(f, "Planter green", Vector3(0, 0.78, 0), Vector3(1.4, 0.2, 0.6), Color("4f7d3a"))
+        for i in range(4):
+            Kit.cyl(f, "Flower", Vector3(-0.5 + float(i) * 0.33, 0.92, 0.05), 0.12, 0.12, 0.1, [Color("d23c6e"), Color("f2c230"), Color("e8e6e0"), Color("c8202a")][i], 8)
+        k += 1
+        s += 110.0
+
+# Ondergrondse containers achter de stoep, op lege plekken in de bebouwde kom (geen huis of
+# voortuin): ongeveer één per 450 m bebouwing, minstens twee, ver uit elkaar. Zijn er te weinig
+# lege plekken, dan maakt er een huis plaats.
+func _container_sites() -> void:
+    var off: float = _walk_offset() + 1.7
+    var town_len := 0.0
+    var empty: Array = []
+    var s := 30.0
+    while s < r.length - 30.0:
+        if lv.is_town(s):
+            town_len += 6.0
+            for side in [1.0, -1.0]:
+                if _spot_ok(s, side, off) and _clear_of_houses(s, side, 4.4, off - 1.0, off + 1.0):
+                    empty.append([s, side])
+        s += 6.0
+    if town_len < 120.0:
+        return
+    var want: int = clampi(roundi(town_len / 450.0), 2, 6)
+    var gap: float = clampf(town_len / float(want) * 0.6, 120.0, 400.0)
+    var made: Array = []
+    # verspreid kiezen: telkens de lege plek die het verst van de vorige containers ligt
+    while made.size() < want and not empty.is_empty():
+        var best := -1
+        var best_d := -1.0
+        for i in range(empty.size()):
+            var d := INF
+            for m in made:
+                d = minf(d, _route_gap(float(empty[i][0]), float(m)))
+            if d > best_d:
+                best_d = d
+                best = i
+        if made.size() > 0 and best_d < gap:
+            break
+        var e: Array = empty[best]
+        empty.remove_at(best)
+        if not _free(float(e[0]), 12.0):
+            continue
+        _put_containers(float(e[0]), float(e[1]), off)
+        made.append(float(e[0]))
+    # te weinig lege plekken: dan maakt er een huis plaats
+    s = 60.0
+    var k := 0
+    while made.size() < want and s < r.length - 30.0:
+        var side: float = 1.0 if k % 2 == 0 else -1.0
+        var far := true
+        for m in made:
+            if _route_gap(s, float(m)) < gap:
+                far = false
+        if far and _spot_ok(s, side, off) and _make_room(s, side, 4.4, off - 1.0, off + 1.0):
+            _put_containers(s, side, off)
+            made.append(s)
+        k += 1
+        s += 37.0
+
+func _route_gap(a: float, b: float) -> float:
+    var d: float = absf(a - b)
+    return minf(d, r.length - d) if r.closed else d
+
+func _put_containers(s: float, side: float, off: float) -> void:
+    _containers(_spot(s, side, off))
+    used.append(s)
 
 # Ondergrondse containers zoals in Parkstad: een rij donkerblauwe inwerpzuilen op een
 # betonnen plaat, met drie hijsogen bovenop, een inwerptrommel of -klep aan de voorkant
