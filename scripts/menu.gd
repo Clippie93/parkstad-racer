@@ -278,7 +278,7 @@ var _board_what: Label
 var _board_list: VBoxContainer
 var _board_city: Array = []      # [knop, levelnummer]
 var _board_tabs: Array = []      # [knop, periode]
-var _board_anon: Button
+var _board_anons: Array = []     # [knop, anoniem?]
 var _board_req := 0
 
 func _board_page() -> Control:
@@ -288,10 +288,10 @@ func _board_page() -> Control:
     if Game.board_index >= 0:
         board_level = Game.board_index      # net een tijdrit gereden: die stad
         Game.board_index = -1
-    var cities := HBoxContainer.new()
-    cities.position = Vector2(LIST_X, Header.CONTENT_Y)
-    cities.add_theme_constant_override("separation", 8)
-    page.add_child(cities)
+    # Elke keuze is een groepje knoppen in een eigen vak met een kopje erboven: STAD,
+    # LIJST, PERIODE en JIJ IN DE LIJST. Binnen een vak is er altijd precies één geel.
+    var y: float = Header.CONTENT_Y - 6.0
+    var cities := _board_group(page, "STAD", Vector2(LIST_X, y))
     for i in range(Game.LEVELS.size()):
         if not Game.is_built(i):
             continue
@@ -299,48 +299,69 @@ func _board_page() -> Control:
         var b := _card_button("Parkstad" if finale else String(Game.LEVELS[i]["name"]), func():
             board_level = i
             _load_board())
-        b.custom_minimum_size = Vector2(137, 44)
+        b.custom_minimum_size = Vector2(135, 40)
         _board_toggle_look(b)
         cities.add_child(b)
         _board_city.append([b, i])
-    var row := HBoxContainer.new()
-    row.position = Vector2(LIST_X, Header.CONTENT_Y + 56.0)
-    row.add_theme_constant_override("separation", 8)
-    page.add_child(row)
+    y += 78.0
+    var kinds := _board_group(page, "LIJST", Vector2(LIST_X, y))
     for kd in [[false, "Tijdrit"], [true, "Race"]]:
         var k := _card_button(String(kd[1]), func():
             board_race = bool(kd[0])
             _load_board())
-        k.custom_minimum_size.x = 130
+        k.custom_minimum_size = Vector2(120, 40)
         _board_toggle_look(k)
-        row.add_child(k)
+        kinds.add_child(k)
         _board_kinds.append([k, bool(kd[0])])
-    var gap := Control.new()
-    gap.custom_minimum_size = Vector2(24, 0)
-    row.add_child(gap)
+    var periods := _board_group(page, "PERIODE", Vector2(LIST_X + 290.0, y))
     for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
         var t := _card_button(String(pr[1]), func():
             board_period = String(pr[0])
             _load_board())
-        t.custom_minimum_size.x = 160
+        t.custom_minimum_size = Vector2(150, 40)
         _board_toggle_look(t)
-        row.add_child(t)
+        periods.add_child(t)
         _board_tabs.append([t, String(pr[0])])
+    var mine := _board_group(page, "JIJ IN DE LIJST", Vector2(LIST_X + LIST_W - 330.0, y))
+    for an in [[true, "Anoniem"], [false, "Met naam"]]:
+        var a := _card_button(String(an[1]), func():
+            if Game.board_anon() != bool(an[0]):
+                _toggle_board_anon()
+            else:
+                _update_board_anon())
+        a.custom_minimum_size = Vector2(150, 40)
+        _board_toggle_look(a)
+        mine.add_child(a)
+        _board_anons.append([a, bool(an[0])])
     _board_what = _label("", 15, Color("8d96a0"))
-    _board_what.position = Vector2(LIST_X, Header.CONTENT_Y + 108.0)
+    _board_what.position = Vector2(LIST_X, y + 84.0)
     _board_what.size = Vector2(LIST_W, 22)
     _board_what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     page.add_child(_board_what)
-    _board_anon = _card_button("", _toggle_board_anon)
-    _board_anon.custom_minimum_size = Vector2(420, 44)
-    _board_anon.position = Vector2(LIST_X + LIST_W - 420.0, Header.CONTENT_Y + 56.0)
-    page.add_child(_board_anon)
     _board_list = VBoxContainer.new()
-    _board_list.position = Vector2(LIST_X + 130.0, Header.CONTENT_Y + 136.0)
+    _board_list.position = Vector2(LIST_X + 130.0, y + 112.0)
     _board_list.size = Vector2(900, 0)
     _board_list.add_theme_constant_override("separation", 2)
     page.add_child(_board_list)
     return page
+
+# Vak met een kopje erboven; geeft de rij terug waar de knoppen in komen.
+func _board_group(page: Control, caption: String, at: Vector2) -> HBoxContainer:
+    var cap := _label(caption, 13, Color("8d96a0"))
+    cap.position = at + Vector2(6, 0)
+    page.add_child(cap)
+    var box := PanelContainer.new()
+    box.position = at + Vector2(0, 20)
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("1a2230")
+    sb.set_corner_radius_all(8)
+    sb.set_content_margin_all(4)
+    box.add_theme_stylebox_override("panel", sb)
+    page.add_child(box)
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 4)
+    box.add_child(row)
+    return row
 
 # Gekozen stad of periode: geel met donkere letters, zoals de actieve tab.
 func _board_toggle_look(b: Button) -> void:
@@ -364,10 +385,8 @@ func _toggle_board_anon() -> void:
         _load_board()
 
 func _update_board_anon() -> void:
-    if Game.board_anon():
-        _board_anon.text = "Ik sta erin: anoniem  (tik: met naam)"
-    else:
-        _board_anon.text = "Ik sta erin als %s  (tik: anoniem)" % Game.profile_name()
+    for a in _board_anons:
+        a[0].button_pressed = a[1] == Game.board_anon()
 
 func _load_board() -> void:
     if board_page == null:
