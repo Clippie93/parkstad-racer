@@ -124,4 +124,16 @@ if (ADMIN) {
 }
 await call("POST", "/delete", r2.body.token);
 check((await call("GET", lvl)).body.total === base + 1, "account gewist: tijden weg");
+// tussentijden, info en tegenstander
+const k1 = await call("POST", "/account");
+const k2 = await call("POST", "/account");
+await call("POST", "/score/parkstad-race", k1.body.token, { pid: "pidC1", level: "landgraaf", ms: 200000, name: "Snelle", num: 1, info: "Moeilijk · Mergelland GT", splits: [50000, 120000, 200000] });
+await call("POST", "/score/parkstad-race", k2.body.token, { pid: "pidC2", level: "landgraaf", ms: 210000, name: "Trage", num: 2, splits: [60000, 50000] });
+let ch = await call("GET", "/chase/parkstad-race/landgraaf?pid=pidC2", k2.body.token);
+check(ch.body.target && ch.body.target.name === "Snelle" && ch.body.target.splits.length === 3 && ch.body.me.splits.length === 0, "tegenstander met tussentijden (foute eigen tussentijden weg)");
+ch = await call("GET", "/chase/parkstad-race/landgraaf?pid=pidC1", k1.body.token);
+check(ch.body.me.ms === 200000 && (!ch.body.target || ch.body.target.ms < 200000), "bovenaan: niemand of een snellere");
+check((await call("GET", "/board/parkstad-race/landgraaf")).body.top.some((x) => x.info === "Moeilijk · Mergelland GT"), "info in de lijst");
+await call("POST", "/delete", k1.body.token);
+await call("POST", "/delete", k2.body.token);
 console.log("alles goed:", ok, "controles");

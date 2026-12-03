@@ -88,6 +88,10 @@ enum State { COUNTDOWN, RACING, FINISHED, TIME_UP }
 var level
 var free := false             # vrij rijden
 var trial := false            # tijdrit: alleen jij, geen verkeer of politie, geen tijdslimiet of geld
+var splits: Array = []        # tussentijden (s) bij elk checkpoint, ook over de rondes heen
+var chase_ref: Array = []     # tijdrit: tussentijden om tegen te rijden (s)
+var chase_name := ""          # "4. Kees" of "je record"
+var chase_time := 0.0         # eindtijd daarvan
 var landmark_i := -1          # vrij rijden: laatst gepasseerde bezienswaardigheid
 var world: Node3D
 var car: ArcadeCar
@@ -235,6 +239,8 @@ func _ready() -> void:
 	Game.races_opened += 1
 	_ev_nth = Game.races_opened
 	Game.web_stage("%s: %s" % ["vrij rijden" if free else ("tijdrit" if trial else "race"), info["name"]])
+	if trial:
+		_load_chase()
 	if free:
 		state = State.RACING
 		car.controls_enabled = true
@@ -1325,10 +1331,43 @@ func _next_landmark() -> Array:
 			best_d = d
 	return [best, best_d]
 
+# Tijdrit: tegen wie rijd je? De speler direct boven je in de online ranglijst (met zijn
+# tussentijden); sta je bovenaan, is er niemand of geen verbinding: je eigen record.
+func _load_chase() -> void:
+	var id := String(Game.current_level()["id"])
+	var total: int = cp_s.size() * maxi(1, laps)
+	var own: Array = Game.trial_splits(id)
+	if own.size() == total:
+		chase_ref = own
+		chase_name = "je record"
+		chase_time = Game.best_trial(id)
+	var c: Dictionary = await Game.account.chase(id)
+	var t = c.get("target")
+	if typeof(t) != TYPE_DICTIONARY or (t["splits"] as Array).size() != total:
+		return
+	if chase_time > 0.0 and float(t["ms"]) / 1000.0 >= chase_time:
+		return            # je eigen record is al sneller
+	var ref: Array = []
+	for x in t["splits"]:
+		ref.append(float(x) / 1000.0)
+	chase_ref = ref
+	chase_time = float(t["ms"]) / 1000.0
+	var who := String(t["name"]) if String(t["name"]) != "" else "Anoniem"
+	chase_name = "%d. %s" % [int(t["rank"]), who]
+
+# Tussentijd tegen de tijd waar je tegen rijdt: "-0,84 op 4. Kees" (groen) of "+0,45" (rood).
+func _split_text(k: int) -> Array:
+	if k >= chase_ref.size():
+		return ["", Color("f3df68")]
+	var d: float = elapsed - float(chase_ref[k])
+	var txt := "%s%.2f op %s" % ["-" if d < 0.0 else "+", absf(d), chase_name]
+	return [txt, Color("7be07b") if d < 0.0 else Color("ef5a4f")]
+
 func _on_checkpoint(body: Node3D, idx: int) -> void:
 	if body != car or state != State.RACING or idx != next_cp:
 		return
 	next_cp += 1
+	splits.append(elapsed)
 	# R zet je vanaf nu hier terug
 	car.start_transform = Transform3D(cp_nodes[idx].transform.basis, cp_nodes[idx].position + cp_nodes[idx].transform.basis.x * float(level.traffic_lanes[0]) + Vector3(0, 0.3, 0))
 	cp_nodes[idx].visible = false
@@ -1344,7 +1383,8 @@ func _on_checkpoint(body: Node3D, idx: int) -> void:
 		time_left += lap_bonus
 		Sfx.play(self, "lap", -4.0)
 		if trial:
-			_big("%s\n%s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], Game.format_time(elapsed)], 1.8, Color("7be07b"))
+			var sl: Array = _split_text(splits.size() - 1)
+			_big("%s\n%s   %s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], Game.format_time(elapsed), sl[0]], 1.8, sl[1] if sl[0] != "" else Color("7be07b"))
 			return
 		_big("%s\n+%d s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], int(lap_bonus)], 1.8, Color("7be07b"))
 		return
@@ -1353,7 +1393,8 @@ func _on_checkpoint(body: Node3D, idx: int) -> void:
 	time_left += bonus
 	if trial:
 		# tijdrit: geen extra tijd, wel je tussentijd
-		_big("%s\n%s" % [String(level.checkpoints[idx]["name"]), Game.format_time(elapsed)], 1.6, Color("f3df68"))
+		var sp: Array = _split_text(splits.size() - 1)
+		_big("%s\n%s   %s" % [String(level.checkpoints[idx]["name"]), Game.format_time(elapsed), sp[0]], 1.8, sp[1])
 		return
 	_big("%s\n+%d s" % [String(level.checkpoints[idx]["name"]), int(bonus)], 1.6, Color("f3df68"))
 
@@ -1631,7 +1672,7 @@ func _finish_trial() -> void:
 	_race_event("finish", 1)
 	var id: String = String(Game.current_level()["id"])
 	var old: float = Game.best_trial(id)
-	var record: bool = Game.record_trial(id, elapsed)
+	var record: bool = Game.record_trial(id, elapsed, splits.duplicate())
 	Sfx.play(self, "finish", -3.0)
 	var lines := [
 		["TIJDRIT KLAAR!", 42, Color("f3df68")],
@@ -1643,6 +1684,9 @@ func _finish_trial() -> void:
 		lines.append(["NIEUW RECORD!", 20, Color("7be07b")])
 	else:
 		lines.append(["record %s   (%s langzamer)" % [Game.format_time(old), _secs(elapsed - old)], 18, Color("cfd3d6")])
+	if chase_name != "" and chase_name != "je record":
+		var d: float = elapsed - chase_time
+		lines.append(["%s voorbij!   (%.2f s sneller)" % [chase_name, -d] if d < 0.0 else "%s was %.2f s sneller" % [chase_name, d], 18, Color("7be07b") if d < 0.0 else Color("ef5a4f")])
 	if Game.account.enabled and not Game.account.is_off():
 		lines.append(["Je beste tijd staat %s in de online ranglijst." % ("anoniem" if Game.board_anon() else "met je naam"), 16, Color("8d96a0")])
 	else:
@@ -1886,6 +1930,8 @@ func _update_hud() -> void:
 	if trial:
 		var rec: float = Game.best_trial(String(Game.current_level()["id"]))
 		elapsed_label.text = "RECORD  %s" % (Game.format_time(rec) if rec > 0.0 else "nog geen")
+		if chase_name != "" and chase_name != "je record":
+			elapsed_label.text += "   ·   TEGEN %s  %s" % [chase_name.to_upper(), Game.format_time(chase_time)]
 	else:
 		elapsed_label.text = "RACETIJD  %s" % Game.format_time(elapsed)
 	var lap_text: String = ("RONDE %d / %d   " % [lap, laps]) if laps > 1 else ""

@@ -39,6 +39,10 @@
 //   POST /score/<spel>          <- {"pid","level","ms","name","num"} (met token) -> {"ok":true,"blocked":false}
 //                                  Bewaart de beste tijd aller tijden en van deze week. "name" leeg = anoniem.
 //                                  De naam geldt meteen voor alle tijden van dat profiel.
+//                                  Optioneel "info" (hoe gereden, wordt getoond) en "splits" (tussentijden in ms).
+//   GET  /chase/<spel>/<level>?pid=<pid>  -> {"target":{rank,name,num,ms,splits},"me":{ms,splits}}
+//                                  tegen wie je rijdt: de tijd direct boven de jouwe (zonder eigen
+//                                  tijd: nummer 10 of de laatste), met tussentijden
 //   POST /score/<spel>/forget   <- {"pid"} (met token): tijden van een gewist profiel weg
 //   GET  /board/<spel>/<level>?period=all|week&pid=<pid>  -> {"total","week","top":[{rank,name,num,ms,me}],"me":{rank,ms}}
 //                                  (token mag, dan staat je eigen plek erbij; namen op de bloklijst of
@@ -168,6 +172,9 @@ const GAMES = {
 	// Parkstad Racer, tijdrit (iedereen in de John Hatchback zonder upgrades)
 	"parkstad-tijdrit": { heerlen: 110, kerkrade: 97, landgraaf: 119, brunssum: 102, simpelveld: 125,
 		voerendaal: 100, beekdaelen: 99, finale: 92 },
+	// Parkstad Racer, race tegen de anderen (eigen auto met upgrades: ruimere ondergrens)
+	"parkstad-race": { heerlen: 92, kerkrade: 81, landgraaf: 100, brunssum: 86, simpelveld: 104,
+		voerendaal: 84, beekdaelen: 83, finale: 77 },
 };
 const SCORES_PER_HOUR = 300;     // insturen per IP per uur
 
@@ -238,6 +245,11 @@ export class Accounts extends DurableObject {
 		sql.exec(`CREATE TABLE IF NOT EXISTS scores (account TEXT, pid TEXT, game TEXT, level TEXT, period TEXT,
 			ms INTEGER, name TEXT, num INTEGER, t INTEGER, PRIMARY KEY (account, pid, game, level, period))`);
 		sql.exec("CREATE INDEX IF NOT EXISTS scores_board ON scores (game, level, period, ms)");
+		// info: hoe de tijd gereden is (bv. "Moeilijk · Mergelland GT"); splits: tussentijden
+		// per checkpoint in ms (JSON), om tegen te rijden
+		for (const col of ["info", "splits"]) {
+			try { sql.exec(`ALTER TABLE scores ADD COLUMN ${col} TEXT DEFAULT ''`); } catch (e) { /* bestaat al */ }
+		}
 		sql.exec("CREATE TABLE IF NOT EXISTS blockwords (word TEXT PRIMARY KEY)");
 		sql.exec("CREATE TABLE IF NOT EXISTS hidden (account TEXT PRIMARY KEY)");
 		// v1.5 hield racetijden bij (met tegenstanders, verkeer en eigen auto); de ranglijst
@@ -257,9 +269,9 @@ export class Accounts extends DurableObject {
 		const hidden = new Set(sql.exec("SELECT account FROM hidden").toArray().map((r) => r.account));
 		const show = (r) => (hidden.has(r.account) || blockedName(r.name, extra) ? "" : r.name);
 		const total = sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = ?", game, level, key).one().n;
-		const rows = sql.exec("SELECT account, pid, ms, name, num FROM scores WHERE game = ? AND level = ? AND period = ? ORDER BY ms, t LIMIT 10",
+		const rows = sql.exec("SELECT account, pid, ms, name, num, info FROM scores WHERE game = ? AND level = ? AND period = ? ORDER BY ms, t LIMIT 10",
 			game, level, key).toArray();
-		const top = rows.map((r, i) => ({ rank: i + 1, name: show(r), num: r.num, ms: r.ms,
+		const top = rows.map((r, i) => ({ rank: i + 1, name: show(r), num: r.num, ms: r.ms, info: r.info || "",
 			me: !!account && r.account === account && r.pid === pid }));
 		let me = null;
 		if (account && pid) {
@@ -272,6 +284,33 @@ export class Accounts extends DurableObject {
 			}
 		}
 		return { period: key === "all" ? "all" : "week", week, total, top, me };
+	}
+
+	// Tegen wie rijd je (aller tijden)? De tijd direct boven de jouwe, of als je er nog niet in
+	// staat de laatste van de top 10; met tussentijden. Plus je eigen tijd en tussentijden.
+	chase(game, level, account, pid) {
+		const sql = this.ctx.storage.sql;
+		const extra = this.extraWords();
+		const hidden = new Set(sql.exec("SELECT account FROM hidden").toArray().map((r) => r.account));
+		const splits = (t) => { try { const a = JSON.parse(t || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+		const mine = account && pid ? sql.exec("SELECT ms, t, splits FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+			account, pid, game, level).toArray()[0] : null;
+		let row;
+		if (mine) {
+			row = sql.exec(`SELECT account, ms, t, name, num, splits FROM scores WHERE game = ? AND level = ? AND period = 'all'
+				AND (ms < ? OR (ms = ? AND t < ?)) ORDER BY ms DESC, t DESC LIMIT 1`, game, level, mine.ms, mine.ms, mine.t).toArray()[0];
+		} else {
+			const top = sql.exec("SELECT account, ms, t, name, num, splits FROM scores WHERE game = ? AND level = ? AND period = 'all' ORDER BY ms, t LIMIT 10",
+				game, level).toArray();
+			row = top[top.length - 1];
+		}
+		let target = null;
+		if (row) {
+			const rank = 1 + sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = 'all' AND (ms < ? OR (ms = ? AND t < ?))",
+				game, level, row.ms, row.ms, row.t).one().n;
+			target = { rank, name: hidden.has(row.account) || blockedName(row.name, extra) ? "" : row.name, num: row.num, ms: row.ms, splits: splits(row.splits) };
+		}
+		return { target, me: mine ? { ms: mine.ms, splits: splits(mine.splits) } : null };
 	}
 
 	loginStart(id, back) {
@@ -343,6 +382,13 @@ export class Accounts extends DurableObject {
 				await this.retire(tok, old, row.account);
 			}
 			return json({ account: row.account, token: await this.newToken(row.account) });
+		}
+		const ch = path.match(/^\/chase\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
+		if (ch && method === "GET") {
+			if (!GAMES[ch[1]] || !GAMES[ch[1]][ch[2]]) {
+				return json({ error: "onbekend level" }, 404);
+			}
+			return json(this.chase(ch[1], ch[2], await this.who(tok, now), q.get("pid") || ""));
 		}
 		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (b && method === "GET") {
@@ -461,12 +507,18 @@ export class Accounts extends DurableObject {
 			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'score', ?)", ip, now);
 			const name = String(data.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 16);
 			const num = Math.max(0, Math.min(99, Math.round(Number(data.num) || 0)));
+			const info = String(data.info || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+			// tussentijden: oplopend, binnen de eindtijd, hoogstens 64; anders geen
+			let sp = Array.isArray(data.splits) ? data.splits.map((x) => Math.round(Number(x))) : [];
+			if (sp.length > 64 || sp.some((x, i) => !Number.isFinite(x) || x <= 0 || x > ms || (i > 0 && x < sp[i - 1]))) {
+				sp = [];
+			}
 			for (const period of ["all", isoWeek(now)]) {
 				const cur = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = ?",
 					account, pid, game, level, period).toArray()[0];
 				if (!cur || ms < cur.ms) {
-					sql.exec("INSERT OR REPLACE INTO scores (account, pid, game, level, period, ms, name, num, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-						account, pid, game, level, period, ms, name, num, now);
+					sql.exec("INSERT OR REPLACE INTO scores (account, pid, game, level, period, ms, name, num, t, info, splits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+						account, pid, game, level, period, ms, name, num, now, info, JSON.stringify(sp));
 				}
 			}
 			// naam en startnummer gelden voor alle tijden van dit profiel

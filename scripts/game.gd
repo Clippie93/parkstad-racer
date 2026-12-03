@@ -600,7 +600,7 @@ func _mark_deleted(i: int) -> void:
 # In de browser (webexport) schrijft Godot user:// naar de IndexedDB van de site, dus dit
 # bestand blijft daar ook gewoon bewaard.
 const SLOTS := 3
-const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial"]
+const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo"]
 var slot := 1
 
 func _sec(name: String, i: int = -1) -> String:
@@ -764,19 +764,36 @@ func best_medal_any(id: String, i: int = -1) -> int:
 func best_trial(id: String, i: int = -1) -> float:
     return float(_cfg.get_value(_sec("trial", i), id, 0.0))
 
-func record_trial(id: String, time: float) -> bool:
+# splits: tussentijden (s) bij elk checkpoint van die rit, om later tegen te rijden.
+func record_trial(id: String, time: float, splits: Array = []) -> bool:
     var old: float = best_trial(id)
     var record: bool = old <= 0.0 or time < old
     if record:
         _cfg.set_value(_sec("trial"), id, time)
+        _cfg.set_value(_sec("trialsplit"), id, splits)
     _save()
     return record
+
+func trial_splits(id: String, i: int = -1) -> Array:
+    var a = _cfg.get_value(_sec("trialsplit", i), id, [])
+    return a if typeof(a) == TYPE_ARRAY else []
+
+# Hoe de beste racetijd (over alle niveaus) gereden is: "<niveau>|<auto-id>" (voor de ranglijst).
+func best_race_info(id: String, i: int = -1) -> String:
+    return String(_cfg.get_value(_sec("bestinfo", i), id, ""))
 
 # Geeft true terug als dit een nieuw record is (op de huidige moeilijkheid).
 func record_finish(id: String, time: float, medal: int) -> bool:
     var d: int = difficulty()
     var old: float = best_time(id, d)
     var record: bool = old <= 0.0 or time < old
+    var overall := 0.0
+    for dd in range(DIFFICULTIES.size()):
+        var t: float = best_time(id, dd)
+        if t > 0.0 and (overall <= 0.0 or t < overall):
+            overall = t
+    if overall <= 0.0 or time < overall:
+        _cfg.set_value(_sec("bestinfo"), id, "%d|%s" % [d, selected_car()])
     if record:
         _cfg.set_value(_sec("best"), _dkey(id, d), time)
     if medal > best_medal(id, d):

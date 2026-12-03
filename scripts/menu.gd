@@ -272,6 +272,9 @@ func _choose_mode(i: int) -> void:
 # daaronder de periode en of je zelf met naam of anoniem in de lijst staat.
 var board_level := 0
 var board_period := "all"
+var board_race := false          # false: tijdritten, true: races tegen de anderen
+var _board_kinds: Array = []     # [knop, race?]
+var _board_what: Label
 var _board_list: VBoxContainer
 var _board_city: Array = []      # [knop, levelnummer]
 var _board_tabs: Array = []      # [knop, periode]
@@ -304,23 +307,36 @@ func _board_page() -> Control:
     row.position = Vector2(LIST_X, Header.CONTENT_Y + 56.0)
     row.add_theme_constant_override("separation", 8)
     page.add_child(row)
+    for kd in [[false, "Tijdrit"], [true, "Race"]]:
+        var k := _card_button(String(kd[1]), func():
+            board_race = bool(kd[0])
+            _load_board())
+        k.custom_minimum_size.x = 130
+        _board_toggle_look(k)
+        row.add_child(k)
+        _board_kinds.append([k, bool(kd[0])])
+    var gap := Control.new()
+    gap.custom_minimum_size = Vector2(24, 0)
+    row.add_child(gap)
     for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
         var t := _card_button(String(pr[1]), func():
             board_period = String(pr[0])
             _load_board())
-        t.custom_minimum_size.x = 180
+        t.custom_minimum_size.x = 160
         _board_toggle_look(t)
         row.add_child(t)
         _board_tabs.append([t, String(pr[0])])
-    var what := _label("Tijdritten  ·  iedereen in dezelfde auto", 16, Color("8d96a0"))
-    what.position = Vector2(LIST_X + 390.0, Header.CONTENT_Y + 67.0)
-    page.add_child(what)
+    _board_what = _label("", 15, Color("8d96a0"))
+    _board_what.position = Vector2(LIST_X, Header.CONTENT_Y + 108.0)
+    _board_what.size = Vector2(LIST_W, 22)
+    _board_what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    page.add_child(_board_what)
     _board_anon = _card_button("", _toggle_board_anon)
     _board_anon.custom_minimum_size = Vector2(420, 44)
     _board_anon.position = Vector2(LIST_X + LIST_W - 420.0, Header.CONTENT_Y + 56.0)
     page.add_child(_board_anon)
     _board_list = VBoxContainer.new()
-    _board_list.position = Vector2(LIST_X + 130.0, Header.CONTENT_Y + 118.0)
+    _board_list.position = Vector2(LIST_X + 130.0, Header.CONTENT_Y + 136.0)
     _board_list.size = Vector2(900, 0)
     _board_list.add_theme_constant_override("separation", 2)
     page.add_child(_board_list)
@@ -362,6 +378,10 @@ func _load_board() -> void:
         c[0].button_pressed = c[1] == board_level
     for t in _board_tabs:
         t[0].button_pressed = t[1] == board_period
+    for k in _board_kinds:
+        k[0].button_pressed = k[1] == board_race
+    _board_what.text = ("Races tegen de anderen, met je eigen auto, op elk niveau (staat achter de naam)" if board_race
+        else "Tijdritten: alleen tegen de klok, zonder verkeer, iedereen in dezelfde auto")
     _update_board_anon()
     var list := _board_list
     for c in list.get_children():
@@ -371,7 +391,8 @@ func _load_board() -> void:
     _board_req += 1
     var req := _board_req
     var period := board_period
-    var data: Dictionary = await Game.account.board(String(Game.LEVELS[board_level]["id"]), period)
+    var race := board_race
+    var data: Dictionary = await Game.account.board(String(Game.LEVELS[board_level]["id"]), period, race)
     if req != _board_req or not is_instance_valid(list):
         return
     wait.queue_free()
@@ -385,16 +406,18 @@ func _load_board() -> void:
     for row in top:
         var me: bool = bool(row.get("me", false))
         mine_shown = mine_shown or me
-        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me))
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", ""))))
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()
         gap.custom_minimum_size = Vector2(0, 8)
         list.add_child(gap)
-        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true))
+        var my_info: String = String(Game.account.best_race(Game.slot, String(Game.LEVELS[board_level]["id"]))[1]) if race else ""
+        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true, my_info))
     var foot := ""
     if typeof(me_data) != TYPE_DICTIONARY:
-        foot = "Jij staat er nog niet in: rijd een tijdrit (tik op een stad > Tijdrit) en je tijd komt er vanzelf bij."
+        foot = ("Jij staat er nog niet in: rijd een race en je beste tijd komt er vanzelf bij." if race
+            else "Jij staat er nog niet in: rijd een tijdrit (tik op een stad > Tijdrit) en je tijd komt er vanzelf bij.")
         if not Game.account.enabled or Game.account.is_off():
             foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
     else:
@@ -414,7 +437,7 @@ func _board_note(text: String) -> Label:
     l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     return l
 
-func _board_row(rank: int, name: String, num: int, ms: int, me: bool) -> Control:
+func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := "") -> Control:
     var row := PanelContainer.new()
     var sb := StyleBoxFlat.new()
     sb.bg_color = Color("f3df68") if me else (Color("1a2230") if rank % 2 == 1 else Color("141b26"))
@@ -435,6 +458,10 @@ func _board_row(rank: int, name: String, num: int, ms: int, me: bool) -> Control
     n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     n.clip_text = true
     h.add_child(n)
+    if info != "":
+        var inf := _label(info, 15, Color("3a3320") if me else Color("8d96a0"))
+        inf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        h.add_child(inf)
     var t := _label(Game.format_time(float(ms) / 1000.0), 20, ink)
     t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     t.custom_minimum_size = Vector2(130, 0)
@@ -1327,7 +1354,7 @@ func _help_page() -> Control:
     var cols := [
         ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden, boete en tijdverlies.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
-        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: alleen jij tegen de klok, zonder tegenstanders, verkeer of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nJe beste tijdrit per stad komt in de online ranglijst (tab Ranglijst), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
+        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: alleen jij tegen de klok, zonder tegenstanders, verkeer of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
         ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nFietser, scooter of motorrijder geraakt: -8 s.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
     ]
     help_box = VBoxContainer.new()

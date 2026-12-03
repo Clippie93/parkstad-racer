@@ -22,6 +22,7 @@ signal merged    # er kwam iets binnen: profielen hier zijn veranderd
 
 const GAME := "parkstad"
 const BOARD := "parkstad-tijdrit"   # ranglijst: tijdritten (iedereen dezelfde auto)
+const RACE_BOARD := "parkstad-race"  # ranglijst: races tegen de anderen (eigen auto, elk niveau)
 const DEFAULT_URL := "https://cliffwings-accounts.cliffwings.workers.dev"
 const SEC := "account"
 const DELAY := 3.0        # na een opslag even wachten (meerdere opslagen achter elkaar)
@@ -208,6 +209,23 @@ func board_name(i: int) -> String:
 func best_ms(i: int, id: String) -> int:
 	return roundi(game.best_trial(id, i) * 1000.0)
 
+# Beste racetijd van profiel i over alle niveaus: [ms, "Moeilijk · Mergelland GT"].
+func best_race(i: int, id: String) -> Array:
+	var best := 0.0
+	var bd := -1
+	for d in range(game.DIFFICULTIES.size()):
+		var t: float = game.best_time(id, d, i)
+		if t > 0.0 and (best <= 0.0 or t < best):
+			best = t
+			bd = d
+	if bd < 0:
+		return [0, ""]
+	var info: String = game.DIFFICULTIES[bd]
+	var parts: PackedStringArray = game.best_race_info(id, i).split("|")
+	if parts.size() == 2 and int(parts[0]) == bd:
+		info += " · " + String(game.Catalog.car(parts[1])["name"])
+	return [roundi(best * 1000.0), info]
+
 # Stond de naam van dit profiel op de bloklijst (dan staat het er anoniem in)?
 func name_blocked(i: int) -> bool:
 	return (game._cfg.get_value(SEC, "blocked", {}) as Dictionary).has(pid(i))
@@ -216,9 +234,9 @@ func name_blocked(i: int) -> bool:
 # van gewiste profielen. Wat lukt, onthoudt dit apparaat in "sent".
 func _send_scores(deleted: Array) -> void:
 	var sent: Dictionary = game._cfg.get_value(SEC, "sent", {})
-	if int(game._cfg.get_value(SEC, "sent_v", 0)) < 2:
-		sent = {}            # v1.5 stuurde racetijden; vanaf 1.6 tijdritten (andere ranglijst)
-		game._cfg.set_value(SEC, "sent_v", 2)
+	if int(game._cfg.get_value(SEC, "sent_v", 0)) < 3:
+		sent = {}            # v1.5 stuurde racetijden naar "parkstad"; vanaf 1.6 tijdrit en race apart
+		game._cfg.set_value(SEC, "sent_v", 3)
 	var blocked: Dictionary = game._cfg.get_value(SEC, "blocked", {})
 	var before := JSON.stringify([sent, blocked])
 	for i in range(1, game.SLOTS + 1):
@@ -231,24 +249,32 @@ func _send_scores(deleted: Array) -> void:
 			if String(lv["script"]) == "":
 				continue
 			var id := String(lv["id"])
-			var ms := best_ms(i, id)
-			var key := "%d|%s|%d" % [ms, name, num]
-			if ms <= 0 or String(sent.get(p + "/" + id, "")) == key:
-				continue
-			var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + BOARD, {"pid": p, "level": id, "ms": ms, "name": name, "num": num})
-			if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
-				break                      # later opnieuw
-			sent[p + "/" + id] = key       # ook bij 400/404: zinloos om steeds opnieuw te sturen
-			if r["status"] == 200 and typeof(r["body"]) == TYPE_DICTIONARY:
-				if bool(r["body"].get("blocked", false)):
-					blocked[p] = true
-				else:
-					blocked.erase(p)
+			var race: Array = best_race(i, id)
+			var splits: Array = []
+			for t in game.trial_splits(id, i):
+				splits.append(roundi(float(t) * 1000.0))
+			# [ranglijst, sleutel in sent, ms, info, tussentijden]
+			for b in [[BOARD, p + "/" + id, best_ms(i, id), "", splits], [RACE_BOARD, "r:" + p + "/" + id, int(race[0]), String(race[1]), []]]:
+				var ms: int = b[2]
+				var key := "%d|%s|%d|%s" % [ms, name, num, b[3]]
+				if ms <= 0 or String(sent.get(b[1], "")) == key:
+					continue
+				var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + String(b[0]),
+					{"pid": p, "level": id, "ms": ms, "name": name, "num": num, "info": b[3], "splits": b[4]})
+				if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
+					break                      # later opnieuw
+				sent[b[1]] = key               # ook bij 400/404: zinloos om steeds opnieuw te sturen
+				if r["status"] == 200 and typeof(r["body"]) == TYPE_DICTIONARY:
+					if bool(r["body"].get("blocked", false)):
+						blocked[p] = true
+					else:
+						blocked.erase(p)
 	for p in deleted:
 		if sent.has("-" + String(p)):
 			continue
 		var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + BOARD + "/forget", {"pid": String(p)})
-		if r["status"] == 200 or r["status"] == 400:
+		var r2: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + RACE_BOARD + "/forget", {"pid": String(p)})
+		if (r["status"] == 200 or r["status"] == 400) and (r2["status"] == 200 or r2["status"] == 400):
 			sent["-" + String(p)] = true
 	if JSON.stringify([sent, blocked]) != before:
 		game._cfg.set_value(SEC, "sent", sent)
@@ -257,9 +283,19 @@ func _send_scores(deleted: Array) -> void:
 
 # Ranglijst van een level: period "all" of "week". Geeft de JSON van de server ({total, week,
 # top, me}) of {} zonder verbinding.
-func board(level_id: String, period: String) -> Dictionary:
-	var path := "/board/%s/%s?period=%s&pid=%s" % [BOARD, level_id, period, pid(game.slot).uri_encode()]
+func board(level_id: String, period: String, race := false) -> Dictionary:
+	var path := "/board/%s/%s?period=%s&pid=%s" % [RACE_BOARD if race else BOARD, level_id, period, pid(game.slot).uri_encode()]
 	var r: Dictionary = await _call(HTTPClient.METHOD_GET, path)
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return {}
+	return r["body"]
+
+# Tijdrit: tegen wie rijd je ({target: {rank, name, num, ms, splits}, me: {ms, splits}}), of
+# {} zonder verbinding (of als online opslaan uit staat).
+func chase(level_id: String) -> Dictionary:
+	if not enabled or is_off():
+		return {}
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/chase/%s/%s?pid=%s" % [BOARD, level_id, pid(game.slot).uri_encode()])
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 		return {}
 	return r["body"]
