@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.6.2 (3-12)
+- Uitleg: de vier blokken staan in twee kolommen (twee rijen) en passen weer op het scherm; het laatste blok viel er rechts af.
+
 ## v1.6.1 (3-12)
 - Tijdrit is overal één ronde. Oude tijdrittijden (2 of 3 ronden) zijn gewist, ook je eigen records.
 - In de tijdrit geen fietsers en geen verkeer op de zijweg van kruisingen meer.
