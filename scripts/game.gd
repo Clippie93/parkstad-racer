@@ -292,6 +292,16 @@ func player_name() -> String:
 func race_number(i: int = -1) -> int:
     return clampi(int(_cfg.get_value(_sec("profile", i), "number", 1)), 0, 99)
 
+# In de online ranglijst met profielnaam of anoniem (per profiel, synct mee).
+func board_anon(i: int = -1) -> bool:
+    return bool(_cfg.get_value(_sec("profile", i), "board_anon", false))
+
+func set_board_anon(v: bool, i: int = -1) -> void:
+    if slot_exists(slot if i == -1 else i):
+        _cfg.set_value(_sec("profile", i), "board_anon", v)
+        _cfg.save(save_path)
+        _sync_soon()
+
 func set_race_number(n: int, i: int = -1) -> void:
     if slot_exists(slot if i == -1 else i):
         _cfg.set_value(_sec("profile", i), "number", clampi(n, 0, 99))

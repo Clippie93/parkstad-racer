@@ -245,16 +245,156 @@ func _choose_mode(i: int) -> void:
     var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden,\nzonder klok of tegenstanders", Vector2(660, 270), Color("2e7d4f"))
     ride.pressed.connect(func(): Game.start_level(i, true))
     mode_layer.add_child(ride)
+    var board := Button.new()
+    board.text = "Ranglijst"
+    board.add_theme_font_size_override("font_size", 24)
+    board.position = Vector2(420, 520)
+    board.size = Vector2(200, 56)
+    board.pressed.connect(func():
+        Sfx.play(self, "click", -8.0)
+        _show_board(i, "all"))
+    mode_layer.add_child(board)
     var back := Button.new()
     back.text = "Terug"
     back.add_theme_font_size_override("font_size", 24)
-    back.position = Vector2(540, 520)
+    back.position = Vector2(660, 520)
     back.size = Vector2(200, 56)
     back.pressed.connect(_close_mode)
     mode_layer.add_child(back)
     race.focus_neighbor_right = ride.get_path()
     ride.focus_neighbor_left = race.get_path()
+    race.focus_neighbor_bottom = board.get_path()
+    ride.focus_neighbor_bottom = back.get_path()
+    board.focus_neighbor_right = back.get_path()
+    back.focus_neighbor_left = board.get_path()
     race.call_deferred("grab_focus")
+
+# Online ranglijst van een level: top 10 aller tijden of van deze week, en je eigen plek
+# (met het profiel dat nu in gebruik is). Haalt de lijst op bij de accountserver.
+var _board_req := 0
+func _show_board(i: int, period: String) -> void:
+    _close_mode()
+    var info: Dictionary = Game.LEVELS[i]
+    var id := String(info["id"])
+    mode_layer = Control.new()
+    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(mode_layer)
+    var layer := mode_layer
+    var dim := ColorRect.new()
+    dim.color = Color(0.03, 0.05, 0.08, 0.96)
+    dim.position = Vector2(-3000, -3000)
+    dim.size = Vector2(7280, 6720)
+    dim.gui_input.connect(func(e):
+        if e is InputEventMouseButton and e.pressed:
+            _close_mode())
+    layer.add_child(dim)
+    var title := _label("%s  -  RANGLIJST" % String(info["name"]).to_upper(), 40, Color("f3df68"))
+    title.position = Vector2(0, 92)
+    title.size = Vector2(1280, 50)
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    layer.add_child(title)
+    var tabs_box := HBoxContainer.new()
+    tabs_box.position = Vector2(390, 150)
+    tabs_box.size = Vector2(500, 44)
+    tabs_box.alignment = BoxContainer.ALIGNMENT_CENTER
+    tabs_box.add_theme_constant_override("separation", 12)
+    layer.add_child(tabs_box)
+    var first: Button = null
+    for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
+        var t := _card_button(String(pr[1]), func(): _show_board(i, String(pr[0])))
+        t.custom_minimum_size.x = 200
+        t.toggle_mode = true
+        t.button_pressed = period == pr[0]
+        tabs_box.add_child(t)
+        if period == pr[0]:
+            first = t
+    var list := VBoxContainer.new()
+    list.position = Vector2(290, 212)
+    list.size = Vector2(700, 0)
+    list.add_theme_constant_override("separation", 2)
+    layer.add_child(list)
+    var wait := _label("Ranglijst ophalen...", 20, Color("8d96a0"))
+    wait.custom_minimum_size = Vector2(700, 0)
+    wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    list.add_child(wait)
+    var back := Button.new()
+    back.text = "Terug"
+    back.add_theme_font_size_override("font_size", 24)
+    back.position = Vector2(540, 610)
+    back.size = Vector2(200, 56)
+    back.pressed.connect(func(): _choose_mode(i))
+    layer.add_child(back)
+    if first != null:
+        first.call_deferred("grab_focus")
+    _board_req += 1
+    var req := _board_req
+    var data: Dictionary = await Game.account.board(id, period)
+    if req != _board_req or not is_instance_valid(layer) or not is_instance_valid(list):
+        return
+    wait.queue_free()
+    if data.is_empty():
+        list.add_child(_board_note("Geen verbinding met de ranglijst. Probeer het later opnieuw."))
+        return
+    var top: Array = data.get("top", [])
+    if top.is_empty():
+        list.add_child(_board_note(("Deze week heeft nog niemand gereden." if period == "week" else "Nog niemand gereden.") + " Wie zet de eerste tijd neer?"))
+    var mine_shown := false
+    for row in top:
+        var me: bool = bool(row.get("me", false))
+        mine_shown = mine_shown or me
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me))
+    var me_data = data.get("me")
+    if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
+        var gap := Control.new()
+        gap.custom_minimum_size = Vector2(0, 10)
+        list.add_child(gap)
+        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true))
+    var foot := ""
+    if typeof(me_data) != TYPE_DICTIONARY:
+        foot = "Jij staat er nog niet in: rijd een race en je tijd komt er vanzelf bij (met online opslaan aan)."
+        if not Game.account.enabled or Game.account.is_off():
+            foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
+    else:
+        foot = ("Je staat deze week %de van %d" if period == "week" else "Je staat %de van %d") % [int(me_data["rank"]), int(data.get("total", 0))]
+    if Game.account.name_blocked(Game.slot):
+        foot += "   ·   Je naam mag niet in de ranglijst: je staat er anoniem in."
+    var f := _board_note(foot)
+    f.add_theme_font_size_override("font_size", 16)
+    list.add_child(f)
+
+func _board_note(text: String) -> Label:
+    var l := _label(text, 20, Color("8d96a0"))
+    l.custom_minimum_size = Vector2(700, 0)
+    l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    return l
+
+func _board_row(rank: int, name: String, num: int, ms: int, me: bool) -> Control:
+    var row := PanelContainer.new()
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("f3df68") if me else (Color("1a2230") if rank % 2 == 1 else Color("141b26"))
+    sb.set_corner_radius_all(6)
+    sb.content_margin_left = 16
+    sb.content_margin_right = 16
+    row.add_theme_stylebox_override("panel", sb)
+    row.custom_minimum_size = Vector2(700, 32)
+    var h := HBoxContainer.new()
+    h.add_theme_constant_override("separation", 14)
+    row.add_child(h)
+    var ink: Color = Color("101722") if me else Color.WHITE
+    var medal := Color("e6c34a") if rank == 1 else (Color("c4ccd4") if rank == 2 else (Color("cd8a4e") if rank == 3 else ink))
+    var r := _label("%d." % rank, 20, ink if me else medal)
+    r.custom_minimum_size = Vector2(60, 0)
+    h.add_child(r)
+    var n := _label(("#%d  " % num) + (name if name != "" else "Anoniem"), 20, ink if name != "" or me else Color("8d96a0"))
+    n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    n.clip_text = true
+    h.add_child(n)
+    var t := _label(Game.format_time(float(ms) / 1000.0), 20, ink)
+    t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    t.custom_minimum_size = Vector2(130, 0)
+    h.add_child(t)
+    return row
 
 func _mode_button(title: String, text: String, at: Vector2, color: Color) -> Button:
     var b := Button.new()
@@ -726,8 +866,8 @@ func _slot_card(i: int, y: float) -> Control:
         sb.set_border_width_all(3)
     card.add_theme_stylebox_override("panel", sb)
     var buttons := HBoxContainer.new()
-    buttons.position = Vector2(LIST_W - 680, 34)
-    buttons.size = Vector2(660, 44)
+    buttons.position = Vector2(LIST_W - 820, 34)
+    buttons.size = Vector2(800, 44)
     buttons.alignment = BoxContainer.ALIGNMENT_END
     buttons.add_theme_constant_override("separation", 10)
     card.add_child(buttons)
@@ -770,7 +910,10 @@ func _slot_card(i: int, y: float) -> Control:
     var l2 := _label(line, 18, Color("cfd3d6"))
     l2.position = Vector2(26, 52)
     card.add_child(l2)
-    var l3 := _label("Laatst gespeeld: %s" % _date(int(info["last"])), 15, Color("8d96a0"))
+    var where := "anoniem" if Game.board_anon(i) else "met naam"
+    if not Game.board_anon(i) and Game.account.name_blocked(i):
+        where = "anoniem (deze naam mag er niet in)"
+    var l3 := _label("Laatst gespeeld: %s     ·     Online ranglijst: %s" % [_date(int(info["last"])), where], 15, Color("8d96a0"))
     l3.position = Vector2(26, 80)
     card.add_child(l3)
     if not active:
@@ -779,6 +922,11 @@ func _slot_card(i: int, y: float) -> Control:
             _reload()))
     buttons.add_child(_card_button("Hernoem", func(): _ask_name(i, false)))
     buttons.add_child(_card_button("Startnummer", func(): _ask_number(i)))
+    var anon := _card_button("Ranglijst: " + ("anoniem" if Game.board_anon(i) else "met naam"), func():
+        Game.set_board_anon(not Game.board_anon(i), i)
+        _rebuild_profiles())
+    anon.custom_minimum_size.x = 230
+    buttons.add_child(anon)
     buttons.add_child(_card_button("Wis", func(): _ask_delete(i)))
     return card
 
@@ -1156,7 +1304,7 @@ func _help_page() -> Control:
         body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         body.custom_minimum_size = Vector2(w, 0)
         col.add_child(body)
-    var credit := _label("Motorgeluid: \"rally car idle loop\" via Pixabay (freesound_community), Pixabay-licentie.\nStoomtrein: \"Steam Train Locomotive\" door MeijstroAudio (freesound.org/s/371885, CC BY 4.0).\nStoomfluit: \"Steam train whistles; pulls out\" door craigsmith (freesound.org/s/675313, CC0).\nAWACS: \"airplane pass\" via Pixabay (freesound_community).\nAuto's in het verkeer: Car Kit door Kenney (kenney.nl, CC0).\nOverige geluiden en muziek zijn in code gemaakt.\n\nIn de browser stuurt het spel anonieme statistieken (welk level, hoe de race afliep, soort apparaat) met een willekeurig apparaatnummer; geen naam. Je voortgang staat ook online (Profiel > Online opslaan).\nPrivacy: cliffwings.nl/parkstad-racer/privacy", 14, Color("8d96a0"))
+    var credit := _label("Motorgeluid: \"rally car idle loop\" via Pixabay (freesound_community), Pixabay-licentie.\nStoomtrein: \"Steam Train Locomotive\" door MeijstroAudio (freesound.org/s/371885, CC BY 4.0).\nStoomfluit: \"Steam train whistles; pulls out\" door craigsmith (freesound.org/s/675313, CC0).\nAWACS: \"airplane pass\" via Pixabay (freesound_community).\nAuto's in het verkeer: Car Kit door Kenney (kenney.nl, CC0).\nOverige geluiden en muziek zijn in code gemaakt.\n\nIn de browser stuurt het spel anonieme statistieken (welk level, hoe de race afliep, soort apparaat) met een willekeurig apparaatnummer; geen naam. Je voortgang staat ook online (Profiel > Online opslaan), je beste tijden in de online ranglijst (met profielnaam of anoniem).\nPrivacy: cliffwings.nl/parkstad-racer/privacy", 14, Color("8d96a0"))
     help_box.add_child(credit)
     return page
 

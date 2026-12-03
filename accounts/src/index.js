@@ -35,6 +35,18 @@
 // FAKE_GOOGLE=1 in .dev.vars, dan geeft /auth/google/start?...&fake=<naam> die naam als id.
 // Met token: header "Authorization: Bearer <token>".
 //
+// Ranglijsten (per spel en level, één regel per profiel):
+//   POST /score/<spel>          <- {"pid","level","ms","name","num"} (met token) -> {"ok":true,"blocked":false}
+//                                  Bewaart de beste tijd aller tijden en van deze week. "name" leeg = anoniem.
+//                                  De naam geldt meteen voor alle tijden van dat profiel.
+//   POST /score/<spel>/forget   <- {"pid"} (met token): tijden van een gewist profiel weg
+//   GET  /board/<spel>/<level>?period=all|week&pid=<pid>  -> {"total","week","top":[{rank,name,num,ms,me}],"me":{rank,ms}}
+//                                  (token mag, dan staat je eigen plek erbij; namen op de bloklijst of
+//                                  van een verborgen account komen als "" = anoniem terug)
+//   POST /admin/hide            <- {"account"}  namen van dat account verbergen (nog eens: weer tonen)
+//   POST /admin/blockword       <- {"word"}  woord op de bloklijst (met "remove":true eraf); zonder
+//                                  woord: de lijst opvragen
+//
 // Bewaard: accountcode, gehashte tokens (SHA-256, de token zelf nooit), de saves, en voor
 // het afremmen van raden een hash van het IP-adres die na een uur weer weg is.
 
@@ -150,6 +162,48 @@ async function google(request, env, box, url) {
 	return page(sub ? "Ingelogd met Google. Ga terug naar Parkstad Racer." : "Inloggen is niet gelukt. Ga terug naar Parkstad Racer en probeer het opnieuw.");
 }
 
+// Levels met de kortst mogelijke tijd in seconden (ruim onder de ideale rit): wat sneller
+// is, kan niet en telt niet mee. Onbekende levels ook niet.
+const GAMES = {
+	parkstad: { heerlen: 110, kerkrade: 97, landgraaf: 119, brunssum: 102, simpelveld: 125,
+		voerendaal: 100, beekdaelen: 99, finale: 92 },
+};
+const SCORES_PER_HOUR = 300;     // insturen per IP per uur
+
+// Woorden die niet in een naam op de ranglijst mogen (de naam wordt dan "anoniem"). PART ook
+// als deel van een naam ("kankerlijer"), WHOLE alleen als los woord (anders valt "Margreet"
+// of "Janus" eronder). Cliff kan er met /admin/blockword woorden bij zetten: vanaf 5 letters
+// als deel van een naam, korter alleen als los woord.
+const PART = ["kanker", "kenker", "tering", "tyfus", "tiefus", "klere", "hoer", "neuk", "pijpen", "mongool",
+	"debiel", "flikker", "neger", "nigger", "nigga", "nazi", "hitler", "fuck", "shit", "cunt", "bitch",
+	"whore", "slut", "penis", "pussy", "porno", "porn", "jihad"];
+const WHOLE = ["kut", "lul", "pik", "mof", "kkk", "sex", "seks", "slet", "homo", "jood", "kech", "reet", "aars",
+	"drol", "anus", "isis", "dick", "cock", "ass", "kont", "piemel", "tiet", "tieten"];
+
+function words(text) {
+	const t = String(text || "").toLowerCase().replace(/0/g, "o").replace(/[1!|]/g, "i").replace(/3/g, "e")
+		.replace(/[4@]/g, "a").replace(/[5$]/g, "s").replace(/7/g, "t");
+	return t.split(/[^a-z]+/).filter((w) => w);
+}
+
+function blockedName(name, extra) {
+	const ws = words(name);
+	const joined = ws.join("");
+	const part = PART.concat(extra.filter((w) => w.length >= 5));
+	const whole = WHOLE.concat(extra.filter((w) => w.length < 5));
+	return part.some((w) => joined.includes(w)) || whole.some((w) => ws.includes(w));
+}
+
+// Week van nu als "2026-W49" (ISO-week, begint op maandag, UTC).
+function isoWeek(now) {
+	const d = new Date(now);
+	d.setUTCHours(0, 0, 0, 0);
+	d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7));
+	const year = d.getUTCFullYear();
+	const week = 1 + Math.floor((d - Date.UTC(year, 0, 1)) / (7 * 86400000));
+	return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
 export default {
 	async fetch(request, env) {
 		if (request.method === "OPTIONS") {
@@ -163,7 +217,7 @@ export default {
 		}
 		const ip = request.headers.get("CF-Connecting-IP") || "local";
 		const admin = env.ADMIN_KEY && bearer(request) === env.ADMIN_KEY;
-		return box.handle(request.method, new URL(request.url).pathname, bearer(request),
+		return box.handle(request.method, url.pathname + url.search, bearer(request),
 			request.method === "GET" ? null : await body(request), await sha("ip:" + ip), admin);
 	},
 };
@@ -179,6 +233,41 @@ export class Accounts extends DurableObject {
 		sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT, kind TEXT, t INTEGER)");
 		sql.exec("CREATE TABLE IF NOT EXISTS identities (provider TEXT, sub TEXT, account TEXT, created INTEGER, PRIMARY KEY (provider, sub))");
 		sql.exec("CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, back TEXT, created INTEGER, sub TEXT, err TEXT)");
+		// period: "all" of een week ("2026-W49")
+		sql.exec(`CREATE TABLE IF NOT EXISTS scores (account TEXT, pid TEXT, game TEXT, level TEXT, period TEXT,
+			ms INTEGER, name TEXT, num INTEGER, t INTEGER, PRIMARY KEY (account, pid, game, level, period))`);
+		sql.exec("CREATE INDEX IF NOT EXISTS scores_board ON scores (game, level, period, ms)");
+		sql.exec("CREATE TABLE IF NOT EXISTS blockwords (word TEXT PRIMARY KEY)");
+		sql.exec("CREATE TABLE IF NOT EXISTS hidden (account TEXT PRIMARY KEY)");
+	}
+
+	extraWords() {
+		return this.ctx.storage.sql.exec("SELECT word FROM blockwords").toArray().map((r) => r.word);
+	}
+
+	board(game, level, period, account, pid, now) {
+		const sql = this.ctx.storage.sql;
+		const week = isoWeek(now);
+		const key = period === "week" ? week : "all";
+		const extra = this.extraWords();
+		const hidden = new Set(sql.exec("SELECT account FROM hidden").toArray().map((r) => r.account));
+		const show = (r) => (hidden.has(r.account) || blockedName(r.name, extra) ? "" : r.name);
+		const total = sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = ?", game, level, key).one().n;
+		const rows = sql.exec("SELECT account, pid, ms, name, num FROM scores WHERE game = ? AND level = ? AND period = ? ORDER BY ms, t LIMIT 10",
+			game, level, key).toArray();
+		const top = rows.map((r, i) => ({ rank: i + 1, name: show(r), num: r.num, ms: r.ms,
+			me: !!account && r.account === account && r.pid === pid }));
+		let me = null;
+		if (account && pid) {
+			const mine = sql.exec("SELECT ms, t FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = ?",
+				account, pid, game, level, key).toArray()[0];
+			if (mine) {
+				const ahead = sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = ? AND (ms < ? OR (ms = ? AND t < ?))",
+					game, level, key, mine.ms, mine.ms, mine.t).one().n;
+				me = { rank: ahead + 1, ms: mine.ms };
+			}
+		}
+		return { period: key === "all" ? "all" : "week", week, total, top, me };
 	}
 
 	loginStart(id, back) {
@@ -213,9 +302,11 @@ export class Accounts extends DurableObject {
 		});
 	}
 
-	async handle(method, path, tok, data, ip, admin) {
+	async handle(method, full, tok, data, ip, admin) {
 		const sql = this.ctx.storage.sql;
 		const now = Date.now();
+		const q = new URLSearchParams(full.includes("?") ? full.slice(full.indexOf("?")) : "");
+		const path = full.split("?")[0];
 		sql.exec("DELETE FROM links WHERE expires < ?", now);
 		sql.exec("DELETE FROM hits WHERE t < ?", now - 60 * 60 * 1000);
 		const hits = (kind, ms) => sql.exec("SELECT COUNT(*) AS n FROM hits WHERE ip = ? AND kind = ? AND t > ?", ip, kind, now - ms).one().n;
@@ -249,6 +340,24 @@ export class Accounts extends DurableObject {
 			}
 			return json({ account: row.account, token: await this.newToken(row.account) });
 		}
+		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
+		if (b && method === "GET") {
+			if (!GAMES[b[1]] || !GAMES[b[1]][b[2]]) {
+				return json({ error: "onbekend level" }, 404);
+			}
+			const account = await this.who(tok, now);
+			return json(this.board(b[1], b[2], q.get("period") === "week" ? "week" : "all", account, q.get("pid") || "", now));
+		}
+		if (path === "/admin/blockword" && method === "POST") {
+			if (!admin) {
+				return json({ error: "geen toegang" }, 401);
+			}
+			const w = words((data && data.word) || "").join("");
+			if (w) {
+				sql.exec(data.remove ? "DELETE FROM blockwords WHERE word = ?" : "INSERT OR IGNORE INTO blockwords (word) VALUES (?)", w);
+			}
+			return json({ part: PART, whole: WHOLE, extra: this.extraWords() });
+		}
 		if (path.startsWith("/admin/") && method === "POST") {
 			if (!admin) {
 				return json({ error: "geen toegang" }, 401);
@@ -267,6 +376,14 @@ export class Accounts extends DurableObject {
 			if (path === "/admin/delete") {
 				this.forget(id);
 				return json({ deleted: id });
+			}
+			if (path === "/admin/hide") {
+				if (sql.exec("SELECT account FROM hidden WHERE account = ?", id).toArray().length) {
+					sql.exec("DELETE FROM hidden WHERE account = ?", id);
+					return json({ account: id, hidden: false });
+				}
+				sql.exec("INSERT INTO hidden (account) VALUES (?)", id);
+				return json({ account: id, hidden: true });
 			}
 		}
 
@@ -313,6 +430,46 @@ export class Accounts extends DurableObject {
 		}
 		if (path === "/link" && method === "POST") {
 			return json(this.newLink(account, now));
+		}
+		const sc = path.match(/^\/score\/([a-z0-9-]{1,32})(\/forget)?$/);
+		if (sc && method === "POST") {
+			const game = sc[1];
+			const pid = String((data && data.pid) || "");
+			if (!/^[A-Za-z0-9_-]{4,40}$/.test(pid)) {
+				return json({ error: "ongeldig profiel" }, 400);
+			}
+			if (sc[2]) {
+				sql.exec("DELETE FROM scores WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
+				return json({ ok: true });
+			}
+			const level = String(data.level || "");
+			const ms = Math.round(Number(data.ms));
+			const min = (GAMES[game] || {})[level];
+			if (!min) {
+				return json({ error: "onbekend level" }, 404);
+			}
+			if (!Number.isFinite(ms) || ms < min * 1000 || ms > 3600 * 1000) {
+				return json({ error: "onmogelijke tijd" }, 400);
+			}
+			if (hits("score", 60 * 60 * 1000) >= SCORES_PER_HOUR) {
+				return json({ error: "te veel tijden, probeer het later" }, 429);
+			}
+			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'score', ?)", ip, now);
+			const name = String(data.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 16);
+			const num = Math.max(0, Math.min(99, Math.round(Number(data.num) || 0)));
+			for (const period of ["all", isoWeek(now)]) {
+				const cur = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = ?",
+					account, pid, game, level, period).toArray()[0];
+				if (!cur || ms < cur.ms) {
+					sql.exec("INSERT OR REPLACE INTO scores (account, pid, game, level, period, ms, name, num, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+						account, pid, game, level, period, ms, name, num, now);
+				}
+			}
+			// naam en startnummer gelden voor alle tijden van dit profiel
+			sql.exec("UPDATE scores SET name = ?, num = ? WHERE account = ? AND pid = ? AND game = ?", name, num, account, pid, game);
+			// oude weken opruimen (na een half jaar)
+			sql.exec("DELETE FROM scores WHERE period != 'all' AND t < ?", now - 183 * 24 * 3600 * 1000);
+			return json({ ok: true, blocked: !!name && blockedName(name, this.extraWords()) });
 		}
 		const m = path.match(/^\/save\/([a-z0-9-]{1,32})$/);
 		if (m) {
@@ -375,12 +532,16 @@ export class Accounts extends DurableObject {
 				.map((r) => ({ linked: iso(r.created), stored: "alleen een hash van het Google-id" })),
 			saves: sql.exec("SELECT game, rev, updated, data FROM saves WHERE account = ?", id).toArray()
 				.map((r) => ({ game: r.game, version: r.rev, updated: iso(r.updated), data: JSON.parse(r.data) })),
+			leaderboard: sql.exec("SELECT game, level, period, pid, ms, name, num, t FROM scores WHERE account = ? ORDER BY game, level, period", id).toArray()
+				.map((r) => ({ game: r.game, level: r.level, period: r.period, profile: r.pid, time_ms: r.ms,
+					name: r.name || "(anoniem)", number: r.num, set: iso(r.t) })),
+			names_hidden: sql.exec("SELECT account FROM hidden WHERE account = ?", id).toArray().length > 0,
 		};
 	}
 
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links", "identities"]) {
+		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);

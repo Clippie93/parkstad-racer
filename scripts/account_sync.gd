@@ -127,6 +127,7 @@ func is_off() -> bool:
 
 func turn_on() -> void:
 	game._cfg.set_value(SEC, "off", false)
+	game._cfg.set_value(SEC, "sent", {})
 	game._cfg.set_value(SEC, "token", "")
 	game._cfg.set_value(SEC, "id", "")
 	game._cfg.set_value(SEC, "google", false)
@@ -171,10 +172,12 @@ func sync() -> void:
 		var server_doc := _clean_doc(r["body"].get("data"))
 		var merged := merge(server_doc)
 		if rev > 0 and _same(merged, server_doc):
+			await _send_scores(merged["deleted"])
 			_done(merged)
 			return
 		var p: Dictionary = await _call(HTTPClient.METHOD_PUT, "/save/" + GAME, {"rev": rev, "data": merged})
 		if p["status"] == 200:
+			await _send_scores(merged["deleted"])
 			_done(merged)
 			return
 		if p["status"] != 409:
@@ -193,6 +196,74 @@ func _done(doc: Dictionary) -> void:
 	if _again:
 		_again = false
 		_wait = DELAY
+
+# ---------------------------------------------------------------- ranglijst
+
+# Naam waarmee profiel i in de ranglijst staat ("" = anoniem).
+func board_name(i: int) -> String:
+	return "" if game.board_anon(i) else game.profile_name(i)
+
+# Beste tijd van profiel i op een level, over alle moeilijkheden, in ms (0: nog niet gereden).
+func best_ms(i: int, id: String) -> int:
+	var best := 0.0
+	for d in range(game.DIFFICULTIES.size()):
+		var t: float = game.best_time(id, d, i)
+		if t > 0.0 and (best <= 0.0 or t < best):
+			best = t
+	return roundi(best * 1000.0)
+
+# Stond de naam van dit profiel op de bloklijst (dan staat het er anoniem in)?
+func name_blocked(i: int) -> bool:
+	return (game._cfg.get_value(SEC, "blocked", {}) as Dictionary).has(pid(i))
+
+# Stuurt beste tijden (en naam/startnummer) die de server nog niet zo heeft; wist de tijden
+# van gewiste profielen. Wat lukt, onthoudt dit apparaat in "sent".
+func _send_scores(deleted: Array) -> void:
+	var sent: Dictionary = game._cfg.get_value(SEC, "sent", {})
+	var blocked: Dictionary = game._cfg.get_value(SEC, "blocked", {})
+	var before := JSON.stringify([sent, blocked])
+	for i in range(1, game.SLOTS + 1):
+		if not game.slot_exists(i) or pid(i) == "":
+			continue
+		var p := pid(i)
+		var name := board_name(i)
+		var num: int = game.race_number(i)
+		for lv in game.LEVELS:
+			if String(lv["script"]) == "":
+				continue
+			var id := String(lv["id"])
+			var ms := best_ms(i, id)
+			var key := "%d|%s|%d" % [ms, name, num]
+			if ms <= 0 or String(sent.get(p + "/" + id, "")) == key:
+				continue
+			var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + GAME, {"pid": p, "level": id, "ms": ms, "name": name, "num": num})
+			if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
+				break                      # later opnieuw
+			sent[p + "/" + id] = key       # ook bij 400/404: zinloos om steeds opnieuw te sturen
+			if r["status"] == 200 and typeof(r["body"]) == TYPE_DICTIONARY:
+				if bool(r["body"].get("blocked", false)):
+					blocked[p] = true
+				else:
+					blocked.erase(p)
+	for p in deleted:
+		if sent.has("-" + String(p)):
+			continue
+		var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + GAME + "/forget", {"pid": String(p)})
+		if r["status"] == 200 or r["status"] == 400:
+			sent["-" + String(p)] = true
+	if JSON.stringify([sent, blocked]) != before:
+		game._cfg.set_value(SEC, "sent", sent)
+		game._cfg.set_value(SEC, "blocked", blocked)
+		_store()
+
+# Ranglijst van een level: period "all" of "week". Geeft de JSON van de server ({total, week,
+# top, me}) of {} zonder verbinding.
+func board(level_id: String, period: String) -> Dictionary:
+	var path := "/board/%s/%s?period=%s&pid=%s" % [GAME, level_id, period, pid(game.slot).uri_encode()]
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, path)
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return {}
+	return r["body"]
 
 # ---------------------------------------------------------------- koppelen
 
@@ -233,6 +304,7 @@ func _switch(body: Dictionary) -> void:
 	game._cfg.set_value(SEC, "id", String(body["account"]))
 	game._cfg.set_value(SEC, "token", String(body["token"]))
 	game._cfg.set_value(SEC, "base", "")    # nieuw account: alles van hier komt erbij
+	game._cfg.set_value(SEC, "sent", {})    # en alle tijden opnieuw naar de ranglijst
 	_store()
 
 # ---------------------------------------------------------------- zelf inzien en wissen
