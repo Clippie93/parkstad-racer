@@ -245,13 +245,13 @@ func _choose_mode(i: int) -> void:
     title.size = Vector2(1280, 60)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     mode_layer.add_child(title)
-    var race := _mode_button("RACEN", "Tegen 7 tegenstanders, met\ncheckpoints, klok en prijzengeld", Vector2(85, 270), Color("b8322c"))
+    var race := _mode_button("RACEN", "Tegen 7 tegenstanders, met checkpoints, klok en prijzengeld", Vector2(85, 270), Color("b8322c"))
     race.pressed.connect(func(): Game.start_level(i, false))
     mode_layer.add_child(race)
-    var trial := _mode_button("TIJDRIT", "Alleen tegen de klok, zonder verkeer,\niedereen in dezelfde auto.\nVoor de online ranglijst", Vector2(465, 270), Color("1d4f9c"))
+    var trial := _mode_button("TIJDRIT", "Alleen tegen de klok, zonder verkeer, iedereen in dezelfde auto. Voor de online ranglijst", Vector2(465, 270), Color("1d4f9c"))
     trial.pressed.connect(func(): Game.start_level(i, false, true))
     mode_layer.add_child(trial)
-    var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden,\nzonder klok of tegenstanders", Vector2(845, 270), Color("2e7d4f"))
+    var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden, zonder klok of tegenstanders", Vector2(845, 270), Color("2e7d4f"))
     ride.pressed.connect(func(): Game.start_level(i, true))
     mode_layer.add_child(ride)
     var back := Button.new()
@@ -500,17 +500,25 @@ func _mode_button(title: String, text: String, at: Vector2, color: Color) -> But
         if st == "focus":
             sb.draw_center = false
         b.add_theme_stylebox_override(st, sb)
+    var pad := MarginContainer.new()
+    pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+    for side in ["left", "right"]:
+        pad.add_theme_constant_override("margin_" + side, 30)
+    for side in ["top", "bottom"]:
+        pad.add_theme_constant_override("margin_" + side, 20)
+    pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    b.add_child(pad)
     var box := VBoxContainer.new()
-    box.set_anchors_preset(Control.PRESET_FULL_RECT)
     box.alignment = BoxContainer.ALIGNMENT_CENTER
     box.add_theme_constant_override("separation", 14)
     box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    b.add_child(box)
+    pad.add_child(box)
     var t := _label(title, 42, Color.WHITE)
     t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     box.add_child(t)
     var d := _label(text, 19, Color(1, 1, 1, 0.85))
     d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     box.add_child(d)
     return b
 
