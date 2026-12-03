@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.5.1 (3-12)
+- Ranglijst is een eigen tab (tussen Racen en Multiplayer): kies de stad en aller tijden of deze week, en zet daar ook meteen anoniem of met naam aan. De knop bij de stad is weg.
+
 ## v1.5 (3-12)
 - Online ranglijst per stad: top 10 aller tijden en van deze week, met je eigen plek (ook buiten de top 10). Tik op een stad > Ranglijst.
 - Beste tijden gaan vanzelf naar de ranglijst (met online opslaan aan), over alle niveaus; ook records van vóór deze versie.
