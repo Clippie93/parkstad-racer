@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## v1.6.1 (3-12)
+- Tijdrit is overal één ronde. Oude tijdrittijden (2 of 3 ronden) zijn gewist, ook je eigen records.
+- In de tijdrit geen fietsers en geen verkeer op de zijweg van kruisingen meer.
+- Na een tijdrit op Ranglijst tikken: je nieuwe tijd staat er meteen in (de lijst wacht tot de tijd verstuurd is).
+- Knoppen Racen / Tijdrit / Vrij rijden met meer ruimte rond de tekst.
+
 ## v1.6 (3-12)
 - Nieuwe modus Tijdrit (naast Racen en Vrij rijden): alleen tegen de klok, zonder tegenstanders, verkeer of politie en zonder tijdslimiet. Iedereen rijdt in de John Hatchback zonder upgrades, dus de tijden zijn eerlijk te vergelijken. Geen geld of medailles.
 - Tussentijden: bij elk checkpoint zie je groen of rood hoeveel je voor of achter ligt op de speler net boven je in de ranglijst, of op je eigen record. Na de finish zie je of je die speler voorbij bent.
