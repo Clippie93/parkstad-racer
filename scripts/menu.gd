@@ -1390,10 +1390,13 @@ func _help_page() -> Control:
     help_box.add_theme_constant_override("separation", 36)
     help_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
     page.add_child(help_box)
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", 40)
+    # twee kolommen, twee rijen: past op het scherm, en naar beneden scrollen kan
+    var row := GridContainer.new()
+    row.columns = 2
+    row.add_theme_constant_override("h_separation", 60)
+    row.add_theme_constant_override("v_separation", 36)
     help_box.add_child(row)
-    var w := (LIST_W - 2.0 * 40.0) / 3.0
+    var w := (LIST_W - 60.0) / 2.0
     for c in cols:
         var col := VBoxContainer.new()
         col.custom_minimum_size = Vector2(w, 0)
