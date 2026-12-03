@@ -292,9 +292,10 @@ func player_name() -> String:
 func race_number(i: int = -1) -> int:
     return clampi(int(_cfg.get_value(_sec("profile", i), "number", 1)), 0, 99)
 
-# In de online ranglijst met profielnaam of anoniem (per profiel, synct mee).
+# In de online ranglijst met profielnaam of anoniem (per profiel, synct mee). Standaard
+# anoniem: een (kinder)naam komt pas in de openbare lijst als de speler dat zelf kiest.
 func board_anon(i: int = -1) -> bool:
-    return bool(_cfg.get_value(_sec("profile", i), "board_anon", false))
+    return bool(_cfg.get_value(_sec("profile", i), "board_anon", true))
 
 func set_board_anon(v: bool, i: int = -1) -> void:
     if slot_exists(slot if i == -1 else i):

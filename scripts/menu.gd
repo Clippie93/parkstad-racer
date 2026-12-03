@@ -356,7 +356,9 @@ func _show_board(i: int, period: String) -> void:
             foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
     else:
         foot = ("Je staat deze week %de van %d" if period == "week" else "Je staat %de van %d") % [int(me_data["rank"]), int(data.get("total", 0))]
-    if Game.account.name_blocked(Game.slot):
+    if Game.board_anon():
+        foot += "   ·   Je staat er anoniem in. Met je naam erin? Profiel > Ranglijst: met naam."
+    elif Game.account.name_blocked(Game.slot):
         foot += "   ·   Je naam mag niet in de ranglijst: je staat er anoniem in."
     var f := _board_note(foot)
     f.add_theme_font_size_override("font_size", 16)
