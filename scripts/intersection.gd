@@ -173,6 +173,8 @@ func _lights() -> void:
 		_head("side", base + Vector3(sx * 0.2, 3.0, 0), sx * PI * 0.5)
 
 func _cross_traffic() -> void:
+	if race != null and bool(race.get("trial")):
+		return                    # tijdrit: geen verkeer op de zijweg
 	var colors := [Color("8c9196"), Color("2f5d8a"), Color("e8e6e0"), Color("a33a2f")]
 	for i in range(2):
 		var c := TrafficCar.new()

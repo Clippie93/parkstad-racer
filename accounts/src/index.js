@@ -169,9 +169,9 @@ async function google(request, env, box, url) {
 // Levels met de kortst mogelijke tijd in seconden (ruim onder de ideale rit): wat sneller
 // is, kan niet en telt niet mee. Onbekende levels ook niet.
 const GAMES = {
-	// Parkstad Racer, tijdrit (iedereen in de John Hatchback zonder upgrades)
-	"parkstad-tijdrit": { heerlen: 110, kerkrade: 97, landgraaf: 119, brunssum: 102, simpelveld: 125,
-		voerendaal: 100, beekdaelen: 99, finale: 92 },
+	// Parkstad Racer, tijdrit (één ronde, iedereen in de John Hatchback zonder upgrades)
+	"parkstad-tijdrit": { heerlen: 55, kerkrade: 49, landgraaf: 40, brunssum: 35, simpelveld: 42,
+		voerendaal: 34, beekdaelen: 34, finale: 31 },
 	// Parkstad Racer, race tegen de anderen (eigen auto met upgrades: ruimere ondergrens)
 	"parkstad-race": { heerlen: 92, kerkrade: 81, landgraaf: 100, brunssum: 86, simpelveld: 104,
 		voerendaal: 84, beekdaelen: 83, finale: 77 },
@@ -255,6 +255,13 @@ export class Accounts extends DurableObject {
 		// v1.5 hield racetijden bij (met tegenstanders, verkeer en eigen auto); de ranglijst
 		// is nu alleen voor tijdritten
 		sql.exec("DELETE FROM scores WHERE game = 'parkstad'");
+		// v1.6 reed tijdritten over 2 of 3 ronden, vanaf 1.6.1 is het overal één ronde:
+		// de oude tijden eenmalig weg
+		sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)");
+		if (sql.exec("SELECT v FROM meta WHERE k = 'tijdrit_1ronde'").toArray().length === 0) {
+			sql.exec("DELETE FROM scores WHERE game = 'parkstad-tijdrit'");
+			sql.exec("INSERT INTO meta (k, v) VALUES ('tijdrit_1ronde', '1')");
+		}
 	}
 
 	extraWords() {

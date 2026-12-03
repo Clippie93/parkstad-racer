@@ -284,11 +284,29 @@ func _send_scores(deleted: Array) -> void:
 # Ranglijst van een level: period "all" of "week". Geeft de JSON van de server ({total, week,
 # top, me}) of {} zonder verbinding.
 func board(level_id: String, period: String, race := false) -> Dictionary:
+	await _flush()
 	var path := "/board/%s/%s?period=%s&pid=%s" % [RACE_BOARD if race else BOARD, level_id, period, pid(game.slot).uri_encode()]
 	var r: Dictionary = await _call(HTTPClient.METHOD_GET, path)
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 		return {}
 	return r["body"]
+
+# Wacht (hooguit 10 s) tot nieuwe tijden verstuurd zijn, zodat een net gereden tijd er al in staat.
+func _flush() -> void:
+	if not enabled or is_off():
+		return
+	var t0 := Time.get_ticks_msec()
+	var tries := 0
+	while Time.get_ticks_msec() - t0 < 10000:
+		if not busy and _wait >= 0.0:
+			if tries >= 2:
+				return                # geen verbinding: niet blijven proberen
+			tries += 1
+			_wait = -1.0
+			sync()
+		if not busy and _wait < 0.0:
+			return
+		await get_tree().process_frame
 
 # Tijdrit: tegen wie rijd je ({target: {rank, name, num, ms, splits}, me: {ms, splits}}), of
 # {} zonder verbinding (of als online opslaan uit staat).
@@ -526,7 +544,7 @@ static func merge_key(sec: String, key: String, l, s, b):
 		return var_to_str(out)
 	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades":
 		return l if s == null or (l != null and _num(l) > _num(s)) else s
-	if sec == "best" or sec == "trial":
+	if sec == "best" or sec == "trial" or sec == "trial1":
 		var lt := _num(l)
 		var st := _num(s)
 		if lt <= 0.0:

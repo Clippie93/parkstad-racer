@@ -682,7 +682,7 @@ func _checkpoints() -> void:
 		cp_bonus.append(ceilf(leg * LIMIT_FACTOR * DIFF_LIMIT[Game.difficulty()] + (4.0 if i == 0 else 1.0)))
 		prev = cp_s[i]
 	time_left = cp_bonus[0]
-	laps = int(level.laps)
+	laps = 1 if trial else int(level.laps)   # tijdrit: overal één ronde
 	ideal_time = _leg_time(START_S, cp_s[count - 1]) + LAUNCH
 	if laps > 1:
 		# van de finishlijn rond naar het eerste checkpoint

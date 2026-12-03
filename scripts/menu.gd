@@ -248,7 +248,7 @@ func _choose_mode(i: int) -> void:
     var race := _mode_button("RACEN", "Tegen 7 tegenstanders, met checkpoints, klok en prijzengeld", Vector2(85, 270), Color("b8322c"))
     race.pressed.connect(func(): Game.start_level(i, false))
     mode_layer.add_child(race)
-    var trial := _mode_button("TIJDRIT", "Alleen tegen de klok, zonder verkeer, iedereen in dezelfde auto. Voor de online ranglijst", Vector2(465, 270), Color("1d4f9c"))
+    var trial := _mode_button("TIJDRIT", "Eén ronde tegen de klok, zonder verkeer, iedereen in dezelfde auto. Voor de online ranglijst", Vector2(465, 270), Color("1d4f9c"))
     trial.pressed.connect(func(): Game.start_level(i, false, true))
     mode_layer.add_child(trial)
     var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden, zonder klok of tegenstanders", Vector2(845, 270), Color("2e7d4f"))
@@ -1381,7 +1381,7 @@ func _help_page() -> Control:
     var cols := [
         ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden, boete en tijdverlies.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
-        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: alleen jij tegen de klok, zonder tegenstanders, verkeer of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
+        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: één ronde, alleen jij tegen de klok, zonder tegenstanders, verkeer, fietsers of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
         ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nFietser, scooter of motorrijder geraakt: -8 s.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
     ]
     help_box = VBoxContainer.new()

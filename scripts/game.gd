@@ -600,7 +600,7 @@ func _mark_deleted(i: int) -> void:
 # In de browser (webexport) schrijft Godot user:// naar de IndexedDB van de site, dus dit
 # bestand blijft daar ook gewoon bewaard.
 const SLOTS := 3
-const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo"]
+const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo", "trial1", "trialsplit1"]
 var slot := 1
 
 func _sec(name: String, i: int = -1) -> String:
@@ -762,20 +762,20 @@ func best_medal_any(id: String, i: int = -1) -> int:
 # Tijdrit: beste tijd per level (los van de moeilijkheid: er zijn geen tegenstanders). Gaat
 # naar de online ranglijst. Geeft true terug als dit een nieuw record is.
 func best_trial(id: String, i: int = -1) -> float:
-    return float(_cfg.get_value(_sec("trial", i), id, 0.0))
+    return float(_cfg.get_value(_sec("trial1", i), id, 0.0))
 
 # splits: tussentijden (s) bij elk checkpoint van die rit, om later tegen te rijden.
 func record_trial(id: String, time: float, splits: Array = []) -> bool:
     var old: float = best_trial(id)
     var record: bool = old <= 0.0 or time < old
     if record:
-        _cfg.set_value(_sec("trial"), id, time)
-        _cfg.set_value(_sec("trialsplit"), id, splits)
+        _cfg.set_value(_sec("trial1"), id, time)
+        _cfg.set_value(_sec("trialsplit1"), id, splits)
     _save()
     return record
 
 func trial_splits(id: String, i: int = -1) -> Array:
-    var a = _cfg.get_value(_sec("trialsplit", i), id, [])
+    var a = _cfg.get_value(_sec("trialsplit1", i), id, [])
     return a if typeof(a) == TYPE_ARRAY else []
 
 # Hoe de beste racetijd (over alle niveaus) gereden is: "<niveau>|<auto-id>" (voor de ranglijst).

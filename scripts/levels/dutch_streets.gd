@@ -154,9 +154,8 @@ func _cyclists() -> void:
     var shirts := [Color("d23c3c"), Color("2f5d8a"), Color("f2c230"), Color("3f6b45"), Color("e8e6e0"), Color("7a3fa0"), Color("e07b28")]
     var bikes := [Color("1f1f1f"), Color("2c4a6e"), Color("8a1f1f"), Color("dcdcdc")]
     var n: int = int(r.length / 180.0)
+    var calm: bool = race_node != null and bool(race_node.get("trial"))   # tijdrit: geen fietsers
     for i in range(n):
-        var c := Cyclist.new()
-        lv.add_child(c)
         var side: float = 1.0 if i % 2 == 0 else -1.0
         var at: float = r.length * (float(i) + rng.randf() * 0.5) / float(n)
         # soort fietser: buiten de bebouwde kom vaker een wielrenner (Limburgs heuvelland)
@@ -179,6 +178,10 @@ func _cyclists() -> void:
             v = rng.randf_range(7.5, 9.5)   # met motor, en meestal te hard
             shirt = [Color("1d1e21"), Color("3b3e44"), Color("8a8d92"), Color("e9e7e2"), Color("3d4a2f"), Color("6b5844")][rng.randi_range(0, 5)]
             bike = [Color("17181a"), Color("17181a"), Color("4a5236"), Color("c9b896"), Color("e8e8e4"), Color("2b3d5a")][rng.randi_range(0, 5)]
+        if calm:
+            continue
+        var c := Cyclist.new()
+        lv.add_child(c)
         c.setup(lv, at, v, side, shirt, bike, kind, i + int(lv.seed_value) * 31)
 
 # ---------------------------------------------------------------- kruisingen
