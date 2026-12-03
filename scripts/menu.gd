@@ -25,6 +25,7 @@ var race_page: Control
 var help_page: Control
 var settings_page: Control
 var profile_page: Control
+var board_page: Control
 var together_page: Control
 var together_status: Label
 var together_players: Label
@@ -58,6 +59,8 @@ func _ready() -> void:
     add_child(settings_page)
     profile_page = _profile_page()
     add_child(profile_page)
+    board_page = _board_page()
+    add_child(board_page)
     together_page = _together_page()
     add_child(together_page)
     Game.play_menu_music()
@@ -80,6 +83,9 @@ func _show(id: String) -> void:
     settings_page.visible = id == "settings"
     profile_page.visible = id == "profile"
     together_page.visible = id == "together"
+    board_page.visible = id == "board"
+    if id == "board":
+        _load_board()
     if id == "together":
         _refresh_together()
     if id == "race" and first_level != null:
@@ -97,7 +103,7 @@ func _fit_page(id: String) -> void:
     await get_tree().process_frame
     if Game.menu_tab != id:
         return
-    var page: Control = {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page}.get(id, null)
+    var page: Control = {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page, "board": board_page}.get(id, null)
     if page == null:
         return
     var bottom := 0.0
@@ -245,91 +251,117 @@ func _choose_mode(i: int) -> void:
     var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden,\nzonder klok of tegenstanders", Vector2(660, 270), Color("2e7d4f"))
     ride.pressed.connect(func(): Game.start_level(i, true))
     mode_layer.add_child(ride)
-    var board := Button.new()
-    board.text = "Ranglijst"
-    board.add_theme_font_size_override("font_size", 24)
-    board.position = Vector2(420, 520)
-    board.size = Vector2(200, 56)
-    board.pressed.connect(func():
-        Sfx.play(self, "click", -8.0)
-        _show_board(i, "all"))
-    mode_layer.add_child(board)
     var back := Button.new()
     back.text = "Terug"
     back.add_theme_font_size_override("font_size", 24)
-    back.position = Vector2(660, 520)
+    back.position = Vector2(540, 520)
     back.size = Vector2(200, 56)
     back.pressed.connect(_close_mode)
     mode_layer.add_child(back)
     race.focus_neighbor_right = ride.get_path()
     ride.focus_neighbor_left = race.get_path()
-    race.focus_neighbor_bottom = board.get_path()
-    ride.focus_neighbor_bottom = back.get_path()
-    board.focus_neighbor_right = back.get_path()
-    back.focus_neighbor_left = board.get_path()
     race.call_deferred("grab_focus")
 
-# Online ranglijst van een level: top 10 aller tijden of van deze week, en je eigen plek
-# (met het profiel dat nu in gebruik is). Haalt de lijst op bij de accountserver.
+# Tab Ranglijst: per stad de top 10 aller tijden of van deze week en je eigen plek (met het
+# profiel dat nu in gebruik is), opgehaald bij de accountserver. Bovenin kies je de stad,
+# daaronder de periode en of je zelf met naam of anoniem in de lijst staat.
+var board_level := 0
+var board_period := "all"
+var _board_list: VBoxContainer
+var _board_city: Array = []      # [knop, levelnummer]
+var _board_tabs: Array = []      # [knop, periode]
+var _board_anon: Button
 var _board_req := 0
-func _show_board(i: int, period: String) -> void:
-    _close_mode()
-    var info: Dictionary = Game.LEVELS[i]
-    var id := String(info["id"])
-    mode_layer = Control.new()
-    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-    add_child(mode_layer)
-    var layer := mode_layer
-    var dim := ColorRect.new()
-    dim.color = Color(0.03, 0.05, 0.08, 0.96)
-    dim.position = Vector2(-3000, -3000)
-    dim.size = Vector2(7280, 6720)
-    dim.gui_input.connect(func(e):
-        if e is InputEventMouseButton and e.pressed:
-            _close_mode())
-    layer.add_child(dim)
-    var title := _label("%s  -  RANGLIJST" % String(info["name"]).to_upper(), 40, Color("f3df68"))
-    title.position = Vector2(0, 92)
-    title.size = Vector2(1280, 50)
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    layer.add_child(title)
-    var tabs_box := HBoxContainer.new()
-    tabs_box.position = Vector2(390, 150)
-    tabs_box.size = Vector2(500, 44)
-    tabs_box.alignment = BoxContainer.ALIGNMENT_CENTER
-    tabs_box.add_theme_constant_override("separation", 12)
-    layer.add_child(tabs_box)
-    var first: Button = null
+
+func _board_page() -> Control:
+    var page := Control.new()
+    page.set_anchors_preset(Control.PRESET_FULL_RECT)
+    page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var cities := HBoxContainer.new()
+    cities.position = Vector2(LIST_X, Header.CONTENT_Y)
+    cities.add_theme_constant_override("separation", 8)
+    page.add_child(cities)
+    for i in range(Game.LEVELS.size()):
+        if not Game.is_built(i):
+            continue
+        var finale: bool = i == Game.LEVELS.size() - 1
+        var b := _card_button("Parkstad" if finale else String(Game.LEVELS[i]["name"]), func():
+            board_level = i
+            _load_board())
+        b.custom_minimum_size = Vector2(137, 44)
+        _board_toggle_look(b)
+        cities.add_child(b)
+        _board_city.append([b, i])
+    var row := HBoxContainer.new()
+    row.position = Vector2(LIST_X, Header.CONTENT_Y + 56.0)
+    row.add_theme_constant_override("separation", 8)
+    page.add_child(row)
     for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
-        var t := _card_button(String(pr[1]), func(): _show_board(i, String(pr[0])))
-        t.custom_minimum_size.x = 200
-        t.toggle_mode = true
-        t.button_pressed = period == pr[0]
-        tabs_box.add_child(t)
-        if period == pr[0]:
-            first = t
-    var list := VBoxContainer.new()
-    list.position = Vector2(290, 212)
-    list.size = Vector2(700, 0)
-    list.add_theme_constant_override("separation", 2)
-    layer.add_child(list)
-    var wait := _label("Ranglijst ophalen...", 20, Color("8d96a0"))
-    wait.custom_minimum_size = Vector2(700, 0)
-    wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        var t := _card_button(String(pr[1]), func():
+            board_period = String(pr[0])
+            _load_board())
+        t.custom_minimum_size.x = 180
+        _board_toggle_look(t)
+        row.add_child(t)
+        _board_tabs.append([t, String(pr[0])])
+    _board_anon = _card_button("", _toggle_board_anon)
+    _board_anon.custom_minimum_size = Vector2(420, 44)
+    _board_anon.position = Vector2(LIST_X + LIST_W - 420.0, Header.CONTENT_Y + 56.0)
+    page.add_child(_board_anon)
+    _board_list = VBoxContainer.new()
+    _board_list.position = Vector2(LIST_X + 130.0, Header.CONTENT_Y + 118.0)
+    _board_list.size = Vector2(900, 0)
+    _board_list.add_theme_constant_override("separation", 2)
+    page.add_child(_board_list)
+    return page
+
+# Gekozen stad of periode: geel met donkere letters, zoals de actieve tab.
+func _board_toggle_look(b: Button) -> void:
+    b.toggle_mode = true
+    for st in ["pressed", "hover_pressed"]:
+        var sb := StyleBoxFlat.new()
+        sb.bg_color = Color("f3df68")
+        sb.set_corner_radius_all(6)
+        b.add_theme_stylebox_override(st, sb)
+    b.add_theme_color_override("font_pressed_color", Color("101722"))
+    b.add_theme_color_override("font_hover_pressed_color", Color("101722"))
+
+func _toggle_board_anon() -> void:
+    Game.set_board_anon(not Game.board_anon())
+    _update_board_anon()
+    # meteen syncen, dan de lijst opnieuw ophalen (met de nieuwe naam)
+    Game.account.sync()
+    while Game.account.busy:
+        await get_tree().process_frame
+    if Game.menu_tab == "board":
+        _load_board()
+
+func _update_board_anon() -> void:
+    if Game.board_anon():
+        _board_anon.text = "Ik sta erin: anoniem  (tik: met naam)"
+    else:
+        _board_anon.text = "Ik sta erin als %s  (tik: anoniem)" % Game.profile_name()
+
+func _load_board() -> void:
+    if board_page == null:
+        return
+    if not Game.is_built(board_level):
+        board_level = 0
+    for c in _board_city:
+        c[0].button_pressed = c[1] == board_level
+    for t in _board_tabs:
+        t[0].button_pressed = t[1] == board_period
+    _update_board_anon()
+    var list := _board_list
+    for c in list.get_children():
+        c.queue_free()
+    var wait := _board_note("Ranglijst ophalen...")
     list.add_child(wait)
-    var back := Button.new()
-    back.text = "Terug"
-    back.add_theme_font_size_override("font_size", 24)
-    back.position = Vector2(540, 610)
-    back.size = Vector2(200, 56)
-    back.pressed.connect(func(): _choose_mode(i))
-    layer.add_child(back)
-    if first != null:
-        first.call_deferred("grab_focus")
     _board_req += 1
     var req := _board_req
-    var data: Dictionary = await Game.account.board(id, period)
-    if req != _board_req or not is_instance_valid(layer) or not is_instance_valid(list):
+    var period := board_period
+    var data: Dictionary = await Game.account.board(String(Game.LEVELS[board_level]["id"]), period)
+    if req != _board_req or not is_instance_valid(list):
         return
     wait.queue_free()
     if data.is_empty():
@@ -346,27 +378,27 @@ func _show_board(i: int, period: String) -> void:
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()
-        gap.custom_minimum_size = Vector2(0, 10)
+        gap.custom_minimum_size = Vector2(0, 8)
         list.add_child(gap)
         list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true))
     var foot := ""
     if typeof(me_data) != TYPE_DICTIONARY:
-        foot = "Jij staat er nog niet in: rijd een race en je tijd komt er vanzelf bij (met online opslaan aan)."
+        foot = "Jij staat er nog niet in: rijd een race en je tijd komt er vanzelf bij."
         if not Game.account.enabled or Game.account.is_off():
             foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
     else:
         foot = ("Je staat deze week %de van %d" if period == "week" else "Je staat %de van %d") % [int(me_data["rank"]), int(data.get("total", 0))]
-    if Game.board_anon():
-        foot += "   ·   Je staat er anoniem in. Met je naam erin? Profiel > Ranglijst: met naam."
-    elif Game.account.name_blocked(Game.slot):
+    if not Game.board_anon() and Game.account.name_blocked(Game.slot):
         foot += "   ·   Je naam mag niet in de ranglijst: je staat er anoniem in."
     var f := _board_note(foot)
     f.add_theme_font_size_override("font_size", 16)
     list.add_child(f)
+    if scroll != null and Game.menu_tab == "board":
+        _fit_page.call_deferred("board")
 
 func _board_note(text: String) -> Label:
     var l := _label(text, 20, Color("8d96a0"))
-    l.custom_minimum_size = Vector2(700, 0)
+    l.custom_minimum_size = Vector2(900, 0)
     l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     return l
@@ -379,7 +411,7 @@ func _board_row(rank: int, name: String, num: int, ms: int, me: bool) -> Control
     sb.content_margin_left = 16
     sb.content_margin_right = 16
     row.add_theme_stylebox_override("panel", sb)
-    row.custom_minimum_size = Vector2(700, 32)
+    row.custom_minimum_size = Vector2(900, 32)
     var h := HBoxContainer.new()
     h.add_theme_constant_override("separation", 14)
     row.add_child(h)
