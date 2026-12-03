@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## v1.5 (3-12)
+- Online ranglijst per stad: top 10 aller tijden en van deze week, met je eigen plek (ook buiten de top 10). Tik op een stad > Ranglijst.
+- Beste tijden gaan vanzelf naar de ranglijst (met online opslaan aan), over alle niveaus; ook records van vóór deze versie.
+- Per profiel kiezen: anoniem (standaard) of met naam en startnummer. Namen met grove woorden komen er anoniem in (bloklijst); Cliff kan woorden toevoegen en namen van een account verbergen met tools/account.sh.
+- Wis je een profiel of je account, dan verdwijnen ook de tijden. Privacypagina bijgewerkt.
+
 ## v1.4.4 (2-12)
 - Ondergrondse containers en bloembakken worden gezocht op lege plekken (geen huis of voortuin erachter), verspreid over de bebouwde kom. Containers staan nu in elk level met bebouwing (2 tot 6), ook weer in Simpelveld, en er zijn meer bloembakken.
 
