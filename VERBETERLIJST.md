@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.4.4 (2-12)
+- Ondergrondse containers en bloembakken worden gezocht op lege plekken (geen huis of voortuin erachter), verspreid over de bebouwde kom. Containers staan nu in elk level met bebouwing (2 tot 6), ook weer in Simpelveld, en er zijn meer bloembakken.
+
 ## v1.4.3 (2-12)
 - Omgereden verkeersborden en handwijzers: de paal valt nu mee om in plaats van te verdwijnen.
 - Snelheids- en voorrangsborden staan op de stoep aan de kant van het fietspad, niet meer in voortuinen of huizen.
