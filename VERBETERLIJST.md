@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## v1.6 (3-12)
+- Nieuwe modus Tijdrit (naast Racen en Vrij rijden): alleen tegen de klok, zonder tegenstanders, verkeer of politie en zonder tijdslimiet. Iedereen rijdt in de John Hatchback zonder upgrades, dus de tijden zijn eerlijk te vergelijken. Geen geld of medailles.
+- Tussentijden: bij elk checkpoint zie je groen of rood hoeveel je voor of achter ligt op de speler net boven je in de ranglijst, of op je eigen record. Na de finish zie je of je die speler voorbij bent.
+- Ranglijst met keuze Tijdrit of Race. Racetijden tonen ook het niveau en de auto. De oude ranglijsttijden zijn gewist.
+- Ranglijst-tab ingedeeld in groepjes met kopjes: stad, lijst, periode en jij in de lijst (anoniem of met naam).
+
 ## v1.5.1 (3-12)
 - Ranglijst is een eigen tab (tussen Racen en Multiplayer): kies de stad en aller tijden of deze week, en zet daar ook meteen anoniem of met naam aan. De knop bij de stad is weg.
 
