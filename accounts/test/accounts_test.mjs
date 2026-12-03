@@ -81,20 +81,20 @@ check(ex.body.account === z.body.account && ex.body.devices.length === 2 && ex.b
 check((await call("POST", "/delete", z.body.token)).body.deleted === z.body.account, "zelf wissen");
 check((await call("GET", "/me", z2.body.token)).status === 401, "ook het andere apparaat is eruit");
 // ranglijst
-const lvl = "/board/parkstad/heerlen";
+const lvl = "/board/parkstad-tijdrit/heerlen";
 const r1 = await call("POST", "/account");
 const r2 = await call("POST", "/account");
-check((await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 50000, name: "Snel" })).status === 400, "onmogelijke tijd");
-check((await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "nergens", ms: 150000, name: "X" })).status === 404, "onbekend level");
-check((await call("POST", "/score/parkstad", null, { pid: "pidA1", level: "heerlen", ms: 150000 })).status === 401, "insturen zonder token");
+check((await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 50000, name: "Snel" })).status === 400, "onmogelijke tijd");
+check((await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "nergens", ms: 150000, name: "X" })).status === 404, "onbekend level");
+check((await call("POST", "/score/parkstad-tijdrit", null, { pid: "pidA1", level: "heerlen", ms: 150000 })).status === 401, "insturen zonder token");
 const base = (await call("GET", lvl)).body.total;
-await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 190000, name: "Anna", num: 7 });
-await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 200000, name: "Anna", num: 7 });   // langzamer: telt niet
-await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 180000, name: "Anna", num: 7 });
-await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA2", level: "heerlen", ms: 111000, name: "", num: 3 });    // anoniem
-const bl = await call("POST", "/score/parkstad", r2.body.token, { pid: "pidB1", level: "heerlen", ms: 112000, name: "K4nk3r Kees", num: 1 });
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 190000, name: "Anna", num: 7 });
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 200000, name: "Anna", num: 7 });   // langzamer: telt niet
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 180000, name: "Anna", num: 7 });
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA2", level: "heerlen", ms: 111000, name: "", num: 3 });    // anoniem
+const bl = await call("POST", "/score/parkstad-tijdrit", r2.body.token, { pid: "pidB1", level: "heerlen", ms: 112000, name: "K4nk3r Kees", num: 1 });
 check(bl.body.ok && bl.body.blocked === true, "naam op de bloklijst");
-check((await call("POST", "/score/parkstad", r2.body.token, { pid: "pidB2", level: "heerlen", ms: 300000, name: "Margreet", num: 2 })).body.blocked === false, "Margreet mag");
+check((await call("POST", "/score/parkstad-tijdrit", r2.body.token, { pid: "pidB2", level: "heerlen", ms: 300000, name: "Margreet", num: 2 })).body.blocked === false, "Margreet mag");
 let bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
 check(bd.body.total === base + 4, "vier profielen in de lijst");
 const mine = bd.body.top.find((x) => x.me);
@@ -103,11 +103,11 @@ check(bd.body.top.some((x) => x.ms === 112000 && x.name === ""), "geblokte naam 
 check(bd.body.top.some((x) => x.ms === 111000 && x.name === ""), "anoniem blijft anoniem");
 bd = await call("GET", lvl + "?period=week&pid=pidA1", r1.body.token);
 check(bd.body.period === "week" && /^\d{4}-W\d{2}$/.test(bd.body.week) && bd.body.me.ms === 180000, "weeklijst");
-await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "kerkrade", ms: 150000, name: "Anna", num: 7 });
-await call("POST", "/score/parkstad", r1.body.token, { pid: "pidA1", level: "kerkrade", ms: 160000, name: "Annie", num: 8 });
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "kerkrade", ms: 150000, name: "Anna", num: 7 });
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "kerkrade", ms: 160000, name: "Annie", num: 8 });
 bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
 check(bd.body.top.find((x) => x.me).name === "Annie", "nieuwe naam geldt voor alle tijden");
-await call("POST", "/score/parkstad/forget", r1.body.token, { pid: "pidA1" });
+await call("POST", "/score/parkstad-tijdrit/forget", r1.body.token, { pid: "pidA1" });
 bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
 check(bd.body.me === null && bd.body.total === base + 3, "profiel gewist: tijden weg");
 const ADMIN = process.env.ADMIN_KEY;
@@ -117,7 +117,7 @@ if (ADMIN) {
 	check(bd.body.top.some((x) => x.ms === 300000 && x.name === ""), "eigen bloklijst-woord");
 	await call("POST", "/admin/blockword", ADMIN, { word: "margreet", remove: true });
 	await call("POST", "/admin/hide", ADMIN, { account: r2.body.account });
-	await call("POST", "/score/parkstad", r2.body.token, { pid: "pidB3", level: "heerlen", ms: 113000, name: "Bob", num: 4 });
+	await call("POST", "/score/parkstad-tijdrit", r2.body.token, { pid: "pidB3", level: "heerlen", ms: 113000, name: "Bob", num: 4 });
 	check((await call("GET", lvl)).body.top.some((x) => x.ms === 113000 && x.name === ""), "verborgen account anoniem");
 	const ex2 = await call("POST", "/admin/show", ADMIN, { account: r2.body.account });
 	check(ex2.body.leaderboard.length >= 2 && ex2.body.names_hidden === true, "inzage met ranglijst");

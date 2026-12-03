@@ -165,7 +165,8 @@ async function google(request, env, box, url) {
 // Levels met de kortst mogelijke tijd in seconden (ruim onder de ideale rit): wat sneller
 // is, kan niet en telt niet mee. Onbekende levels ook niet.
 const GAMES = {
-	parkstad: { heerlen: 110, kerkrade: 97, landgraaf: 119, brunssum: 102, simpelveld: 125,
+	// Parkstad Racer, tijdrit (iedereen in de John Hatchback zonder upgrades)
+	"parkstad-tijdrit": { heerlen: 110, kerkrade: 97, landgraaf: 119, brunssum: 102, simpelveld: 125,
 		voerendaal: 100, beekdaelen: 99, finale: 92 },
 };
 const SCORES_PER_HOUR = 300;     // insturen per IP per uur
@@ -239,6 +240,9 @@ export class Accounts extends DurableObject {
 		sql.exec("CREATE INDEX IF NOT EXISTS scores_board ON scores (game, level, period, ms)");
 		sql.exec("CREATE TABLE IF NOT EXISTS blockwords (word TEXT PRIMARY KEY)");
 		sql.exec("CREATE TABLE IF NOT EXISTS hidden (account TEXT PRIMARY KEY)");
+		// v1.5 hield racetijden bij (met tegenstanders, verkeer en eigen auto); de ranglijst
+		// is nu alleen voor tijdritten
+		sql.exec("DELETE FROM scores WHERE game = 'parkstad'");
 	}
 
 	extraWords() {

@@ -600,7 +600,7 @@ func _mark_deleted(i: int) -> void:
 # In de browser (webexport) schrijft Godot user:// naar de IndexedDB van de site, dus dit
 # bestand blijft daar ook gewoon bewaard.
 const SLOTS := 3
-const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings"]
+const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial"]
 var slot := 1
 
 func _sec(name: String, i: int = -1) -> String:
@@ -759,6 +759,19 @@ func best_medal_any(id: String, i: int = -1) -> int:
         m = maxi(m, best_medal(id, d, i))
     return m
 
+# Tijdrit: beste tijd per level (los van de moeilijkheid: er zijn geen tegenstanders). Gaat
+# naar de online ranglijst. Geeft true terug als dit een nieuw record is.
+func best_trial(id: String, i: int = -1) -> float:
+    return float(_cfg.get_value(_sec("trial", i), id, 0.0))
+
+func record_trial(id: String, time: float) -> bool:
+    var old: float = best_trial(id)
+    var record: bool = old <= 0.0 or time < old
+    if record:
+        _cfg.set_value(_sec("trial"), id, time)
+    _save()
+    return record
+
 # Geeft true terug als dit een nieuw record is (op de huidige moeilijkheid).
 func record_finish(id: String, time: float, medal: int) -> bool:
     var d: int = difficulty()
@@ -772,10 +785,13 @@ func record_finish(id: String, time: float, medal: int) -> bool:
     return record
 
 var free_ride := false   # vrij rijden: geen tegenstanders, checkpoints, klok of geld
+var time_trial := false  # tijdrit: alleen jij (John Hatchback, voor iedereen gelijk), wel checkpoints en klok
+var board_index := -1    # menu: de ranglijst opent op dit level (na een tijdrit)
 
-func start_level(i: int, free: bool = false) -> void:
+func start_level(i: int, free: bool = false, trial: bool = false) -> void:
     current_index = i
     free_ride = free
+    time_trial = trial and not free
     stop_music()
     get_tree().paused = false
     get_tree().change_scene_to_file(RACE_SCENE)

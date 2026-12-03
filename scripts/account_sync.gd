@@ -21,6 +21,7 @@ signal changed   # status veranderd (menu)
 signal merged    # er kwam iets binnen: profielen hier zijn veranderd
 
 const GAME := "parkstad"
+const BOARD := "parkstad-tijdrit"   # ranglijst: tijdritten (iedereen dezelfde auto)
 const DEFAULT_URL := "https://cliffwings-accounts.cliffwings.workers.dev"
 const SEC := "account"
 const DELAY := 3.0        # na een opslag even wachten (meerdere opslagen achter elkaar)
@@ -203,14 +204,9 @@ func _done(doc: Dictionary) -> void:
 func board_name(i: int) -> String:
 	return "" if game.board_anon(i) else game.profile_name(i)
 
-# Beste tijd van profiel i op een level, over alle moeilijkheden, in ms (0: nog niet gereden).
+# Beste tijdrit van profiel i op een level in ms (0: nog niet gereden).
 func best_ms(i: int, id: String) -> int:
-	var best := 0.0
-	for d in range(game.DIFFICULTIES.size()):
-		var t: float = game.best_time(id, d, i)
-		if t > 0.0 and (best <= 0.0 or t < best):
-			best = t
-	return roundi(best * 1000.0)
+	return roundi(game.best_trial(id, i) * 1000.0)
 
 # Stond de naam van dit profiel op de bloklijst (dan staat het er anoniem in)?
 func name_blocked(i: int) -> bool:
@@ -220,6 +216,9 @@ func name_blocked(i: int) -> bool:
 # van gewiste profielen. Wat lukt, onthoudt dit apparaat in "sent".
 func _send_scores(deleted: Array) -> void:
 	var sent: Dictionary = game._cfg.get_value(SEC, "sent", {})
+	if int(game._cfg.get_value(SEC, "sent_v", 0)) < 2:
+		sent = {}            # v1.5 stuurde racetijden; vanaf 1.6 tijdritten (andere ranglijst)
+		game._cfg.set_value(SEC, "sent_v", 2)
 	var blocked: Dictionary = game._cfg.get_value(SEC, "blocked", {})
 	var before := JSON.stringify([sent, blocked])
 	for i in range(1, game.SLOTS + 1):
@@ -236,7 +235,7 @@ func _send_scores(deleted: Array) -> void:
 			var key := "%d|%s|%d" % [ms, name, num]
 			if ms <= 0 or String(sent.get(p + "/" + id, "")) == key:
 				continue
-			var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + GAME, {"pid": p, "level": id, "ms": ms, "name": name, "num": num})
+			var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + BOARD, {"pid": p, "level": id, "ms": ms, "name": name, "num": num})
 			if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
 				break                      # later opnieuw
 			sent[p + "/" + id] = key       # ook bij 400/404: zinloos om steeds opnieuw te sturen
@@ -248,7 +247,7 @@ func _send_scores(deleted: Array) -> void:
 	for p in deleted:
 		if sent.has("-" + String(p)):
 			continue
-		var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + GAME + "/forget", {"pid": String(p)})
+		var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + BOARD + "/forget", {"pid": String(p)})
 		if r["status"] == 200 or r["status"] == 400:
 			sent["-" + String(p)] = true
 	if JSON.stringify([sent, blocked]) != before:
@@ -259,7 +258,7 @@ func _send_scores(deleted: Array) -> void:
 # Ranglijst van een level: period "all" of "week". Geeft de JSON van de server ({total, week,
 # top, me}) of {} zonder verbinding.
 func board(level_id: String, period: String) -> Dictionary:
-	var path := "/board/%s/%s?period=%s&pid=%s" % [GAME, level_id, period, pid(game.slot).uri_encode()]
+	var path := "/board/%s/%s?period=%s&pid=%s" % [BOARD, level_id, period, pid(game.slot).uri_encode()]
 	var r: Dictionary = await _call(HTTPClient.METHOD_GET, path)
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 		return {}
@@ -491,7 +490,7 @@ static func merge_key(sec: String, key: String, l, s, b):
 		return var_to_str(out)
 	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades":
 		return l if s == null or (l != null and _num(l) > _num(s)) else s
-	if sec == "best":
+	if sec == "best" or sec == "trial":
 		var lt := _num(l)
 		var st := _num(s)
 		if lt <= 0.0:

@@ -87,6 +87,7 @@ enum State { COUNTDOWN, RACING, FINISHED, TIME_UP }
 
 var level
 var free := false             # vrij rijden
+var trial := false            # tijdrit: alleen jij, geen verkeer of politie, geen tijdslimiet of geld
 var landmark_i := -1          # vrij rijden: laatst gepasseerde bezienswaardigheid
 var world: Node3D
 var car: ArcadeCar
@@ -168,6 +169,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ev_load_t0 = Time.get_ticks_msec()
 	free = Game.free_ride
+	trial = Game.time_trial and not free
 	var info: Dictionary = Game.current_level()
 	# laadscherm: eerst tonen, dan pas het level opbouwen (dat duurt op een telefoon even)
 	var screen := _loading_screen(String(info["name"]))
@@ -232,7 +234,7 @@ func _ready() -> void:
 	_ev_mark("klaar")
 	Game.races_opened += 1
 	_ev_nth = Game.races_opened
-	Game.web_stage("%s: %s" % ["vrij rijden" if free else "race", info["name"]])
+	Game.web_stage("%s: %s" % ["vrij rijden" if free else ("tijdrit" if trial else "race"), info["name"]])
 	if free:
 		state = State.RACING
 		car.controls_enabled = true
@@ -833,7 +835,7 @@ func _fall_check(delta: float) -> void:
 			d.car.reset_to_start()
 
 func _ev_mode() -> String:
-	return "free" if free else ("mp" if Game.mp_active() else "race")
+	return "free" if free else ("mp" if Game.mp_active() else ("trial" if trial else "race"))
 
 # Jouw auto uit de garage: model, kleur en rijwaarden inclusief upgrades.
 func _apply_player_car(c: ArcadeCar) -> void:
@@ -845,6 +847,16 @@ func _apply_player_car(c: ArcadeCar) -> void:
 	# je eigen startnummer (Profiel); samen racen zien de anderen het ook op jouw auto
 	c.race_number = Game.race_number()
 	c.offroad = float(info.get("offroad", 0.0))
+	if trial:
+		# tijdrit: voor iedereen dezelfde auto, de John Hatchback zonder upgrades (eerlijke
+		# ranglijst), in de lak die jij hem in de garage gaf
+		var j: Dictionary = Game.Catalog.car("john")
+		c.body_color = Game.car_paint("john")
+		c.car_style = String(j["style"])
+		c.stripe_color = j["stripe"]
+		c.offroad = 0.0
+		_apply_stats(c, j)
+		return
 	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
 		# samen racen met gelijke auto's: de John Hatchback zonder upgrades, in je eigen kleur
 		var john: Dictionary = Game.Catalog.car("john")
@@ -929,7 +941,7 @@ func _car() -> void:
 			car.add_child(CarAudio.new())
 			player_s = s
 			continue
-		if free:
+		if free or trial:
 			continue
 		# samen racen: de spelers staan vooraan; de host zet de lege plekken vol met
 		# tegenstanders van de computer (als dat in de kamer is gekozen) en stuurt ze door
@@ -983,7 +995,7 @@ const SLIP_RANGE := 45.0
 # snelheid werd berekend uit je eigen garage-auto: met gelijke auto's ging de John
 # Hatchback (166 km/u) achter iemand aan opeens 260.
 func _hard_slip() -> bool:
-	return Game.difficulty() == 2 and not free and not Game.mp_active()
+	return Game.difficulty() == 2 and not free and not trial and not Game.mp_active()
 func _slipstream(delta: float) -> void:
 	var racers: Array = [car]
 	for d in rivals:
@@ -1108,6 +1120,8 @@ func standings() -> Array:
 	return rows
 
 func _traffic() -> void:
+	if trial:
+		return        # tijdrit: geen verkeer (fietsers op het fietspad blijven)
 	var r = level.route
 	var end_s: float = level.traffic_end_s()
 	var rng := RandomNumberGenerator.new()
@@ -1269,7 +1283,7 @@ func _process(delta: float) -> void:
 				race_clock += e - elapsed
 				elapsed = e
 			_fall_check(delta)
-			if not Game.mp_active():
+			if not Game.mp_active() and not trial:
 				time_left -= delta
 				if time_left <= 0.0:
 					time_left = 0.0
@@ -1329,11 +1343,18 @@ func _on_checkpoint(body: Node3D, idx: int) -> void:
 			n.visible = true
 		time_left += lap_bonus
 		Sfx.play(self, "lap", -4.0)
+		if trial:
+			_big("%s\n%s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], Game.format_time(elapsed)], 1.8, Color("7be07b"))
+			return
 		_big("%s\n+%d s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], int(lap_bonus)], 1.8, Color("7be07b"))
 		return
 	var bonus: float = cp_bonus[next_cp]
 	Sfx.play(self, "checkpoint", -5.0)
 	time_left += bonus
+	if trial:
+		# tijdrit: geen extra tijd, wel je tussentijd
+		_big("%s\n%s" % [String(level.checkpoints[idx]["name"]), Game.format_time(elapsed)], 1.6, Color("f3df68"))
+		return
 	_big("%s\n+%d s" % [String(level.checkpoints[idx]["name"]), int(bonus)], 1.6, Color("f3df68"))
 
 # Medaille op plaats: 1e goud, 2e zilver, 3e brons; daarbuiten geen medaille.
@@ -1343,6 +1364,9 @@ func _medal_for(pos: int) -> int:
 func _finish() -> void:
 	if Game.mp_active() and net_ghosts != null:
 		_finish_mp()
+		return
+	if trial:
+		_finish_trial()
 		return
 	state = State.FINISHED
 	car.controls_enabled = false
@@ -1597,7 +1621,37 @@ func _time_up() -> void:
 	] + _payout(0), [["Opnieuw", _retry], ["Garage", Game.garage], ["Menu", Game.go_menu]])
 
 func _retry() -> void:
-	Game.start_level(Game.current_index, free)
+	Game.start_level(Game.current_index, free, trial)
+
+# Tijdrit gefinisht: je tijd, je record en of hij naar de online ranglijst gaat. Geen geld
+# en geen medailles (die horen bij de race tegen de anderen).
+func _finish_trial() -> void:
+	state = State.FINISHED
+	car.controls_enabled = false
+	_race_event("finish", 1)
+	var id: String = String(Game.current_level()["id"])
+	var old: float = Game.best_trial(id)
+	var record: bool = Game.record_trial(id, elapsed)
+	Sfx.play(self, "finish", -3.0)
+	var lines := [
+		["TIJDRIT KLAAR!", 42, Color("f3df68")],
+		["%s   %s" % [level.level_title, Game.format_time(elapsed)], 28, Color.WHITE],
+	]
+	if record and old > 0.0:
+		lines.append(["NIEUW RECORD!   %s sneller" % _secs(old - elapsed), 20, Color("7be07b")])
+	elif record:
+		lines.append(["NIEUW RECORD!", 20, Color("7be07b")])
+	else:
+		lines.append(["record %s   (%s langzamer)" % [Game.format_time(old), _secs(elapsed - old)], 18, Color("cfd3d6")])
+	if Game.account.enabled and not Game.account.is_off():
+		lines.append(["Je beste tijd staat %s in de online ranglijst." % ("anoniem" if Game.board_anon() else "met je naam"), 16, Color("8d96a0")])
+	else:
+		lines.append(["Online opslaan staat uit: deze tijd komt niet in de online ranglijst.", 16, Color("8d96a0")])
+	var buttons := [["Opnieuw", _retry], ["Ranglijst", func():
+		Game.board_index = Game.current_index
+		Game.menu_tab = "board"
+		Game.go_menu()], ["Menu", Game.go_menu]]
+	_show_panel(lines, buttons)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loading:
@@ -1625,7 +1679,7 @@ func _open_pause() -> void:
 			[["Doorgaan", _close_pause], ["Opnieuw beginnen", _retry],
 			["Deze stad racen", func(): Game.start_level(Game.current_index, false)], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]])
 		return
-	_show_panel([["PAUZE", 42, Color("f3df68")], [level.level_title, 22, Color.WHITE], [Game.DIFFICULTIES[Game.difficulty()], 18, Color("9aa3ab")]],
+	_show_panel([["PAUZE", 42, Color("f3df68")], [level.level_title, 22, Color.WHITE], ["Tijdrit" if trial else Game.DIFFICULTIES[Game.difficulty()], 18, Color("9aa3ab")]],
 		[["Doorgaan", _close_pause], ["Opnieuw", _retry], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]])
 
 # Camerastandpunt wisselen vanuit het pauzemenu (de knop toont het huidige standpunt).
@@ -1669,7 +1723,7 @@ func _hud() -> void:
 		hud.offset_bottom = -sf.w
 	fit_safe.call()
 	get_viewport().size_changed.connect(fit_safe)
-	var title: String = ("VRIJ RIJDEN  //  " + String(Game.current_level()["name"])) if free else ("PARKSTAD RACER  //  " + String(level.level_title))
+	var title: String = ("VRIJ RIJDEN  //  " + String(Game.current_level()["name"])) if free else (("TIJDRIT" if trial else "PARKSTAD RACER") + "  //  " + String(level.level_title))
 	# linksboven: titel, tijd, racetijd en ronde/checkpoint in één blokje
 	info_box = PanelContainer.new()
 	info_box.add_theme_stylebox_override("panel", _hud_box())
@@ -1821,9 +1875,19 @@ func _update_hud() -> void:
 		if board.visible and board_timer <= 0.0:
 			board_timer = 0.25        # vier keer per seconde: rustig te lezen
 			_update_board(rows)
-	time_label.text = "TIJD  %d" % ceili(time_left) if state != State.FINISHED else "TIJD  -"
-	time_label.add_theme_color_override("font_color", Color("ef5a4f") if time_left < 10.0 and state == State.RACING else Color.WHITE)
-	elapsed_label.text = "RACETIJD  %s" % Game.format_time(elapsed)
+	if trial:
+		# tijdrit: geen tijdslimiet en geen tegenstanders; je record staat waar anders de klok staat
+		board.visible = false
+		time_label.text = Game.format_time(elapsed)
+		time_label.add_theme_color_override("font_color", Color.WHITE)
+	else:
+		time_label.text = "TIJD  %d" % ceili(time_left) if state != State.FINISHED else "TIJD  -"
+		time_label.add_theme_color_override("font_color", Color("ef5a4f") if time_left < 10.0 and state == State.RACING else Color.WHITE)
+	if trial:
+		var rec: float = Game.best_trial(String(Game.current_level()["id"]))
+		elapsed_label.text = "RECORD  %s" % (Game.format_time(rec) if rec > 0.0 else "nog geen")
+	else:
+		elapsed_label.text = "RACETIJD  %s" % Game.format_time(elapsed)
 	var lap_text: String = ("RONDE %d / %d   " % [lap, laps]) if laps > 1 else ""
 	if next_cp < cp_s.size():
 		cp_label.text = lap_text + "CHECKPOINT %d / %d   >  %s" % [next_cp + 1, cp_s.size(), String(level.checkpoints[next_cp]["name"])]
@@ -1922,7 +1986,7 @@ func _camera_place(cam: Node3D) -> String:
 	return "de finish" if best == "START / FINISH" else best
 
 func camera_measured(cam: Node3D, body: Node, kmh: int, over: bool) -> void:
-	if free or not (state == State.RACING or state == State.FINISHED):
+	if free or trial or not (state == State.RACING or state == State.FINISHED):
 		return
 	var n: String = racer_name(body)
 	if n == "":
@@ -1932,7 +1996,7 @@ func camera_measured(cam: Node3D, body: Node, kmh: int, over: bool) -> void:
 		flits[n] = [kmh, _camera_place(cam)]
 
 func camera_destroyed(cam: Node3D, body: Node) -> void:
-	if free or not (state == State.RACING or state == State.FINISHED):
+	if free or trial or not (state == State.RACING or state == State.FINISHED):
 		return
 	var n: String = racer_name(body)
 	if n == "":
@@ -1978,7 +2042,7 @@ func flash_message(text: String) -> void:
 
 # Flitspaal omvergereden: extra tijd en geld.
 func camera_knocked(sec: float) -> void:
-	if free:
+	if free or trial:
 		Sfx.play(self, "crash", -4.0)
 		_big("FLITSER OMVER!", 1.4, Color("7be07b"))
 		return
@@ -1992,7 +2056,7 @@ func camera_knocked(sec: float) -> void:
 
 # Geflitst: geen boete, maar de politie komt eraan (zie spawn_police).
 func speeding_fine(kmh: int, limit: int) -> void:
-	if free:
+	if free or trial:
 		Sfx.play(self, "flash", -3.0)
 		_big("GEFLITST!  %d km/u  (max %d)" % [kmh, limit], 1.4, Color("f4f6ff"))
 		return
@@ -2015,7 +2079,7 @@ const POLICE_CAR := [[1.06, 1.15, 1.08, 1.05], [1.1, 1.22, 1.12, 1.08]]
 # Na een flitser niet op Makkelijk en niet vlak na een vorige achtervolging; na een fietser
 # altijd. Nooit bij vrij rijden of als de politie uit staat, en maar één tegelijk.
 func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits") -> void:
-	if free or state != State.RACING or not Game.police_enabled():
+	if free or trial or state != State.RACING or not Game.police_enabled():
 		return
 	if not always and (Game.difficulty() == 0 or police_cool > 0.0):
 		return
@@ -2417,7 +2481,7 @@ const CYCLIST_TIME := 8.0
 # scooter of motor aangereden: zelfde straf als bij een fietser
 func rider_hit(kind: String) -> void:
 	var who: String = "SCOOTER" if kind == "scooter" else "MOTORRIJDER"
-	if free:
+	if free or trial:
 		_big("PAS OP, %s!" % who, 1.4, Color("ef5a4f"))
 		return
 	if state != State.RACING:
@@ -2429,7 +2493,7 @@ func rider_hit(kind: String) -> void:
 	spawn_police(0, "Aanrijding met " + ("een scooter" if kind == "scooter" else "een motorrijder") + " %s, voertuig rijdt door.", true, "scooter" if kind == "scooter" else "motor")
 
 func cyclist_hit() -> void:
-	if free:
+	if free or trial:
 		_big("PAS OP, FIETSER!", 1.4, Color("ef5a4f"))
 		return
 	if state != State.RACING:
@@ -2444,7 +2508,7 @@ func cyclist_hit() -> void:
 # klein bedrag, want of het licht net rood is, is vooral geluk).
 const RED_LIGHT_BONUS := 50
 func red_light_fine() -> void:
-	if free:
+	if free or trial:
 		_big("DOOR ROOD!", 1.2, Color("f4f6ff"))
 		return
 	if state != State.RACING:

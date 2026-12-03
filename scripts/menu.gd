@@ -132,7 +132,7 @@ func _race_page() -> Control:
         page.add_child(_sign_status(i, Vector2(x, y + SIGN_H + 8.0)))
         if first_level == null and not btn.disabled:
             first_level = btn
-    var hint := _label("Tik op een stad om te racen of vrij te rijden. Haal de top 3 om de volgende stad vrij te spelen.", 16, Color("8d96a0"))
+    var hint := _label("Tik op een stad om te racen, een tijdrit te rijden of vrij te rijden. Haal de top 3 om de volgende stad vrij te spelen.", 16, Color("8d96a0"))
     hint.position = Vector2(LIST_X + 4, Header.CONTENT_Y + 2.0 * (SIGN_H + 72.0) + 6.0)
     page.add_child(hint)
     if Game.test_mode():
@@ -245,10 +245,13 @@ func _choose_mode(i: int) -> void:
     title.size = Vector2(1280, 60)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     mode_layer.add_child(title)
-    var race := _mode_button("RACEN", "Tegen 7 tegenstanders, met\ncheckpoints, klok en prijzengeld", Vector2(230, 270), Color("b8322c"))
+    var race := _mode_button("RACEN", "Tegen 7 tegenstanders, met\ncheckpoints, klok en prijzengeld", Vector2(85, 270), Color("b8322c"))
     race.pressed.connect(func(): Game.start_level(i, false))
     mode_layer.add_child(race)
-    var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden,\nzonder klok of tegenstanders", Vector2(660, 270), Color("2e7d4f"))
+    var trial := _mode_button("TIJDRIT", "Alleen tegen de klok, zonder verkeer,\niedereen in dezelfde auto.\nVoor de online ranglijst", Vector2(465, 270), Color("1d4f9c"))
+    trial.pressed.connect(func(): Game.start_level(i, false, true))
+    mode_layer.add_child(trial)
+    var ride := _mode_button("VRIJ RIJDEN", "Rustig langs de bezienswaardigheden,\nzonder klok of tegenstanders", Vector2(845, 270), Color("2e7d4f"))
     ride.pressed.connect(func(): Game.start_level(i, true))
     mode_layer.add_child(ride)
     var back := Button.new()
@@ -258,8 +261,10 @@ func _choose_mode(i: int) -> void:
     back.size = Vector2(200, 56)
     back.pressed.connect(_close_mode)
     mode_layer.add_child(back)
-    race.focus_neighbor_right = ride.get_path()
-    ride.focus_neighbor_left = race.get_path()
+    race.focus_neighbor_right = trial.get_path()
+    trial.focus_neighbor_left = race.get_path()
+    trial.focus_neighbor_right = ride.get_path()
+    ride.focus_neighbor_left = trial.get_path()
     race.call_deferred("grab_focus")
 
 # Tab Ranglijst: per stad de top 10 aller tijden of van deze week en je eigen plek (met het
@@ -277,6 +282,9 @@ func _board_page() -> Control:
     var page := Control.new()
     page.set_anchors_preset(Control.PRESET_FULL_RECT)
     page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    if Game.board_index >= 0:
+        board_level = Game.board_index      # net een tijdrit gereden: die stad
+        Game.board_index = -1
     var cities := HBoxContainer.new()
     cities.position = Vector2(LIST_X, Header.CONTENT_Y)
     cities.add_theme_constant_override("separation", 8)
@@ -304,6 +312,9 @@ func _board_page() -> Control:
         _board_toggle_look(t)
         row.add_child(t)
         _board_tabs.append([t, String(pr[0])])
+    var what := _label("Tijdritten  ·  iedereen in dezelfde auto", 16, Color("8d96a0"))
+    what.position = Vector2(LIST_X + 390.0, Header.CONTENT_Y + 67.0)
+    page.add_child(what)
     _board_anon = _card_button("", _toggle_board_anon)
     _board_anon.custom_minimum_size = Vector2(420, 44)
     _board_anon.position = Vector2(LIST_X + LIST_W - 420.0, Header.CONTENT_Y + 56.0)
@@ -383,7 +394,7 @@ func _load_board() -> void:
         list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true))
     var foot := ""
     if typeof(me_data) != TYPE_DICTIONARY:
-        foot = "Jij staat er nog niet in: rijd een race en je tijd komt er vanzelf bij."
+        foot = "Jij staat er nog niet in: rijd een tijdrit (tik op een stad > Tijdrit) en je tijd komt er vanzelf bij."
         if not Game.account.enabled or Game.account.is_off():
             foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
     else:
@@ -433,7 +444,7 @@ func _board_row(rank: int, name: String, num: int, ms: int, me: bool) -> Control
 func _mode_button(title: String, text: String, at: Vector2, color: Color) -> Button:
     var b := Button.new()
     b.position = at
-    b.size = Vector2(390, 220)
+    b.size = Vector2(350, 220)
     for st in ["normal", "hover", "pressed", "focus"]:
         var sb := StyleBoxFlat.new()
         sb.bg_color = color.lightened(0.1) if st == "hover" else (color.darkened(0.15) if st == "pressed" else color)
@@ -1316,6 +1327,7 @@ func _help_page() -> Control:
     var cols := [
         ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden, boete en tijdverlies.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
+        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: alleen jij tegen de klok, zonder tegenstanders, verkeer of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nJe beste tijdrit per stad komt in de online ranglijst (tab Ranglijst), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
         ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nFietser, scooter of motorrijder geraakt: -8 s.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
     ]
     help_box = VBoxContainer.new()
