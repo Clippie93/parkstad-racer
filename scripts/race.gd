@@ -1709,7 +1709,7 @@ func _finish_trial() -> void:
 		if (b as Button).text == "Daag uit":
 			var sh := Share.new()
 			add_child(sh)
-			sh.setup(b, id, Game.best_trial(id), Game.trial_splits(id))
+			sh.setup(b, id)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loading:

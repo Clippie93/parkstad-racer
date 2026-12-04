@@ -134,6 +134,21 @@ check(ch.body.target && ch.body.target.name === "Snelle" && ch.body.target.split
 ch = await call("GET", "/chase/parkstad-race/landgraaf?pid=pidC1", k1.body.token);
 check(ch.body.me.ms === 200000 && (!ch.body.target || ch.body.target.ms < 200000), "bovenaan: niemand of een snellere");
 check((await call("GET", "/board/parkstad-race/landgraaf")).body.top.some((x) => x.info === "Moeilijk · Mergelland GT"), "info in de lijst");
+// deelcodes ("Versla mijn tijd!"): de tijd komt uit de ranglijst, niet uit de link
+await call("POST", "/score/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", ms: 70000, name: "Snelle", num: 1, splits: [30000, 70000] });
+check((await call("POST", "/share/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "heerlen", name: "Snelle", num: 1 })).status === 404, "delen zonder tijd");
+check((await call("POST", "/share/parkstad-tijdrit", null, { pid: "pidC1", level: "kerkrade" })).status === 401, "delen zonder token");
+check((await call("POST", "/share/parkstad-tijdrit", k2.body.token, { pid: "pidC1", level: "kerkrade" })).status === 404, "andermans profiel delen");
+const sh1 = await call("POST", "/share/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", name: "Snelle", num: 1, ms: 1000 });
+check(sh1.status === 200 && sh1.body.code.length === 8, "deelcode");
+const sg = await call("GET", "/share/" + sh1.body.code.toLowerCase());
+check(sg.body.ms === 70000 && sg.body.level === "kerkrade" && sg.body.game === "parkstad-tijdrit" && sg.body.name === "Snelle" && sg.body.splits.length === 2, "deelcode ophalen: tijd uit de ranglijst");
+check((await call("POST", "/share/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", name: "Snelle", num: 1 })).body.code === sh1.body.code, "zelfde tijd: zelfde code");
+check((await call("GET", "/share/ZZZZZZZZ")).status === 404, "onbekende code");
+const sh2 = await call("POST", "/share/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", name: "K4nk3r", num: 1 });
+check((await call("GET", "/share/" + sh2.body.code)).body.name === "", "naam op de bloklijst niet in de uitdaging");
+await call("POST", "/score/parkstad-tijdrit/forget", k1.body.token, { pid: "pidC1" });
+check((await call("GET", "/share/" + sh1.body.code)).status === 404, "profiel gewist: uitdaging weg");
 await call("POST", "/delete", k1.body.token);
 await call("POST", "/delete", k2.body.token);
 console.log("alles goed:", ok, "controles");

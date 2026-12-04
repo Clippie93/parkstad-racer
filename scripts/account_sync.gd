@@ -291,6 +291,28 @@ func board(level_id: String, period: String, race := false) -> Dictionary:
 		return {}
 	return r["body"]
 
+# "Versla mijn tijd!": deelcode voor je tijdrit op dit level. De server legt de tijd (en
+# tussentijden) uit de ranglijst vast; de link bevat alleen de code. Geeft {code, ms} of
+# {error: "off" (online opslaan uit), "missing" (tijd staat nog niet online) of "net"}.
+func share_code(level_id: String) -> Dictionary:
+	if not enabled or is_off():
+		return {"error": "off"}
+	await _flush()
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/share/" + BOARD,
+		{"pid": pid(game.slot), "level": level_id, "name": game.player_name(), "num": game.race_number()})
+	if r["status"] == 200 and typeof(r["body"]) == TYPE_DICTIONARY:
+		return {"code": String(r["body"].get("code", "")), "ms": int(r["body"].get("ms", 0)), "name": String(r["body"].get("name", ""))}
+	if r["status"] == 404:
+		return {"error": "missing"}
+	return {"error": "net"}
+
+# Uitdaging bij een deelcode: {game, level, ms, splits, name, num} of {} (onbekend, geen verbinding).
+func get_share(code: String) -> Dictionary:
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/share/" + code.uri_encode())
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return {}
+	return r["body"]
+
 # Wacht (hooguit 10 s) tot nieuwe tijden verstuurd zijn, zodat een net gereden tijd er al in staat.
 func _flush() -> void:
 	if not enabled or is_off():

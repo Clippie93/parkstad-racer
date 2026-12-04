@@ -47,6 +47,10 @@
 //   GET  /board/<spel>/<level>?period=all|week&pid=<pid>  -> {"total","week","top":[{rank,name,num,ms,me}],"me":{rank,ms}}
 //                                  (token mag, dan staat je eigen plek erbij; namen op de bloklijst of
 //                                  van een verborgen account komen als "" = anoniem terug)
+//   POST /share/<spel>          <- {"pid","level","name","num"} (met token) -> {"code"}
+//                                  deelcode voor "Versla mijn tijd!": legt je tijd (en tussentijden) uit
+//                                  de ranglijst vast, zodat de link zelf geen tijd bevat
+//   GET  /share/<code>          -> {"game","level","ms","splits","name","num"} (namen op de bloklijst: "")
 //   POST /admin/hide            <- {"account"}  namen van dat account verbergen (nog eens: weer tonen)
 //   POST /admin/blockword       <- {"word"}  woord op de bloklijst (met "remove":true eraf); zonder
 //                                  woord: de lijst opvragen
@@ -252,6 +256,8 @@ export class Accounts extends DurableObject {
 		}
 		sql.exec("CREATE TABLE IF NOT EXISTS blockwords (word TEXT PRIMARY KEY)");
 		sql.exec("CREATE TABLE IF NOT EXISTS hidden (account TEXT PRIMARY KEY)");
+		sql.exec(`CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, account TEXT, pid TEXT, game TEXT, level TEXT,
+			ms INTEGER, splits TEXT, name TEXT, num INTEGER, t INTEGER)`);
 		// v1.5 hield racetijden bij (met tegenstanders, verkeer en eigen auto); de ranglijst
 		// is nu alleen voor tijdritten
 		sql.exec("DELETE FROM scores WHERE game = 'parkstad'");
@@ -397,6 +403,17 @@ export class Accounts extends DurableObject {
 			}
 			return json(this.chase(ch[1], ch[2], await this.who(tok, now), q.get("pid") || ""));
 		}
+		const sh = path.match(/^\/share\/([A-Za-z0-9]{6,12})$/);
+		if (sh && method === "GET") {
+			sql.exec("DELETE FROM shares WHERE t < ?", now - 365 * 24 * 3600 * 1000);
+			const r = sql.exec("SELECT * FROM shares WHERE code = ?", sh[1].toUpperCase()).toArray()[0];
+			if (!r) {
+				return json({ error: "uitdaging onbekend of verlopen" }, 404);
+			}
+			const hidden = sql.exec("SELECT account FROM hidden WHERE account = ?", r.account).toArray().length > 0;
+			return json({ game: r.game, level: r.level, ms: r.ms, splits: JSON.parse(r.splits || "[]"),
+				name: hidden || blockedName(r.name, this.extraWords()) ? "" : r.name, num: r.num });
+		}
 		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (b && method === "GET") {
 			if (!GAMES[b[1]] || !GAMES[b[1]][b[2]]) {
@@ -488,6 +505,41 @@ export class Accounts extends DurableObject {
 		if (path === "/link" && method === "POST") {
 			return json(this.newLink(account, now));
 		}
+		const shp = path.match(/^\/share\/([a-z0-9-]{1,32})$/);
+		if (shp && method === "POST") {
+			const game = shp[1];
+			const pid = String((data && data.pid) || "");
+			const level = String((data && data.level) || "");
+			const row = sql.exec("SELECT ms, splits FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+				account, pid, game, level).toArray()[0];
+			if (!row) {
+				return json({ error: "nog geen tijd in de ranglijst" }, 404);
+			}
+			let name = String(data.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 16);
+			if (name && blockedName(name, this.extraWords())) {
+				name = "";
+			}
+			const num = Math.max(0, Math.min(99, Math.round(Number(data.num) || 0)));
+			const same = sql.exec("SELECT code FROM shares WHERE account = ? AND pid = ? AND game = ? AND level = ? AND ms = ? AND name = ? AND num = ?",
+				account, pid, game, level, row.ms, name, num).toArray()[0];
+			if (same) {
+				sql.exec("UPDATE shares SET t = ? WHERE code = ?", now, same.code);
+				return json({ code: same.code, ms: row.ms, name });
+			}
+			if (hits("share", 60 * 60 * 1000) >= 60) {
+				return json({ error: "te veel uitdagingen, probeer het later" }, 429);
+			}
+			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'share', ?)", ip, now);
+			let c = code(8);
+			while (sql.exec("SELECT code FROM shares WHERE code = ?", c).toArray().length) {
+				c = code(8);
+			}
+			sql.exec("INSERT INTO shares (code, account, pid, game, level, ms, splits, name, num, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				c, account, pid, game, level, row.ms, row.splits || "[]", name, num, now);
+			// hoogstens 200 per account bewaren
+			sql.exec("DELETE FROM shares WHERE account = ? AND code NOT IN (SELECT code FROM shares WHERE account = ? ORDER BY t DESC LIMIT 200)", account, account);
+			return json({ code: c, ms: row.ms, name });
+		}
 		const sc = path.match(/^\/score\/([a-z0-9-]{1,32})(\/forget)?$/);
 		if (sc && method === "POST") {
 			const game = sc[1];
@@ -497,6 +549,7 @@ export class Accounts extends DurableObject {
 			}
 			if (sc[2]) {
 				sql.exec("DELETE FROM scores WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
+				sql.exec("DELETE FROM shares WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				return json({ ok: true });
 			}
 			const level = String(data.level || "");
@@ -599,12 +652,15 @@ export class Accounts extends DurableObject {
 				.map((r) => ({ game: r.game, level: r.level, period: r.period, profile: r.pid, time_ms: r.ms,
 					name: r.name || "(anoniem)", number: r.num, set: iso(r.t) })),
 			names_hidden: sql.exec("SELECT account FROM hidden WHERE account = ?", id).toArray().length > 0,
+			challenges: sql.exec("SELECT code, game, level, pid, ms, name, num, t FROM shares WHERE account = ? ORDER BY t", id).toArray()
+				.map((r) => ({ code: r.code, game: r.game, level: r.level, profile: r.pid, time_ms: r.ms,
+					name: r.name || "(zonder naam)", number: r.num, shared: iso(r.t) })),
 		};
 	}
 
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden"]) {
+		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);

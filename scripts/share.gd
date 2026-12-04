@@ -77,31 +77,44 @@ b.addEventListener('click', function(e){
 document.body.appendChild(b);
 })()"""
 
-# Tekst en link voor een tijdrit op level `id`, met de tussentijden (s) van die rit.
-func setup(btn: Button, id: String, time: float, splits: Array) -> void:
+# Tekst en link voor je tijdrit op level `id`. De link bevat alleen een deelcode: de server
+# legt je tijd uit de ranglijst vast (zie AccountSync.share_code). Tot die code er is, staat de
+# knop uit.
+func setup(btn: Button, id: String) -> void:
 	button = btn
 	var info: Dictionary = {}
 	for lv in Game.LEVELS:
 		if String(lv["id"]) == id:
 			info = lv
 	var city := String(info.get("name", id))
-	var who := Game.player_name()
-	var num := Game.race_number()
+	var label := btn.text if btn != null else ""
+	if btn != null:
+		if not btn.pressed.is_connected(_pressed):
+			btn.pressed.connect(_pressed)
+		btn.disabled = true
+		btn.text = "Even geduld..."
+	_gen += 1
+	var gen := _gen
+	var r: Dictionary = await Game.account.share_code(id)
+	if gen != _gen:
+		return
+	if r.has("error"):
+		var why: String = {"off": "Zet online opslaan aan", "missing": "Nog niet online"}.get(String(r["error"]), "Geen verbinding")
+		if btn != null and is_instance_valid(btn):
+			btn.text = why
+		done.emit({"off": "Uitdagen kan met online opslaan aan (Profiel)",
+			"missing": "Je tijd staat nog niet online; probeer het zo opnieuw"}.get(String(r["error"]), "Geen verbinding: uitdagen lukt nu niet"))
+		return
+	var time: float = float(r["ms"]) / 1000.0
 	text = "Versla mijn tijd in Parkstad Racer! Tijdrit %s: %s" % [city, Game.format_time(time)]
-	var cs: Array = []
-	for t in splits:
-		cs.append(str(roundi(float(t) * 100.0)))
-	query = "?daag=%s&t=%d&n=%s&nr=%d" % [id.uri_encode(), roundi(time * 1000.0), who.uri_encode(), num]
-	if not cs.is_empty():
-		query += "&s=" + ",".join(cs)
-	if btn != null and not btn.pressed.is_connected(_pressed):
-		btn.pressed.connect(_pressed)
+	query = "?uitdaging=" + String(r["code"])
 	if _web:
 		JavaScriptBridge.eval(SHARE_JS, true)
 		JavaScriptBridge.eval("window.parkstadShare.set('', %s, %s)" % [JSON.stringify(text), JSON.stringify(query)], true)
-	_gen += 1
-	var gen := _gen
-	var img: Image = await card(city, time, who, num)
+	if btn != null and is_instance_valid(btn):
+		btn.text = label
+		btn.disabled = false
+	var img: Image = await card(city, time, String(r.get("name", "")), Game.race_number())
 	if gen != _gen or img == null:
 		return
 	_png = Marshalls.raw_to_base64(img.save_png_to_buffer())
@@ -189,7 +202,7 @@ func card(city: String, time: float, who: String, num: int) -> Image:
 	_text(root, "TIJDRIT  ·  " + city.to_upper(), 40, Color("cfd3d6"), Vector2(70, 150))
 	_text(root, Game.format_time(time), 150, Color.WHITE, Vector2(62, 205))
 	_text(root, "Versla mijn tijd!", 64, Color("7be07b"), Vector2(70, 400))
-	_text(root, "#%d  %s" % [num, who], 32, Color("cfd3d6"), Vector2(70, 520))
+	_text(root, ("#%d  %s" % [num, who]).strip_edges(), 32, Color("cfd3d6"), Vector2(70, 520))
 	_text(root, "cliffwings.nl/parkstad-racer", 26, Color("8d96a0"), Vector2(70, 566))
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw

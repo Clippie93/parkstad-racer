@@ -68,9 +68,20 @@ func _ready() -> void:
     toast.position = Vector2(LIST_X, 670)
     add_child(toast)
     _show(Game.menu_tab if Game.menu_tab != "garage" else "race")
-    if not Game.challenge.is_empty() and not Game.challenge_seen:
-        Game.challenge_seen = true
-        _show_challenge.call_deferred()
+    if not Game.challenge_seen:
+        if not Game.challenge.is_empty() or Game.challenge_error != "":
+            _on_challenge.call_deferred()
+        else:
+            Game.challenge_ready.connect(_on_challenge)
+
+func _on_challenge() -> void:
+    if Game.challenge_seen or not is_inside_tree():
+        return
+    Game.challenge_seen = true
+    if not Game.challenge.is_empty():
+        _show_challenge()
+    elif Game.challenge_error != "":
+        toast.text = Game.challenge_error
 
 # ---------------------------------------------------------------- uitdaging
 # Geopend via een gedeelde link ("Versla mijn tijd!"): meteen die tijdrit rijden.
@@ -546,7 +557,7 @@ func _board_share(list: Control, race: bool) -> void:
             _share = Share.new()
             add_child(_share)
             _share.done.connect(func(msg): toast.text = msg)
-        _share.setup(share_btn, lid, Game.best_trial(lid), Game.trial_splits(lid))
+        _share.setup(share_btn, lid)
 
 func _board_note(text: String) -> Label:
     var l := _label(text, 20, Color("8d96a0"))
