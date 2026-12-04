@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v1.7 (4-12)
+- Deelkaartje "Versla mijn tijd!": na een tijdrit (knop Daag uit) en in de ranglijst onder de tijdritlijst. Op de telefoon opent het deelmenu met een plaatje (stad, tijd, startnummer en naam) en een link; op de computer gaan tekst en link naar het klembord.
+- Wie de link opent, krijgt in het spel de uitdaging te zien en kan meteen die tijdrit rijden (ook in een stad die nog op slot zit). Onderweg tussentijden tegen de uitdager, na de finish of je hem verslagen hebt.
+
 ## v1.6.3 (4-12)
 - Uitleg: de tekst over statistieken en online opslaan onderaan breekt nu af en loopt niet meer buiten beeld.
 
