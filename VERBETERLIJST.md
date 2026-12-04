@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v1.7.1 (4-12)
+- Uitdagen gaat via een korte code (?uitdaging=6WEZVS2B): de link bevat geen tijd meer, de server legt je tijdrit uit de ranglijst vast. Met de link knoeien kan dus niet meer, en de naam gaat langs de bloklijst. Uitdagen kan met online opslaan aan. De links uit 1.7 (?daag=) werken niet meer.
+- Privacypagina: uitdagingen worden een jaar bewaard.
+
 ## v1.7 (4-12)
 - Deelkaartje "Versla mijn tijd!": na een tijdrit (knop Daag uit) en in de ranglijst onder de tijdritlijst. Op de telefoon opent het deelmenu met een plaatje (stad, tijd, startnummer en naam) en een link; op de computer gaan tekst en link naar het klembord.
 - Wie de link opent, krijgt in het spel de uitdaging te zien en kan meteen die tijdrit rijden (ook in een stad die nog op slot zit). Onderweg tussentijden tegen de uitdager, na de finish of je hem verslagen hebt.
