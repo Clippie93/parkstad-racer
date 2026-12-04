@@ -7,6 +7,7 @@ const ScreenFit = preload("res://scripts/screen_fit.gd")
 const Kit = preload("res://scripts/build_kit.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const MotoRider = preload("res://scripts/moto_rider.gd")
+const Share = preload("res://scripts/share.gd")
 const NetGhosts = preload("res://scripts/net_ghosts.gd")
 var net_ghosts: Node = null
 const RivalDriver = preload("res://scripts/rival_driver.gd")
@@ -1336,6 +1337,13 @@ func _next_landmark() -> Array:
 func _load_chase() -> void:
 	var id := String(Game.current_level()["id"])
 	var total: int = cp_s.size() * maxi(1, laps)
+	var ch: Dictionary = Game.challenge
+	if not ch.is_empty() and String(ch["id"]) == id:
+		# uitdaging uit een gedeelde link: tegen die tijd (en tussentijden, als ze kloppen)
+		chase_time = float(ch["ms"]) / 1000.0
+		chase_name = String(ch["name"]) if String(ch["name"]) != "" else "je uitdager"
+		chase_ref = ch["splits"] if (ch["splits"] as Array).size() == total else []
+		return
 	var own: Array = Game.trial_splits(id)
 	if own.size() == total:
 		chase_ref = own
@@ -1691,11 +1699,17 @@ func _finish_trial() -> void:
 		lines.append(["Je beste tijd staat %s in de online ranglijst." % ("anoniem" if Game.board_anon() else "met je naam"), 16, Color("8d96a0")])
 	else:
 		lines.append(["Online opslaan staat uit: deze tijd komt niet in de online ranglijst.", 16, Color("8d96a0")])
-	var buttons := [["Opnieuw", _retry], ["Ranglijst", func():
+	var buttons := [["Opnieuw", _retry], ["Daag uit", func(): pass], ["Ranglijst", func():
 		Game.board_index = Game.current_index
 		Game.menu_tab = "board"
 		Game.go_menu()], ["Menu", Game.go_menu]]
 	_show_panel(lines, buttons)
+	# deelkaartje met je beste tijd (en de tussentijden van die rit)
+	for b in panel_box.find_children("*", "Button", true, false):
+		if (b as Button).text == "Daag uit":
+			var sh := Share.new()
+			add_child(sh)
+			sh.setup(b, id, Game.best_trial(id), Game.trial_splits(id))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loading:

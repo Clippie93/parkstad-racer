@@ -68,6 +68,79 @@ func _ready() -> void:
     toast.position = Vector2(LIST_X, 670)
     add_child(toast)
     _show(Game.menu_tab if Game.menu_tab != "garage" else "race")
+    if not Game.challenge.is_empty() and not Game.challenge_seen:
+        Game.challenge_seen = true
+        _show_challenge.call_deferred()
+
+# ---------------------------------------------------------------- uitdaging
+# Geopend via een gedeelde link ("Versla mijn tijd!"): meteen die tijdrit rijden.
+const Share = preload("res://scripts/share.gd")
+var _share: Node = null
+
+func _show_challenge() -> void:
+    _close_mode()
+    var ch: Dictionary = Game.challenge
+    var info: Dictionary = Game.LEVELS[int(ch["level"])]
+    mode_layer = Control.new()
+    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(mode_layer)
+    var dim := ColorRect.new()
+    dim.color = Color(0.03, 0.05, 0.08, 0.88)
+    dim.position = Vector2(-3000, -3000)
+    dim.size = Vector2(7280, 6720)
+    mode_layer.add_child(dim)
+    var box := PanelContainer.new()
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("16203a")
+    sb.set_corner_radius_all(16)
+    sb.set_border_width_all(4)
+    sb.border_color = Color("f3df68")
+    sb.content_margin_left = 50
+    sb.content_margin_right = 50
+    sb.content_margin_top = 30
+    sb.content_margin_bottom = 30
+    box.add_theme_stylebox_override("panel", sb)
+    box.position = Vector2(240, 120)
+    box.custom_minimum_size = Vector2(700, 0)
+    mode_layer.add_child(box)
+    var v := VBoxContainer.new()
+    v.add_theme_constant_override("separation", 12)
+    box.add_child(v)
+    var who := String(ch["name"]) if String(ch["name"]) != "" else "Iemand"
+    if int(ch["num"]) > 0:
+        who += " (#%d)" % int(ch["num"])
+    for ln in [["UITDAGING", 20, Color("8d96a0")], ["%s daagt je uit!" % who, 40, Color("f3df68")],
+            ["Tijdrit %s" % info["name"], 28, Color.WHITE], [Game.format_time(float(ch["ms"]) / 1000.0), 64, Color.WHITE],
+            ["Eén ronde tegen de klok, iedereen in dezelfde auto. Ben jij sneller?", 18, Color("cfd3d6")]]:
+        var l := _label(String(ln[0]), int(ln[1]), ln[2])
+        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        l.custom_minimum_size = Vector2(600, 0)
+        v.add_child(l)
+    var row := HBoxContainer.new()
+    row.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_theme_constant_override("separation", 20)
+    v.add_child(row)
+    var go := Button.new()
+    go.text = "Rijden!"
+    go.add_theme_font_size_override("font_size", 26)
+    go.custom_minimum_size = Vector2(240, 60)
+    for st in ["normal", "hover", "pressed", "focus"]:
+        var gs := StyleBoxFlat.new()
+        gs.bg_color = Color("1d4f9c").lightened(0.1) if st == "hover" else (Color("1d4f9c").darkened(0.15) if st == "pressed" else Color("1d4f9c"))
+        gs.set_corner_radius_all(12)
+        gs.set_border_width_all(3)
+        gs.border_color = Color("f3df68") if st in ["focus", "hover"] else Color(1, 1, 1, 0.6)
+        go.add_theme_stylebox_override(st, gs)
+    go.pressed.connect(func(): Game.start_level(int(ch["level"]), false, true))
+    row.add_child(go)
+    var later := Button.new()
+    later.text = "Later"
+    later.add_theme_font_size_override("font_size", 22)
+    later.custom_minimum_size = Vector2(160, 60)
+    later.pressed.connect(_close_mode)
+    row.add_child(later)
+    go.call_deferred("grab_focus")
 
 func _on_tab(id: String) -> void:
     if id == "garage":
@@ -417,6 +490,7 @@ func _load_board() -> void:
     wait.queue_free()
     if data.is_empty():
         list.add_child(_board_note("Geen verbinding met de ranglijst. Probeer het later opnieuw."))
+        _board_share(list, race)
         return
     var top: Array = data.get("top", [])
     if top.is_empty():
@@ -446,8 +520,33 @@ func _load_board() -> void:
     var f := _board_note(foot)
     f.add_theme_font_size_override("font_size", 16)
     list.add_child(f)
+    _board_share(list, race)
     if scroll != null and Game.menu_tab == "board":
         _fit_page.call_deferred("board")
+
+# Je eigen tijdrit delen: "Versla mijn tijd!" met een plaatje en een link (ook zonder verbinding).
+func _board_share(list: Control, race: bool) -> void:
+    var lid := String(Game.LEVELS[board_level]["id"])
+    if not race and Game.best_trial(lid) > 0.0:
+        var share_btn := Button.new()
+        share_btn.text = "Daag iemand uit met je tijd (%s)" % Game.format_time(Game.best_trial(lid))
+        share_btn.add_theme_font_size_override("font_size", 20)
+        share_btn.custom_minimum_size = Vector2(460, 48)
+        share_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+        for st in ["normal", "hover", "pressed", "focus"]:
+            var sb := StyleBoxFlat.new()
+            sb.bg_color = Color("1d4f9c").lightened(0.1) if st == "hover" else (Color("1d4f9c").darkened(0.15) if st == "pressed" else Color("1d4f9c"))
+            sb.set_corner_radius_all(10)
+            sb.set_border_width_all(2)
+            sb.border_color = Color("f3df68") if st in ["focus", "hover"] else Color(1, 1, 1, 0.5)
+            share_btn.add_theme_stylebox_override(st, sb)
+        share_btn.add_theme_color_override("font_color", Color.WHITE)
+        list.add_child(share_btn)
+        if _share == null:
+            _share = Share.new()
+            add_child(_share)
+            _share.done.connect(func(msg): toast.text = msg)
+        _share.setup(share_btn, lid, Game.best_trial(lid), Game.trial_splits(lid))
 
 func _board_note(text: String) -> Label:
     var l := _label(text, 20, Color("8d96a0"))

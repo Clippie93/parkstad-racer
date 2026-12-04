@@ -57,6 +57,7 @@ func _ready() -> void:
     account.name = "Account"
     add_child(account)
     account.setup(self)
+    _read_challenge()
     apply_controls()
     _setup_audio()
     _set_tab_icon()
@@ -804,6 +805,50 @@ func record_finish(id: String, time: float, medal: int) -> bool:
 var free_ride := false   # vrij rijden: geen tegenstanders, checkpoints, klok of geld
 var time_trial := false  # tijdrit: alleen jij (John Hatchback, voor iedereen gelijk), wel checkpoints en klok
 var board_index := -1    # menu: de ranglijst opent op dit level (na een tijdrit)
+# Uitdaging uit een gedeelde link (?daag=heerlen&t=65230&n=Cliff&nr=17&s=2010,4120):
+# {level (index), id, ms, name, num, splits (s)}; leeg als er geen is.
+var challenge := {}
+var challenge_seen := false
+
+func _read_challenge() -> void:
+    var q := OS.get_environment("PARKSTAD_CHALLENGE")
+    if q == "" and OS.has_feature("web"):
+        var v = JavaScriptBridge.eval("location.search || ''", true)
+        q = String(v) if v != null else ""
+        if q.contains("daag="):
+            # uit de adresbalk halen: herladen of zelf weer delen opent hem niet opnieuw
+            JavaScriptBridge.eval("try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}", true)
+    challenge = parse_challenge(q)
+
+static func parse_challenge(q: String) -> Dictionary:
+    var p := {}
+    for part in q.trim_prefix("?").split("&", false):
+        var kv := part.split("=", true, 1)
+        if kv.size() == 2:
+            p[kv[0]] = kv[1].replace("+", " ").uri_decode()
+    var id := String(p.get("daag", ""))
+    var idx := -1
+    for i in range(LEVELS.size()):
+        if String(LEVELS[i]["id"]) == id and String(LEVELS[i]["script"]) != "":
+            idx = i
+    var ms := int(String(p.get("t", "0"))) if String(p.get("t", "")).is_valid_int() else 0
+    if idx < 0 or ms < 10000 or ms > 3600000:
+        return {}
+    var name := ""
+    for ch in String(p.get("n", "")).strip_edges():
+        if ch.unicode_at(0) >= 32:
+            name += ch
+    name = name.substr(0, 16).strip_edges()
+    var num := clampi(int(String(p.get("nr", "0"))) if String(p.get("nr", "")).is_valid_int() else 0, 0, 99)
+    var splits: Array = []
+    var prev := 0
+    for x in String(p.get("s", "")).split(",", false):
+        if not x.is_valid_int() or int(x) <= prev or int(x) * 10 > ms or splits.size() >= 64:
+            splits = []
+            break
+        prev = int(x)
+        splits.append(float(x) / 100.0)
+    return {"level": idx, "id": id, "ms": ms, "name": name, "num": num, "splits": splits}
 
 func start_level(i: int, free: bool = false, trial: bool = false) -> void:
     current_index = i
