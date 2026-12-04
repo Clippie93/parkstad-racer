@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.6.3 (4-12)
+- Uitleg: de tekst over statistieken en online opslaan onderaan breekt nu af en loopt niet meer buiten beeld.
+
 ## v1.6.2 (3-12)
 - Uitleg: de vier blokken staan in twee kolommen (twee rijen) en passen weer op het scherm; het laatste blok viel er rechts af.
 
