@@ -19,6 +19,8 @@ const CarAudio = preload("res://scripts/car_audio.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 const RearMirror = preload("res://scripts/rear_mirror.gd")
 const StaticMerge = preload("res://scripts/static_merge.gd")
+const Breakaway = preload("res://scripts/levels/breakaway.gd")
+const SpeedCamera = preload("res://scripts/speed_camera.gd")
 
 # De 7 tegenstanders: naam, kleur en niveau (fractie van de ideale snelheid).
 # [naam, lak, niveau, model, strepen, startnummer]
@@ -168,6 +170,7 @@ var board_rows: Array = []  # [[pos, naam, verschil, achtergrond], ...]
 var info_box: PanelContainer
 
 var loading := true
+var start_xf := Transform3D()   # startplek van de speler (tijdrit opnieuw)
 signal loaded
 
 func _ready() -> void:
@@ -943,6 +946,7 @@ func _car() -> void:
 				car.slipstream_top_bonus = maxf(car.SLIP_TOP, pass_speed / car.max_forward_speed - 1.0)
 				car.slipstream_coast = HARD_SLIP_COAST
 			car.transform = xf
+			start_xf = xf
 			car.controls_enabled = false
 			world.add_child(car)
 			car.add_child(CarAudio.new())
@@ -1670,7 +1674,68 @@ func _time_up() -> void:
 	] + _payout(0), [["Opnieuw", _retry], ["Garage", Game.garage], ["Menu", Game.go_menu]])
 
 func _retry() -> void:
+	if trial and not Game.mp_active():
+		_restart_trial()
+		return
 	Game.start_level(Game.current_index, free, trial)
+
+# Tijdrit opnieuw zonder te laden: de stad is dezelfde en er rijdt niemand anders, dus
+# alleen de auto terug naar de start, palen en flitsers overeind, klok en checkpoints op
+# nul en opnieuw aftellen.
+func _restart_trial() -> void:
+	for c in get_children():
+		if c is Share:
+			c.queue_free()     # ook de onzichtbare deelknop van de browser weg (_exit_tree)
+	pause_open = false
+	panel.visible = false
+	get_tree().paused = false
+	if level.get("lamps") != null:
+		level.lamps.reset()
+	for bw in Breakaway.all:
+		bw.reset()
+	for cam in SpeedCamera.all:
+		cam.reset()
+	car.start_transform = start_xf
+	car.respawn()
+	car.controls_enabled = false
+	state = State.COUNTDOWN
+	countdown = 3.5
+	last_beep = 0
+	elapsed = 0.0
+	race_clock = 0.0
+	splits = []
+	next_cp = 0
+	lap = 1
+	player_lap = 0
+	near_i = 0
+	player_s = level.route.closest_s(start_xf.origin)
+	gap_hist = {}
+	finish_order = []
+	_fall_t = 0.0
+	for n in cp_nodes:
+		n.visible = true
+	big_label.text = ""
+	big_timer = 0.0
+	_big_lock = 0.0
+	_big_next = []
+	# statistiek: telt als een nieuwe rit, zonder laadtijd
+	_ev_started = false
+	_ev_ended = false
+	_ev_frames = 0
+	_ev_frame_time = 0.0
+	_ev_slow = 0
+	_hitches = []
+	_ev_load_ms = 0
+	_ev_prewarm_ms = 0
+	_ev_steps = "opnieuw"
+	Game.races_opened += 1
+	_ev_nth = Game.races_opened
+	# misschien is er nu een nieuw record of iemand anders om tegen te rijden
+	chase_ref = []
+	chase_name = ""
+	chase_time = 0.0
+	_load_chase()
+	_update_hud()
 
 # Tijdrit gefinisht: je tijd, je record en of hij naar de online ranglijst gaat. Geen geld
 # en geen medailles (die horen bij de race tegen de anderen).

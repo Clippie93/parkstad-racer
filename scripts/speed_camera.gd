@@ -96,6 +96,14 @@ func _fall(dir_world: Vector3) -> void:
     var dir: Vector3 = global_transform.basis.inverse() * Vector3(dir_world.x, 0, dir_world.z).normalized()
     fall_axis = Vector3.UP.cross(dir).normalized()
 
+# Tijdrit opnieuw: weer overeind.
+func reset() -> void:
+    down = false
+    fall_t = -1.0
+    flash_t = 0.0
+    flash.light_energy = 0.0
+    pivot.transform = Transform3D()
+
 # Een andere speler (of een tegenstander van de host) reed hem om: alleen omvallen.
 func knock_remote(dir_world: Vector3) -> bool:
     if down:

@@ -128,12 +128,30 @@ func knock(i: int, dir: Vector3) -> bool:
 	Sfx.note("lantaarnpaal")
 	L["t"] = 0.0
 	L["axis"] = Vector3.UP.cross(d).normalized()
-	var body: StaticBody3D = L["body"]
-	if is_instance_valid(body):
-		body.queue_free()
+	_solid(i, false)
 	_falling.append(i)
 	set_process(true)
 	return true
+
+# Botsvorm van paal i aan of uit (uit zodra hij ligt; tijdens een botsing mag dat pas na
+# de natuurkundestap, vandaar set_deferred).
+func _solid(i: int, on: bool) -> void:
+	var body: StaticBody3D = lamps[i]["body"]
+	if is_instance_valid(body):
+		for cs in body.get_children():
+			if cs is CollisionShape3D:
+				cs.set_deferred("disabled", not on)
+
+# Tijdrit opnieuw: alle palen weer overeind.
+func reset() -> void:
+	_falling.clear()
+	set_process(false)
+	for i in lamps.size():
+		if lamps[i]["down"]:
+			lamps[i]["down"] = false
+			lamps[i]["t"] = 0.0
+			_solid(i, true)
+			_place(i)
 
 func _ready() -> void:
 	set_process(false)

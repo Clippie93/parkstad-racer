@@ -43,11 +43,22 @@ func knock(dir: Vector3) -> bool:
 	down = true
 	Sfx.note(tag)
 	_t = 0.0
-	# alleen de botsvormen weg: de paal zelf zit in hetzelfde botsblok en moet mee omvallen
+	# alleen de botsvormen uit (bij opnieuw weer aan): de paal zelf zit in hetzelfde botsblok en moet mee omvallen
 	for b in pivot.find_children("*", "CollisionShape3D", true, false):
-		b.queue_free()
+		b.set_deferred("disabled", true)
 	set_process(true)
 	return true
+
+# Tijdrit opnieuw: weer overeind.
+func reset() -> void:
+	if not down:
+		return
+	down = false
+	_t = 0.0
+	pivot.transform = Transform3D()
+	for b in pivot.find_children("*", "CollisionShape3D", true, false):
+		b.set_deferred("disabled", false)
+	set_process(false)
 
 func _process(delta: float) -> void:
 	if not down:
