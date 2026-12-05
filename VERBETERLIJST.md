@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.7.2 (6-12)
+- Tijdrit: Opnieuw laadt niet meer, je staat meteen weer aan de start (ook vanuit het pauzemenu). Omgereden lantaarnpalen, handwijzers en flitsers staan dan weer overeind, en je rijdt meteen tegen je nieuwe record of uitdager.
+
 ## v1.7.1 (4-12)
 - Uitdagen gaat via een korte code (?uitdaging=6WEZVS2B): de link bevat geen tijd meer, de server legt je tijdrit uit de ranglijst vast. Met de link knoeien kan dus niet meer, en de naam gaat langs de bloklijst. Uitdagen kan met online opslaan aan. De links uit 1.7 (?daag=) werken niet meer.
 - Privacypagina: uitdagingen worden een jaar bewaard.
