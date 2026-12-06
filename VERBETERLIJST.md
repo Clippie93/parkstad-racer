@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v1.8 (6-12)
+- Spookauto in de tijdrit: een doorzichtige auto rijdt de rit na van wie je achterna zit (je uitdager, de speler boven je in de ranglijst of je eigen record), met de naam erboven. Zo zie je welke lijn hij neemt. Aan/uit in het pauzemenu.
+- Je rit wordt daarvoor opgenomen (plek van de auto, 10 keer per seconde) en bij een record bewaard, ook online bij je tijd. Privacypagina bijgewerkt.
+
 ## v1.7.2 (6-12)
 - Tijdrit: Opnieuw laadt niet meer, je staat meteen weer aan de start (ook vanuit het pauzemenu). Omgereden lantaarnpalen, handwijzers en flitsers staan dan weer overeind, en je rijdt meteen tegen je nieuwe record of uitdager.
 
