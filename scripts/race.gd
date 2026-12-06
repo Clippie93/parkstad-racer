@@ -96,7 +96,8 @@ var splits: Array = []        # tussentijden (s) bij elk checkpoint, ook over de
 var chase_ref: Array = []     # tijdrit: tussentijden om tegen te rijden (s)
 var chase_name := ""          # "4. Kees" of "je record"
 var chase_time := 0.0         # eindtijd daarvan
-var chase_ghost := ""         # spookrit daarvan (Ghost.encode), of ""
+var chase_ghost := ""         # spookrit op de weg (Ghost.encode), of ""
+var ghost_name := ""          # van wie die spookrit is (kan je record zijn als de ander er geen heeft)
 var chase_num := 0            # startnummer op de spookauto
 var ghost: Node3D = null      # de spookauto (ghost.gd)
 var ghost_rec: Array = []     # deze rit, voor je eigen spookauto bij een record
@@ -1360,7 +1361,10 @@ func _load_chase() -> void:
 		chase_name = String(ch["name"]) if String(ch["name"]) != "" else "je uitdager"
 		chase_ref = ch["splits"] if (ch["splits"] as Array).size() == total else []
 		chase_ghost = String(ch.get("ghost", ""))
+		ghost_name = chase_name
 		chase_num = int(ch.get("num", 0))
+		if chase_ghost == "":
+			_own_ghost(id)    # zijn rit is er (nog) niet: dan je eigen record op de weg
 		_show_ghost()
 		return
 	var own: Array = Game.trial_splits(id)
@@ -1368,9 +1372,7 @@ func _load_chase() -> void:
 		chase_ref = own
 		chase_name = "je record"
 		chase_time = Game.best_trial(id)
-		var g: Array = Game.trial_ghost(id)
-		chase_ghost = String(g[1]) if not g.is_empty() else ""
-		chase_num = Game.race_number()
+		_own_ghost(id)
 		_show_ghost()
 	var c: Dictionary = await Game.account.chase(id)
 	if chase_name == "je record" and chase_ghost == "":
@@ -1391,9 +1393,18 @@ func _load_chase() -> void:
 	chase_time = float(t["ms"]) / 1000.0
 	var who := String(t["name"]) if String(t["name"]) != "" else "Anoniem"
 	chase_name = "%d. %s" % [int(t["rank"]), who]
-	chase_ghost = String(t["ghost"]) if typeof(t.get("ghost")) == TYPE_STRING else ""
-	chase_num = int(t.get("num", 0))
-	_show_ghost()
+	# zonder spookrit van hem (nog niet opnieuw gereden sinds 1.8) blijft je eigen record rijden
+	if typeof(t.get("ghost")) == TYPE_STRING and String(t["ghost"]) != "":
+		chase_ghost = String(t["ghost"])
+		ghost_name = chase_name
+		chase_num = int(t.get("num", 0))
+		_show_ghost()
+
+func _own_ghost(id: String) -> void:
+	var g: Array = Game.trial_ghost(id)
+	chase_ghost = String(g[1]) if not g.is_empty() else ""
+	ghost_name = "je record"
+	chase_num = Game.race_number()
 
 # De spookauto van de rit waar je tegen rijdt (of geen, als die rit er niet is).
 func _show_ghost() -> void:
@@ -1407,7 +1418,7 @@ func _show_ghost() -> void:
 	ghost.name = "Spookauto"
 	world.add_child(ghost)
 	ghost.near_car = car
-	ghost.setup(rec, chase_name, [Color("bfe3ff"), Color.WHITE, String(Game.Catalog.car("john")["style"]), chase_num])
+	ghost.setup(rec, ghost_name, [Color("bfe3ff"), Color.WHITE, String(Game.Catalog.car("john")["style"]), chase_num])
 	ghost.place(race_clock if state != State.COUNTDOWN else 0.0)
 
 # Tussentijd tegen de tijd waar je tegen rijdt: "-0,84 op 4. Kees" (groen) of "+0,45" (rood).
