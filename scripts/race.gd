@@ -21,6 +21,7 @@ const RearMirror = preload("res://scripts/rear_mirror.gd")
 const StaticMerge = preload("res://scripts/static_merge.gd")
 const Breakaway = preload("res://scripts/levels/breakaway.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
+const Ghost = preload("res://scripts/ghost.gd")
 
 # De 7 tegenstanders: naam, kleur en niveau (fractie van de ideale snelheid).
 # [naam, lak, niveau, model, strepen, startnummer]
@@ -95,6 +96,11 @@ var splits: Array = []        # tussentijden (s) bij elk checkpoint, ook over de
 var chase_ref: Array = []     # tijdrit: tussentijden om tegen te rijden (s)
 var chase_name := ""          # "4. Kees" of "je record"
 var chase_time := 0.0         # eindtijd daarvan
+var chase_ghost := ""         # spookrit daarvan (Ghost.encode), of ""
+var chase_num := 0            # startnummer op de spookauto
+var ghost: Node3D = null      # de spookauto (ghost.gd)
+var ghost_rec: Array = []     # deze rit, voor je eigen spookauto bij een record
+var _rec_next := 0.0
 var landmark_i := -1          # vrij rijden: laatst gepasseerde bezienswaardigheid
 var world: Node3D
 var car: ArcadeCar
@@ -1243,6 +1249,8 @@ func _process(delta: float) -> void:
 		_chase_watch(delta)
 	if get_tree().paused:
 		return
+	if ghost != null:
+		ghost.place(race_clock if state != State.COUNTDOWN else 0.0)
 	match state:
 		State.COUNTDOWN:
 			if Game.mp_active() and net_ghosts != null:
@@ -1294,6 +1302,10 @@ func _process(delta: float) -> void:
 				race_clock += e - elapsed
 				elapsed = e
 			_fall_check(delta)
+			if trial:
+				while elapsed >= _rec_next and ghost_rec.size() < Ghost.MAX_SAMPLES:
+					ghost_rec.append([car.global_position, car.global_rotation.y])
+					_rec_next += 1.0 / Ghost.RATE
 			if not Game.mp_active() and not trial:
 				time_left -= delta
 				if time_left <= 0.0:
@@ -1347,13 +1359,26 @@ func _load_chase() -> void:
 		chase_time = float(ch["ms"]) / 1000.0
 		chase_name = String(ch["name"]) if String(ch["name"]) != "" else "je uitdager"
 		chase_ref = ch["splits"] if (ch["splits"] as Array).size() == total else []
+		chase_ghost = String(ch.get("ghost", ""))
+		chase_num = int(ch.get("num", 0))
+		_show_ghost()
 		return
 	var own: Array = Game.trial_splits(id)
 	if own.size() == total:
 		chase_ref = own
 		chase_name = "je record"
 		chase_time = Game.best_trial(id)
+		var g: Array = Game.trial_ghost(id)
+		chase_ghost = String(g[1]) if not g.is_empty() else ""
+		chase_num = Game.race_number()
+		_show_ghost()
 	var c: Dictionary = await Game.account.chase(id)
+	if chase_name == "je record" and chase_ghost == "":
+		# je record van een ander apparaat: de spookrit staat dan wel online
+		var me = c.get("me")
+		if typeof(me) == TYPE_DICTIONARY and roundi(chase_time * 1000.0) == int(me.get("ms", 0)) and typeof(me.get("ghost")) == TYPE_STRING:
+			chase_ghost = String(me["ghost"])
+			_show_ghost()
 	var t = c.get("target")
 	if typeof(t) != TYPE_DICTIONARY or (t["splits"] as Array).size() != total:
 		return
@@ -1366,6 +1391,24 @@ func _load_chase() -> void:
 	chase_time = float(t["ms"]) / 1000.0
 	var who := String(t["name"]) if String(t["name"]) != "" else "Anoniem"
 	chase_name = "%d. %s" % [int(t["rank"]), who]
+	chase_ghost = String(t["ghost"]) if typeof(t.get("ghost")) == TYPE_STRING else ""
+	chase_num = int(t.get("num", 0))
+	_show_ghost()
+
+# De spookauto van de rit waar je tegen rijdt (of geen, als die rit er niet is).
+func _show_ghost() -> void:
+	if ghost != null and is_instance_valid(ghost):
+		ghost.queue_free()
+	ghost = null
+	var rec: Array = Ghost.decode(chase_ghost)
+	if rec.is_empty() or not Game.ghost_on():
+		return
+	ghost = Ghost.new()
+	ghost.name = "Spookauto"
+	world.add_child(ghost)
+	ghost.near_car = car
+	ghost.setup(rec, chase_name, [Color("bfe3ff"), Color.WHITE, String(Game.Catalog.car("john")["style"]), chase_num])
+	ghost.place(race_clock if state != State.COUNTDOWN else 0.0)
 
 # Tussentijd tegen de tijd waar je tegen rijdt: "-0,84 op 4. Kees" (groen) of "+0,45" (rood).
 func _split_text(k: int) -> Array:
@@ -1734,6 +1777,12 @@ func _restart_trial() -> void:
 	chase_ref = []
 	chase_name = ""
 	chase_time = 0.0
+	chase_ghost = ""
+	if ghost != null and is_instance_valid(ghost):
+		ghost.queue_free()
+	ghost = null
+	ghost_rec = []
+	_rec_next = 0.0
 	_load_chase()
 	_update_hud()
 
@@ -1746,6 +1795,8 @@ func _finish_trial() -> void:
 	var id: String = String(Game.current_level()["id"])
 	var old: float = Game.best_trial(id)
 	var record: bool = Game.record_trial(id, elapsed, splits.duplicate())
+	if record:
+		Game.set_trial_ghost(id, roundi(elapsed * 1000.0), Ghost.encode(ghost_rec))
 	Sfx.play(self, "finish", -3.0)
 	var lines := [
 		["TIJDRIT KLAAR!", 42, Color("f3df68")],
@@ -1802,8 +1853,16 @@ func _open_pause() -> void:
 			[["Doorgaan", _close_pause], ["Opnieuw beginnen", _retry],
 			["Deze stad racen", func(): Game.start_level(Game.current_index, false)], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]])
 		return
+	var buttons := [["Doorgaan", _close_pause], ["Opnieuw", _retry], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]]
+	if trial:
+		buttons.insert(3, ["Spookauto: " + ("aan" if Game.ghost_on() else "uit"), _toggle_ghost])
 	_show_panel([["PAUZE", 42, Color("f3df68")], [level.level_title, 22, Color.WHITE], ["Tijdrit" if trial else Game.DIFFICULTIES[Game.difficulty()], 18, Color("9aa3ab")]],
-		[["Doorgaan", _close_pause], ["Opnieuw", _retry], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]])
+		buttons)
+
+func _toggle_ghost() -> void:
+	Game.set_ghost_on(not Game.ghost_on())
+	_show_ghost()
+	_open_pause()
 
 # Camerastandpunt wisselen vanuit het pauzemenu (de knop toont het huidige standpunt).
 func _camera_button_text() -> String:

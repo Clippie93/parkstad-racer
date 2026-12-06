@@ -269,6 +269,21 @@ func _send_scores(deleted: Array) -> void:
 						blocked[p] = true
 					else:
 						blocked.erase(p)
+	# spookritten bij je online tijdritrecord (pas na de tijd zelf: de server bewaart ze bij die tijd)
+	for i in range(1, game.SLOTS + 1):
+		if not game.slot_exists(i) or pid(i) == "":
+			continue
+		for lv in game.LEVELS:
+			var id := String(lv["id"])
+			var g: Array = game.trial_ghost(id, i)
+			var key := "g:" + pid(i) + "/" + id
+			if g.is_empty() or int(sent.get(key, 0)) == int(g[0]) or not String(sent.get(pid(i) + "/" + id, "")).begins_with("%d|" % int(g[0])):
+				continue
+			var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/ghost/" + BOARD,
+				{"pid": pid(i), "level": id, "ms": int(g[0]), "data": String(g[1])})
+			if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
+				break
+			sent[key] = int(g[0])
 	for p in deleted:
 		if sent.has("-" + String(p)):
 			continue

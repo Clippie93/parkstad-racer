@@ -50,7 +50,10 @@
 //   POST /share/<spel>          <- {"pid","level","name","num"} (met token) -> {"code"}
 //                                  deelcode voor "Versla mijn tijd!": legt je tijd (en tussentijden) uit
 //                                  de ranglijst vast, zodat de link zelf geen tijd bevat
-//   GET  /share/<code>          -> {"game","level","ms","splits","name","num"} (namen op de bloklijst: "")
+//   GET  /share/<code>          -> {"game","level","ms","splits","name","num","ghost"} (namen op de bloklijst: "")
+//   POST /ghost/<spel>          <- {"pid","level","ms","data"} (met token): spookrit (plek van de auto,
+//                                  10x per seconde, base64) bij je tijd. Komt mee bij /chase (target.ghost,
+//                                  me.ghost) en /share/<code>, alleen zolang ms gelijk is aan die tijd.
 //   POST /admin/hide            <- {"account"}  namen van dat account verbergen (nog eens: weer tonen)
 //   POST /admin/blockword       <- {"word"}  woord op de bloklijst (met "remove":true eraf); zonder
 //                                  woord: de lijst opvragen
@@ -63,6 +66,7 @@ import { DurableObject } from "cloudflare:workers";
 const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // geen I, O, 0 en 1
 const LINK_MS = 10 * 60 * 1000;
 const SAVE_MAX = 256 * 1024;
+const GHOST_MAX = 120 * 1024;    // spookrit als tekst: ~11 kB per minuut
 const CLAIM_FAILS = 10;          // mislukte koppelcodes per IP per 10 minuten
 const NEW_ACCOUNTS = 30;         // nieuwe accounts per IP per uur
 const HEADERS = {
@@ -256,6 +260,8 @@ export class Accounts extends DurableObject {
 		}
 		sql.exec("CREATE TABLE IF NOT EXISTS blockwords (word TEXT PRIMARY KEY)");
 		sql.exec("CREATE TABLE IF NOT EXISTS hidden (account TEXT PRIMARY KEY)");
+		sql.exec(`CREATE TABLE IF NOT EXISTS ghosts (account TEXT, pid TEXT, game TEXT, level TEXT, ms INTEGER, data TEXT, t INTEGER,
+			PRIMARY KEY (account, pid, game, level))`);
 		sql.exec(`CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, account TEXT, pid TEXT, game TEXT, level TEXT,
 			ms INTEGER, splits TEXT, name TEXT, num INTEGER, t INTEGER)`);
 		// v1.5 hield racetijden bij (met tegenstanders, verkeer en eigen auto); de ranglijst
@@ -306,14 +312,18 @@ export class Accounts extends DurableObject {
 		const extra = this.extraWords();
 		const hidden = new Set(sql.exec("SELECT account FROM hidden").toArray().map((r) => r.account));
 		const splits = (t) => { try { const a = JSON.parse(t || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+		const ghost = (acc, p, ms) => {
+			const g = sql.exec("SELECT ms, data FROM ghosts WHERE account = ? AND pid = ? AND game = ? AND level = ?", acc, p, game, level).toArray()[0];
+			return g && g.ms === ms ? g.data : "";
+		};
 		const mine = account && pid ? sql.exec("SELECT ms, t, splits FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
 			account, pid, game, level).toArray()[0] : null;
 		let row;
 		if (mine) {
-			row = sql.exec(`SELECT account, ms, t, name, num, splits FROM scores WHERE game = ? AND level = ? AND period = 'all'
+			row = sql.exec(`SELECT account, pid, ms, t, name, num, splits FROM scores WHERE game = ? AND level = ? AND period = 'all'
 				AND (ms < ? OR (ms = ? AND t < ?)) ORDER BY ms DESC, t DESC LIMIT 1`, game, level, mine.ms, mine.ms, mine.t).toArray()[0];
 		} else {
-			const top = sql.exec("SELECT account, ms, t, name, num, splits FROM scores WHERE game = ? AND level = ? AND period = 'all' ORDER BY ms, t LIMIT 10",
+			const top = sql.exec("SELECT account, pid, ms, t, name, num, splits FROM scores WHERE game = ? AND level = ? AND period = 'all' ORDER BY ms, t LIMIT 10",
 				game, level).toArray();
 			row = top[top.length - 1];
 		}
@@ -321,9 +331,10 @@ export class Accounts extends DurableObject {
 		if (row) {
 			const rank = 1 + sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = 'all' AND (ms < ? OR (ms = ? AND t < ?))",
 				game, level, row.ms, row.ms, row.t).one().n;
-			target = { rank, name: hidden.has(row.account) || blockedName(row.name, extra) ? "" : row.name, num: row.num, ms: row.ms, splits: splits(row.splits) };
+			target = { rank, name: hidden.has(row.account) || blockedName(row.name, extra) ? "" : row.name, num: row.num, ms: row.ms, splits: splits(row.splits),
+				ghost: ghost(row.account, row.pid, row.ms) };
 		}
-		return { target, me: mine ? { ms: mine.ms, splits: splits(mine.splits) } : null };
+		return { target, me: mine ? { ms: mine.ms, splits: splits(mine.splits), ghost: ghost(account, pid, mine.ms) } : null };
 	}
 
 	loginStart(id, back) {
@@ -411,8 +422,11 @@ export class Accounts extends DurableObject {
 				return json({ error: "uitdaging onbekend of verlopen" }, 404);
 			}
 			const hidden = sql.exec("SELECT account FROM hidden WHERE account = ?", r.account).toArray().length > 0;
+			const g = sql.exec("SELECT ms, data FROM ghosts WHERE account = ? AND pid = ? AND game = ? AND level = ?",
+				r.account, r.pid, r.game, r.level).toArray()[0];
 			return json({ game: r.game, level: r.level, ms: r.ms, splits: JSON.parse(r.splits || "[]"),
-				name: hidden || blockedName(r.name, this.extraWords()) ? "" : r.name, num: r.num });
+				name: hidden || blockedName(r.name, this.extraWords()) ? "" : r.name, num: r.num,
+				ghost: g && g.ms === r.ms ? g.data : "" });
 		}
 		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (b && method === "GET") {
@@ -540,6 +554,34 @@ export class Accounts extends DurableObject {
 			sql.exec("DELETE FROM shares WHERE account = ? AND code NOT IN (SELECT code FROM shares WHERE account = ? ORDER BY t DESC LIMIT 200)", account, account);
 			return json({ code: c, ms: row.ms, name });
 		}
+		const gh = path.match(/^\/ghost\/([a-z0-9-]{1,32})$/);
+		if (gh && method === "POST") {
+			const game = gh[1];
+			const pid = String((data && data.pid) || "");
+			const level = String((data && data.level) || "");
+			const ms = Math.round(Number(data && data.ms));
+			const d = String((data && data.data) || "");
+			if (!/^[A-Za-z0-9_-]{4,40}$/.test(pid) || !(GAMES[game] || {})[level]) {
+				return json({ error: "onbekend level of profiel" }, 400);
+			}
+			if (!Number.isFinite(ms) || d.length < 20 || d.length > GHOST_MAX || !/^[A-Za-z0-9+/]+=*$/.test(d)) {
+				return json({ error: "ongeldige spookrit" }, 400);
+			}
+			if (hits("ghost", 60 * 60 * 1000) >= SCORES_PER_HOUR) {
+				return json({ error: "te veel spookritten, probeer het later" }, 429);
+			}
+			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'ghost', ?)", ip, now);
+			// alleen bij een tijd die in de ranglijst staat (of nog komt: dan een betere dan de vorige)
+			const cur = sql.exec("SELECT ms FROM ghosts WHERE account = ? AND pid = ? AND game = ? AND level = ?", account, pid, game, level).toArray()[0];
+			const score = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+				account, pid, game, level).toArray()[0];
+			if ((cur && ms > cur.ms && !(score && score.ms === ms)) || (score && ms > score.ms)) {
+				return json({ ok: false });
+			}
+			sql.exec("INSERT OR REPLACE INTO ghosts (account, pid, game, level, ms, data, t) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				account, pid, game, level, ms, d, now);
+			return json({ ok: true });
+		}
 		const sc = path.match(/^\/score\/([a-z0-9-]{1,32})(\/forget)?$/);
 		if (sc && method === "POST") {
 			const game = sc[1];
@@ -550,6 +592,7 @@ export class Accounts extends DurableObject {
 			if (sc[2]) {
 				sql.exec("DELETE FROM scores WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				sql.exec("DELETE FROM shares WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
+				sql.exec("DELETE FROM ghosts WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				return json({ ok: true });
 			}
 			const level = String(data.level || "");
@@ -655,12 +698,15 @@ export class Accounts extends DurableObject {
 			challenges: sql.exec("SELECT code, game, level, pid, ms, name, num, t FROM shares WHERE account = ? ORDER BY t", id).toArray()
 				.map((r) => ({ code: r.code, game: r.game, level: r.level, profile: r.pid, time_ms: r.ms,
 					name: r.name || "(zonder naam)", number: r.num, shared: iso(r.t) })),
+			ghost_runs: sql.exec("SELECT game, level, pid, ms, data, t FROM ghosts WHERE account = ? ORDER BY game, level", id).toArray()
+				.map((r) => ({ game: r.game, level: r.level, profile: r.pid, time_ms: r.ms, saved: iso(r.t),
+					positions: "plek en richting van je auto, 10 keer per seconde (base64)", data: r.data })),
 		};
 	}
 
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares"]) {
+		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);

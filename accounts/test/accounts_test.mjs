@@ -147,6 +147,20 @@ check((await call("POST", "/share/parkstad-tijdrit", k1.body.token, { pid: "pidC
 check((await call("GET", "/share/ZZZZZZZZ")).status === 404, "onbekende code");
 const sh2 = await call("POST", "/share/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", name: "K4nk3r", num: 1 });
 check((await call("GET", "/share/" + sh2.body.code)).body.name === "", "naam op de bloklijst niet in de uitdaging");
+// spookritten: alleen bij de tijd die in de ranglijst staat
+const G1 = "AQo" + "A".repeat(40);
+check((await call("POST", "/ghost/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", ms: 70000, data: "geen base64!" })).status === 400, "spookrit: rommel geweigerd");
+check((await call("POST", "/ghost/parkstad-tijdrit", null, { pid: "pidC1", level: "kerkrade", ms: 70000, data: G1 })).status === 401, "spookrit zonder token");
+check((await call("POST", "/ghost/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", ms: 75000, data: G1 })).body.ok === false, "spookrit van een tragere tijd geweigerd");
+check((await call("POST", "/ghost/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", ms: 70000, data: G1 })).body.ok === true, "spookrit opslaan");
+check((await call("GET", "/share/" + sh1.body.code)).body.ghost === G1, "spookrit bij de uitdaging");
+await call("POST", "/score/parkstad-tijdrit", k2.body.token, { pid: "pidC2", level: "kerkrade", ms: 80000, name: "Trage", num: 2 });
+ch = await call("GET", "/chase/parkstad-tijdrit/kerkrade?pid=pidC2", k2.body.token);
+check(ch.body.target.ghost === G1 && ch.body.me.ghost === "", "spookrit van je tegenstander");
+ch = await call("GET", "/chase/parkstad-tijdrit/kerkrade?pid=pidC1", k1.body.token);
+check(ch.body.me.ghost === G1, "eigen spookrit online");
+await call("POST", "/score/parkstad-tijdrit", k1.body.token, { pid: "pidC1", level: "kerkrade", ms: 65000, name: "Snelle", num: 1 });
+check((await call("GET", "/chase/parkstad-tijdrit/kerkrade?pid=pidC2", k2.body.token)).body.target.ghost === "", "betere tijd zonder spookrit: oude spookrit niet meer getoond");
 await call("POST", "/score/parkstad-tijdrit/forget", k1.body.token, { pid: "pidC1" });
 check((await call("GET", "/share/" + sh1.body.code)).status === 404, "profiel gewist: uitdaging weg");
 await call("POST", "/delete", k1.body.token);

@@ -361,6 +361,14 @@ func set_rear_mirror(on: bool) -> void:
     _cfg.set_value("settings", "rear_mirror", on)
     _cfg.save(save_path)
 
+# Tijdrit: spookauto van de rit waar je tegen rijdt (aan/uit in het pauzemenu).
+func ghost_on() -> bool:
+    return bool(_cfg.get_value("settings", "ghost", true))
+
+func set_ghost_on(on: bool) -> void:
+    _cfg.set_value("settings", "ghost", on)
+    _cfg.save(save_path)
+
 func battery_saver() -> bool:
     return bool(_cfg.get_value("settings", "battery_saver", false))
 
@@ -672,6 +680,7 @@ func _erase_slot(i: int) -> void:
 func create_slot(i: int, name: String) -> void:
     if slot_exists(i):
         _mark_deleted(i)
+        _forget_ghosts(i)
     _erase_slot(i)
     _cfg.set_value(_sec("profile", i), "name", _clean_name(name, i))
     _cfg.set_value(_sec("profile", i), "pid", new_pid())
@@ -694,6 +703,7 @@ func rename_slot(i: int, name: String) -> void:
 # leeg profiel gemaakt als er geen meer over is).
 func delete_slot(i: int) -> void:
     _mark_deleted(i)
+    _forget_ghosts(i)
     _erase_slot(i)
     if i == slot:
         for j in range(1, SLOTS + 1):
@@ -775,6 +785,36 @@ func record_trial(id: String, time: float, splits: Array = []) -> bool:
     _save()
     return record
 
+# Spookrit van je record (Ghost.encode), per profiel-id en level: alleen op dit apparaat
+# (niet in de profielsync, die zou te groot worden), en naar de server bij je online tijd.
+# Geldt alleen zolang ms gelijk is aan je record.
+const GHOST_SEC := "ghost1"
+
+func set_trial_ghost(id: String, ms: int, text: String) -> void:
+    var p := String(_cfg.get_value(_sec("profile"), "pid", ""))
+    if p == "" or text == "":
+        return
+    _cfg.set_value(GHOST_SEC, p + "/" + id, [ms, text])
+    _cfg.save(save_path)
+
+# [ms, tekst] van profiel i, of [] als er geen spookrit bij het huidige record hoort.
+func trial_ghost(id: String, i: int = -1) -> Array:
+    var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
+    var g = _cfg.get_value(GHOST_SEC, p + "/" + id, [])
+    if p == "" or typeof(g) != TYPE_ARRAY or (g as Array).size() != 2:
+        return []
+    if int(g[0]) != roundi(best_trial(id, i) * 1000.0):
+        return []
+    return g
+
+func _forget_ghosts(i: int) -> void:
+    var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
+    if p == "" or not _cfg.has_section(GHOST_SEC):
+        return
+    for k in _cfg.get_section_keys(GHOST_SEC):
+        if String(k).begins_with(p + "/"):
+            _cfg.erase_section_key(GHOST_SEC, k)
+
 func trial_splits(id: String, i: int = -1) -> Array:
     var a = _cfg.get_value(_sec("trialsplit1", i), id, [])
     return a if typeof(a) == TYPE_ARRAY else []
@@ -855,7 +895,8 @@ static func parse_challenge(d: Dictionary) -> Dictionary:
     if typeof(raw) == TYPE_ARRAY:
         for x in raw:
             splits.append(float(x) / 1000.0)
-    return {"level": idx, "id": id, "ms": ms, "name": name.substr(0, 16), "num": clampi(int(d.get("num", 0)), 0, 99), "splits": splits}
+    var ghost := String(d.get("ghost", "")) if typeof(d.get("ghost", "")) == TYPE_STRING else ""
+    return {"level": idx, "id": id, "ms": ms, "name": name.substr(0, 16), "num": clampi(int(d.get("num", 0)), 0, 99), "splits": splits, "ghost": ghost}
 
 func start_level(i: int, free: bool = false, trial: bool = false) -> void:
     current_index = i
