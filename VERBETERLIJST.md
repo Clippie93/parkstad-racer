@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.8.1 (7-12)
+- Spookauto: heeft de speler boven je nog geen spookrit (nog niet gereden sinds 1.8), dan blijft je eigen record op de weg rijden in plaats van te verdwijnen. Zo ook bij een uitdaging zonder spookrit.
+
 ## v1.8 (6-12)
 - Spookauto in de tijdrit: een doorzichtige auto rijdt de rit na van wie je achterna zit (je uitdager, de speler boven je in de ranglijst of je eigen record), met de naam erboven. Zo zie je welke lijn hij neemt. Aan/uit in het pauzemenu.
 - Je rit wordt daarvoor opgenomen (plek van de auto, 10 keer per seconde) en bij een record bewaard, ook online bij je tijd. Privacypagina bijgewerkt.
