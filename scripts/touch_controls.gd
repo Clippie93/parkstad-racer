@@ -42,9 +42,10 @@ func _ready() -> void:
 	match Game.touch_scheme():
 		"stick":
 			add_child(Joystick.new())
-			_button("accelerate", Vector2(1160, h - 130), 100.0, "up", "GAS")
-			_button("brake", Vector2(950, h - 95), 76.0, "down", "REM")
-			_button("handbrake", Vector2(1010, h - 300), 64.0, "", "HANDREM")
+			var pedals := Pedals.new()
+			add_child(pedals)
+			for e in [["accelerate", Vector2(1160, h - 130), 100.0, "up", "GAS"], ["brake", Vector2(950, h - 95), 76.0, "down", "REM"], ["handbrake", Vector2(1010, h - 300), 64.0, "", "HANDREM"]]:
+				pedals.add(_button(e[0], e[1], e[2], e[3], e[4], true), e[0], e[1], e[2])
 		"tilt":
 			add_child(TiltSteer.new())
 		_:
@@ -85,18 +86,29 @@ func _layout() -> void:
 		e[0].position = c - Vector2(r, r)
 
 # Ronde knop met middelpunt c en straal r; icon = pijlrichting, text = opschrift.
-func _button(action: String, c: Vector2, r: float, icon: String, text: String) -> void:
-	var b := TouchScreenButton.new()
-	b.action = action
-	b.texture_normal = _tex(r, icon, FILL)
-	b.texture_pressed = _tex(r, icon, FILL_DOWN)
-	var shape := CircleShape2D.new()
-	shape.radius = r
-	b.shape = shape
-	b.shape_centered = true
+# pedal: alleen het plaatje; Pedals hieronder bepaalt wanneer hij ingedrukt is.
+func _button(action: String, c: Vector2, r: float, icon: String, text: String, pedal := false) -> Node2D:
+	var b: Node2D
+	if pedal:
+		var sp := Sprite2D.new()
+		sp.centered = false
+		sp.texture = _tex(r, icon, FILL)
+		sp.set_meta("up", sp.texture)
+		sp.set_meta("down", _tex(r, icon, FILL_DOWN))
+		b = sp
+	else:
+		var t := TouchScreenButton.new()
+		t.action = action
+		t.texture_normal = _tex(r, icon, FILL)
+		t.texture_pressed = _tex(r, icon, FILL_DOWN)
+		var shape := CircleShape2D.new()
+		shape.radius = r
+		t.shape = shape
+		t.shape_centered = true
+		t.passby_press = action != "look_back"   # niet per ongeluk achteruitkijken als je stuurduim erover schuift
+		b = t
 	b.position = c - Vector2(r, r)
 	buttons.append([b, c, r])
-	b.passby_press = action != "look_back"   # met je duim van links naar rechts schuiven werkt (niet per ongeluk achteruitkijken als je stuurduim erover schuift)
 	add_child(b)
 	if text != "":
 		var l := Label.new()
@@ -109,6 +121,7 @@ func _button(action: String, c: Vector2, r: float, icon: String, text: String) -
 		if icon != "":
 			l.position.y = r * 0.42 * (1.0 if icon == "up" else -1.0)
 		b.add_child(l)
+	return b
 
 # Cirkel met rand en eventueel een driehoekige pijl, getekend in een Image.
 static func _tex(r: float, icon: String, fill: Color) -> ImageTexture:
@@ -229,6 +242,69 @@ class Joystick extends Control:
 		var k: Vector2 = base + knob
 		draw_circle(k, 50.0, Color(0.95, 0.87, 0.4, 0.55) if on else Color(1, 1, 1, 0.25))
 		draw_arc(k, 50.0, 0.0, TAU, 48, Color(1, 1, 1, 0.8), 3.0, true)
+
+
+# Gas, rem en handrem rechts (joystickbesturing). Een gewone TouchScreenButton laat los zodra
+# je duim een stukje buiten de cirkel schuift, en dan valt het gas midden in een bocht weg.
+# Hier blijft een knop ingedrukt tot je je vinger optilt, of tot je duim op een andere knop
+# schuift (van gas naar rem schuiven werkt dus nog). Net naast een knop beginnen telt ook.
+class Pedals extends Node:
+	const GRACE := 22.0        # zoveel naast de cirkel telt een nieuwe aanraking nog mee
+	var pads: Array = []       # [plaatje, actie, middelpunt (ontwerp), straal]
+	var held := {}             # vinger-index -> nummer in pads (-1: nog op geen knop)
+	var blocked := false
+
+	func add(sprite: Node2D, action: String, c: Vector2, r: float) -> void:
+		pads.append([sprite, action, c, r])
+
+	func set_blocked(b: bool) -> void:
+		blocked = b
+		held.clear()
+		_apply()
+
+	func _pad_at(p: Vector2, margin: float) -> int:
+		var best := -1
+		var best_d := INF
+		for i in pads.size():
+			var d: float = p.distance_to(pads[i][2]) - float(pads[i][3])
+			if d < margin and d < best_d:
+				best = i
+				best_d = d
+		return best
+
+	func _input(event: InputEvent) -> void:
+		if blocked:
+			return
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				var p: Vector2 = Fit.to_design(event.position)
+				held[event.index] = _pad_at(p, GRACE) if p.x >= 640.0 else -2   # -2: stuurduim links
+			else:
+				held.erase(event.index)
+			_apply()
+		elif event is InputEventScreenDrag and held.has(event.index) and held[event.index] != -2:
+			var i: int = _pad_at(Fit.to_design(event.position), 0.0)
+			if i >= 0 and i != held[event.index]:
+				held[event.index] = i
+				_apply()
+
+	func _apply() -> void:
+		for i in pads.size():
+			var on: bool = held.values().has(i)
+			var sp: Sprite2D = pads[i][0]
+			if on == sp.has_meta("on"):
+				continue                  # alleen bij een verandering (laat het toetsenbord met rust)
+			if on:
+				sp.set_meta("on", true)
+				Input.action_press(pads[i][1])
+			else:
+				sp.remove_meta("on")
+				Input.action_release(pads[i][1])
+			sp.texture = sp.get_meta("down" if on else "up")
+
+	func _exit_tree() -> void:
+		for e in pads:
+			Input.action_release(e[1])
 
 
 # Gemeenschappelijk voor tikken en kantelen: vingers bijhouden per schermhelft (de
