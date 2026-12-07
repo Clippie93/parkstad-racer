@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v1.8.2 (8-12)
+- Telefoon (joystickbesturing): gas, rem en handrem laten niet meer los als je duim een stukje buiten de knop schuift; ze blijven ingedrukt tot je je duim optilt. Van gas naar rem schuiven werkt nog, en net naast een knop tikken telt ook.
+
 ## v1.8.1 (7-12)
 - Spookauto: heeft de speler boven je nog geen spookrit (nog niet gereden sinds 1.8), dan blijft je eigen record op de weg rijden in plaats van te verdwijnen. Zo ook bij een uitdaging zonder spookrit.
 
