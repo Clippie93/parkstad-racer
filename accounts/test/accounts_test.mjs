@@ -182,6 +182,11 @@ check((await call("POST", "/ghost/parkstad-dag", k3.body.token, { pid: "pidD1", 
 ch = await call("GET", "/chase/parkstad-dag/" + dy.body.date + "?pid=pidD2", k3.body.token);
 check(ch.body.target.rank === 1 && ch.body.target.ghost === G1 && ch.body.target.splits.length === 3, "dag: tegen de nummer 1 met spookrit");
 check((await call("GET", "/board/parkstad-dag/" + dy.body.date + "?period=week")).body.total === 0, "dag: geen weeklijst");
+let st = await call("GET", "/daily/parkstad-dag?pid=pidD1", k3.body.token);
+check(st.body.me && st.body.me.streak === 1 && st.body.me.best_streak === 1 && st.body.me.today === true, "dag: reeks van 1");
+st = await call("GET", "/daily/parkstad-dag?pid=pidX", k3.body.token);
+check(st.body.me.streak === 0 && st.body.me.today === false, "dag: geen reeks zonder ritten");
+check((await call("GET", "/daily/parkstad-dag?pid=pidD1")).body.me === undefined, "dag: reeks alleen met token");
 await call("POST", "/delete", k3.body.token);
 await call("POST", "/delete", k1.body.token);
 await call("POST", "/delete", k2.body.token);

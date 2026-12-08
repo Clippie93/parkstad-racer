@@ -1980,7 +1980,7 @@ func _finish_daily() -> void:
 		lines.append(["%s voorbij!   (%.2f s sneller)" % [chase_name, -d] if d < 0.0 else "%s was %.2f s sneller" % [chase_name, d], 18, Color("7be07b") if d < 0.0 else Color("ef5a4f")])
 	if not (Game.account.enabled and not Game.account.is_off()):
 		lines.append(["Online opslaan staat uit: deze tijd komt niet in de ranglijst.", 16, Color("8d96a0")])
-	var streak: int = Game.daily_streak(date)
+	var streak: int = Game.daily_streak_all(date)
 	if streak >= 2:
 		lines.append(["%d dagen op rij gereden!" % streak, 18, Color("f3df68")])
 	_show_panel(lines, [["Opnieuw", _retry], ["Ranglijst", func():

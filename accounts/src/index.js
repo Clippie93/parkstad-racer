@@ -253,6 +253,34 @@ function dailyOf(date) {
 	return { date, city, car, twist: DAILY_TWISTS[i] };
 }
 
+// Dag ervoor ("2026-12-08" -> "2026-12-07").
+function prevDay(date) {
+	return new Date(Date.parse(date + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
+}
+
+// Reeks: zoveel dagen op rij gereden tot en met vandaag (of gisteren, als je vandaag nog niet
+// reed), en de langste reeks ooit, uit de gereden dagen (Set van datums).
+function streaks(days, today) {
+	let d = days.has(today) ? today : prevDay(today);
+	let now = 0;
+	while (days.has(d)) {
+		now++;
+		d = prevDay(d);
+	}
+	let best = 0;
+	for (const x of days) {
+		if (!days.has(prevDay(x))) {
+			let n = 0, y = x;
+			while (days.has(y)) {
+				n++;
+				y = new Date(Date.parse(y + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
+			}
+			best = Math.max(best, n);
+		}
+	}
+	return { streak: now, best_streak: best, today: days.has(today) };
+}
+
 // ms tot de volgende Nederlandse middernacht.
 function dailyEnds(now) {
 	const today = nlDate(now);
@@ -405,6 +433,12 @@ export class Accounts extends DurableObject {
 		return { period: key === "all" ? "all" : "week", week, total, top, me };
 	}
 
+	// Dagen waarop dit profiel de daguitdaging reed.
+	dailyDays(account, pid) {
+		return new Set(this.ctx.storage.sql.exec("SELECT level FROM scores WHERE account = ? AND pid = ? AND game = ? AND period = 'all'",
+			account, pid, DAILY).toArray().map((r) => r.level));
+	}
+
 	// Tegen wie rijd je (aller tijden)? De tijd direct boven de jouwe, of als je er nog niet in
 	// staat de laatste van de top 10; met tussentijden. Plus je eigen tijd en tussentijden.
 	chase(game, level, account, pid) {
@@ -534,7 +568,12 @@ export class Accounts extends DurableObject {
 				return json({ error: "onbekend spel" }, 404);
 			}
 			const today = dailyOf(nlDate(now));
-			return json({ ...today, ends: dailyEnds(now), yesterday: dailyOf(nlDate(now + dailyEnds(now) - 36 * 3600 * 1000)) });
+			const out = { ...today, ends: dailyEnds(now), yesterday: dailyOf(nlDate(now + dailyEnds(now) - 36 * 3600 * 1000)) };
+			const account = await this.who(tok, now);
+			if (account && q.get("pid")) {
+				out.me = streaks(this.dailyDays(account, q.get("pid")), today.date);
+			}
+			return json(out);
 		}
 		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (b && method === "GET") {
@@ -718,7 +757,14 @@ export class Accounts extends DurableObject {
 			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'score', ?)", ip, now);
 			const name = String(data.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 16);
 			const num = Math.max(0, Math.min(99, Math.round(Number(data.num) || 0)));
-			const info = String(data.info || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+			let info = String(data.info || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+			if (game === DAILY) {
+				// bij de daguitdaging staat je reeks achter je naam (zoals die was toen je die dag reed)
+				const days = this.dailyDays(account, pid);
+				days.add(level);
+				const st = streaks(days, level).streak;
+				info = st >= 2 ? `${st} dagen op rij` : "";
+			}
 			// tussentijden: oplopend, binnen de eindtijd, hoogstens 64; anders geen
 			let sp = Array.isArray(data.splits) ? data.splits.map((x) => Math.round(Number(x))) : [];
 			if (sp.length > 64 || sp.some((x, i) => !Number.isFinite(x) || x <= 0 || x > ms || (i > 0 && x < sp[i - 1]))) {

@@ -359,7 +359,7 @@ func share_code(level_id: String) -> Dictionary:
 func daily() -> Dictionary:
 	if not enabled:
 		return {}
-	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/daily/" + DAILY_BOARD)
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/daily/%s?pid=%s" % [DAILY_BOARD, pid(game.slot).uri_encode()])
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 		return {}
 	return r["body"]

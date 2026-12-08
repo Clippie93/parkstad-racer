@@ -310,7 +310,7 @@ func _daily_update() -> void:
     var top := ("Jouw tijd %s" % Game.format_time(float(best[0]) / 1000.0)) if not best.is_empty() else "Nog niet gereden"
     if _daily_rank != "":
         top += "  ·  " + _daily_rank
-    var streak: int = Game.daily_streak(String(_daily_spec["date"]))
+    var streak: int = Game.daily_streak_all(String(_daily_spec["date"]))
     var bottom := _daily_left()
     if streak >= 2:
         bottom = "%d dagen op rij  ·  %s" % [streak, bottom]
@@ -375,13 +375,16 @@ func _open_daily() -> void:
     var mine := ("Jouw beste tijd vandaag: %s" % Game.format_time(float(best[0]) / 1000.0)) if not best.is_empty() else "Je hebt vandaag nog niet gereden."
     if _daily_rank != "":
         mine += "   (%s)" % _daily_rank
-    var streak: int = Game.daily_streak(String(spec["date"]))
+    var streak: int = Game.daily_streak_all(String(spec["date"]))
     var lines := [["UITDAGING VAN DE DAG", 18, Color("8d96a0")], [String(info["name"]).to_upper(), 46, Color("f3df68")],
         ["In de %s, zonder upgrades" % Game.Catalog.car(String(spec["car"]))["name"], 22, Color.WHITE],
         [String(tw[0]), 30, Color("7be07b")], [String(tw[1]) + " Eén tijdrit, zo vaak als je wilt: je beste tijd van vandaag telt.", 18, Color("cfd3d6")],
         [mine, 20, Color.WHITE]]
+    var longest: int = Game.daily_best_streak(String(spec["date"]))
     if streak >= 2:
-        lines.append(["%d dagen op rij gereden!" % streak, 18, Color("f3df68")])
+        lines.append(["%d dagen op rij gereden!" % streak + ("   (langste reeks: %d)" % longest if longest > streak else ""), 18, Color("f3df68")])
+    elif longest >= 2:
+        lines.append(["Je langste reeks: %d dagen op rij. Begin vandaag een nieuwe!" % longest, 18, Color("f3df68")])
     lines.append(["Nieuwe uitdaging om middernacht (%s)" % _daily_left(), 16, Color("8d96a0")])
     if not Game.account.enabled or Game.account.is_off():
         lines.append(["Online opslaan staat uit: je tijd komt niet in de ranglijst (zet het aan bij Profiel).", 16, Color("ef5a4f")])
@@ -787,7 +790,7 @@ func _load_daily_board() -> void:
     for row in top:
         var me: bool = bool(row.get("me", false))
         mine_shown = mine_shown or me
-        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me))
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", ""))))
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()

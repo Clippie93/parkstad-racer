@@ -995,6 +995,23 @@ func daily_streak(today: String, i: int = -1) -> int:
         d = _days_ago(d, 1)
     return n
 
+# Reeks volgens dit apparaat en volgens de server (ritten op andere apparaten): de hoogste.
+func daily_streak_all(today: String) -> int:
+    var n: int = daily_streak(today)
+    var me = daily_info.get("me")
+    if typeof(me) == TYPE_DICTIONARY and String(daily_info.get("date", "")) == today:
+        var s: int = int(me.get("streak", 0))
+        if not bool(me.get("today", false)) and not daily_best(today).is_empty():
+            s += 1          # vandaag net gereden, de server weet het nog niet
+        n = maxi(n, s)
+    return n
+
+# Langste reeks ooit (volgens de server, of de huidige als die langer is).
+func daily_best_streak(today: String) -> int:
+    var me = daily_info.get("me")
+    var b: int = int(me.get("best_streak", 0)) if typeof(me) == TYPE_DICTIONARY else 0
+    return maxi(b, daily_streak_all(today))
+
 # Dagtijden van profiel i die nog naar de server moeten: [[datum, ms, tussentijden, spookrit], ...]
 func daily_runs(i: int) -> Array:
     var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
