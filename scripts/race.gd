@@ -95,6 +95,7 @@ var trial := false            # tijdrit: alleen jij, geen verkeer of politie, ge
 var daily := {}               # dagelijkse uitdaging (een tijdrit met een auto en draai van de dag), anders {}
 var twist := ""               # draai van de dag (zie Game.DAILY_TWISTS)
 var penalty := 0.0            # strafseconden van de draai (zitten al in elapsed)
+var sloop_count := 0          # sloopkogel: zoveel palen omgereden
 var splits: Array = []        # tussentijden (s) bij elk checkpoint, ook over de rondes heen
 var chase_ref: Array = []     # tijdrit: tussentijden om tegen te rijden (s)
 var chase_name := ""          # "4. Kees" of "je record"
@@ -257,6 +258,9 @@ func _ready() -> void:
 	Game.web_stage("%s: %s" % ["vrij rijden" if free else ("tijdrit" if trial else "race"), info["name"]])
 	if trial:
 		_load_chase()
+	if not daily.is_empty():
+		car.bumped.connect(_daily_bump)
+		_weather()
 	if free:
 		state = State.RACING
 		car.controls_enabled = true
@@ -347,12 +351,49 @@ func _environment() -> void:
 	env.fog_light_color = Color("b4c9de")
 	env.fog_density = 0.0016
 	env.fog_sky_affect = 0.0
+	var sun_color := Color("fff4e2")
+	var sun_energy := 0.8
+	# daguitdaging: ander weer of avond
+	match twist:
+		"regen":
+			sky_mat.set_shader_parameter("zenith", Color(0.36, 0.40, 0.46))
+			sky_mat.set_shader_parameter("horizon", Color(0.60, 0.63, 0.67))
+			sky_mat.set_shader_parameter("cloud_cover", 0.25)
+			sky_mat.set_shader_parameter("brightness", 0.8)
+			env.fog_light_color = Color("8e959d")
+			env.fog_density = 0.006
+			env.ambient_light_color = Color("aeb6c0")
+			env.ambient_light_energy = 0.7
+			sun_energy = 0.3
+		"sneeuw":
+			sky_mat.set_shader_parameter("zenith", Color(0.70, 0.73, 0.78))
+			sky_mat.set_shader_parameter("horizon", Color(0.88, 0.90, 0.93))
+			sky_mat.set_shader_parameter("cloud_cover", 0.2)
+			env.fog_light_color = Color("dfe4ea")
+			env.fog_density = 0.008
+			env.ambient_light_color = Color("e4eaf2")
+			env.ambient_light_energy = 0.75
+			sun_energy = 0.35
+		"avond":
+			sun_rot = Vector3(-9, -35, 0)
+			to_sun = Basis.from_euler(sun_rot * PI / 180.0).z
+			to_sun = Vector3(to_sun.x, 0.0, to_sun.z).normalized() * cos(deg_to_rad(5.0)) + Vector3(0, sin(deg_to_rad(5.0)), 0)
+			sky_mat.set_shader_parameter("sun_dir", to_sun)
+			sky_mat.set_shader_parameter("zenith", Color(0.10, 0.14, 0.34))
+			sky_mat.set_shader_parameter("horizon", Color(0.98, 0.58, 0.36))
+			sky_mat.set_shader_parameter("cloud_cover", 0.7)
+			env.fog_light_color = Color("c98a6a")
+			env.fog_density = 0.0024
+			env.ambient_light_color = Color("7f88b0")
+			env.ambient_light_energy = 0.45
+			sun_color = Color("ffa45c")
+			sun_energy = 1.0
 	we.environment = env
 	world.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = sun_rot
-	sun.light_color = Color("fff4e2")
-	sun.light_energy = 0.8
+	sun.light_color = sun_color
+	sun.light_energy = sun_energy
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 220.0
 	if Game.low_graphics():
@@ -372,6 +413,38 @@ func _environment() -> void:
 		# Batterij sparen: geen zonschaduwen (scheelt een hele extra tekenronde per beeldje)
 		sun.shadow_enabled = false
 	world.add_child(sun)
+
+# Regen of sneeuw: deeltjes rond de auto (in de wereld, zodat je erdoorheen rijdt).
+func _weather() -> void:
+	if twist != "regen" and twist != "sneeuw":
+		return
+	var snow: bool = twist == "sneeuw"
+	var p := CPUParticles3D.new()
+	p.name = "Weer"
+	p.local_coords = false
+	p.amount = (900 if snow else 900) / (2 if Game.low_graphics() else 1)
+	p.lifetime = 2.6 if snow else 0.9
+	p.preprocess = p.lifetime
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(28, 2, 34)
+	p.position = Vector3(0, 13, -14)
+	p.direction = Vector3(0.15, -1, 0)
+	p.spread = 8.0 if snow else 2.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 3.5 if snow else 20.0
+	p.initial_velocity_max = 5.5 if snow else 26.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.15, 0.15) if snow else Vector2(0.03, 0.7)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 1, 1, 0.95) if snow else Color(0.82, 0.88, 0.96, 0.6)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if snow else BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	car.add_child(p)
 
 # Kleine dingen (paaltjes, borden, bloembakken, ramen) hoeven in de verte niet getekend te
 # worden: dat scheelt de grafische chip duizenden tekenopdrachten per frame. Hoe kleiner, hoe
@@ -875,11 +948,14 @@ func _apply_player_car(c: ArcadeCar) -> void:
 		var cid: String = String(daily.get("car", "john"))
 		var j: Dictionary = Game.Catalog.car(cid)
 		c.body_color = Game.car_paint(cid)
-		c.no_handbrake = twist == "handrem"
+		c.no_handbrake = twist == "handrem" or twist == "rem"
+		c.no_brake = twist == "rem"
+		c.mirror_steer = twist == "omgekeerd"
 		c.offroad = float(j.get("offroad", 0.0))
 		c.car_style = String(j["style"])
 		c.stripe_color = j["stripe"]
 		_apply_stats(c, j)
+		c.grip *= {"regen": 0.82, "sneeuw": 0.6}.get(twist, 1.0)
 		return
 	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
 		# samen racen met gelijke auto's: de John Hatchback zonder upgrades, in je eigen kleur
@@ -1154,7 +1230,7 @@ func _traffic() -> void:
 	# geen bijna-zwarte auto's: die vallen weg tegen het asfalt
 	var colors := [Color("2f5d8a"), Color("e8e6e0"), Color("8a1c2b"), Color("8c9196"), Color("a33a2f"), Color("3f6b45"), Color("d9b44a")]
 	# met 7 tegenstanders op de weg minder verkeer, anders staat alles vast
-	var n: int = int(ceil(float(level.traffic_cars) * (1.0 if free else 0.5)))
+	var n: int = int(ceil(float(level.traffic_cars) * (1.0 if free else (1.5 if twist == "verkeer" else 0.5))))
 	for i in range(n):
 		var against: bool = i % 2 == 1
 		# meerijdend verkeer pas een eind voor de start, zodat je het inhaalt
@@ -1790,6 +1866,8 @@ func _restart_trial() -> void:
 	elapsed = 0.0
 	race_clock = 0.0
 	penalty = 0.0
+	sloop_count = 0
+	_last_bump = -10.0
 	splits = []
 	next_cp = 0
 	lap = 1
@@ -1887,7 +1965,9 @@ func _finish_daily() -> void:
 		["UITDAGING VAN DE DAG", 40, Color("f3df68")],
 		["%s   %s" % [String(Game.current_level()["name"]), Game.format_time(elapsed)], 28, Color.WHITE],
 	]
-	if penalty > 0.0:
+	if twist == "sloop":
+		lines.append(["%d palen omver: %d s eraf" % [sloop_count, int(round(-penalty))], 18, Color("7be07b")])
+	elif penalty > 0.0:
 		lines.append(["waarvan %d s straf" % int(round(penalty)), 18, Color("ef5a4f")])
 	if record and not old.is_empty():
 		lines.append(["BESTE VAN VANDAAG!   %s sneller" % _secs(float(old[0]) / 1000.0 - elapsed), 20, Color("7be07b")])
@@ -2313,8 +2393,13 @@ func flash_message(text: String) -> void:
 # Flitspaal omvergereden: extra tijd en geld.
 func camera_knocked(sec: float) -> void:
 	if twist == "flits":
-		_penalty(5.0, "FLITSER OMVER!")
 		Sfx.play(self, "crash", -4.0)
+		_invalid_run("FLITSER OMVER!")
+		return
+	if twist == "sloop":
+		Sfx.play(self, "crash", -4.0)
+		_penalty(-1.0, "FLITSER OMVER!")
+		sloop_count += 1
 		return
 	if free or trial:
 		Sfx.play(self, "crash", -4.0)
@@ -2329,23 +2414,49 @@ func camera_knocked(sec: float) -> void:
 	_big("FLITSER OMVER!\n+%d s   +%s" % [int(sec), Game.format_money(CAMERA_BONUS)], 1.6, Color("7be07b"))
 
 # Dagelijkse uitdaging: strafseconden erbij (de klok springt vooruit; de spookauto niet).
+# Negatief = tijd eraf (sloopkogel).
 func _penalty(sec: float, what: String) -> void:
 	if state != State.RACING:
 		return
+	sec = maxf(sec, -elapsed)
 	elapsed += sec
 	penalty += sec
-	_big("%s\n+%d s" % [what, int(sec)], 1.4, Color("ef5a4f"))
+	_big("%s\n%s%d s" % [what, "+" if sec > 0.0 else "-", absi(roundi(sec))], 1.4, Color("ef5a4f") if sec > 0.0 else Color("7be07b"))
 
 # Paal of handwijzer omvergereden (car.gd, alleen jouw auto).
 func prop_knocked() -> void:
 	if twist == "palen":
 		_penalty(2.0, "PAAL OM!")
+	elif twist == "sloop":
+		_penalty(-1.0, "PAAL OM!")
+		sloop_count += 1
+
+# Netjes rijden: elke botsing kost tijd (een botsing die even duurt telt één keer).
+var _last_bump := -10.0
+func _daily_bump(_power: float) -> void:
+	if twist != "netjes" or state != State.RACING or race_clock - _last_bump < 0.8:
+		_last_bump = race_clock if twist == "netjes" else _last_bump
+		return
+	_last_bump = race_clock
+	Sfx.play(self, "crash", -8.0)
+	_penalty(3.0, "BOTSING!")
+
+# Niet geflitst worden: de rit is meteen voorbij en telt niet.
+func _invalid_run(what: String) -> void:
+	if state != State.RACING:
+		return
+	state = State.FINISHED
+	car.controls_enabled = false
+	_race_event("quit", 0)
+	_show_panel([["RIT ONGELDIG", 42, Color("ef5a4f")], [what, 24, Color.WHITE],
+		["Vandaag mag je niet geflitst worden en geen flitser omrijden. Rem op tijd af tot onder de maximumsnelheid.", 18, Color("cfd3d6")]],
+		[["Opnieuw", _retry], ["Menu", Game.go_menu]])
 
 # Geflitst: geen boete, maar de politie komt eraan (zie spawn_police).
 func speeding_fine(kmh: int, limit: int) -> void:
 	if twist == "flits":
 		Sfx.play(self, "flash", -3.0)
-		_penalty(3.0, "GEFLITST!  %d km/u  (max %d)" % [kmh, limit])
+		_invalid_run("GEFLITST!  %d km/u  (max %d)" % [kmh, limit])
 		return
 	if free or trial:
 		Sfx.play(self, "flash", -3.0)

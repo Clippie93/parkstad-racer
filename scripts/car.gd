@@ -99,7 +99,9 @@ var slipstream_coast := SLIP_COAST
 var surface_speed := 1.0
 # 0..1: hoeveel minder last deze auto heeft van gras en berm (Heuvelland Ranger 0,6)
 var offroad := 0.0
-var no_handbrake := false   # dagelijkse uitdaging "zonder handrem"
+var no_handbrake := false   # daguitdaging "zonder handrem"
+var no_brake := false       # daguitdaging "zonder remmen" (ook geen achteruit)
+var mirror_steer := false   # daguitdaging "omgekeerd sturen"
 var off_road := false
 # Hoe hard de banden slippen (0..1): zijwaarts glijden, een donut of de handrem op snelheid.
 # Voor het piepgeluid (car_audio.gd) en de bandenrook.
@@ -244,8 +246,10 @@ func _physics_process(delta: float) -> void:
         return
 
     var throttle: float = ai_throttle if ai else Input.get_action_strength("accelerate")
-    var reverse: float = ai_brake if ai else Input.get_action_strength("brake")
+    var reverse: float = ai_brake if ai else (0.0 if no_brake else Input.get_action_strength("brake"))
     var steer_in: float = ai_steer if ai else Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+    if mirror_steer and not ai:
+        steer_in = -steer_in
     # toetsenbord = meteen vol; geleidelijk insturen voelt als een echt stuur
     var rate: float = steer_rate * (2.0 if absf(steer_in) < absf(steer_state) or signf(steer_in) != signf(steer_state) else 1.0)
     steer_state = move_toward(steer_state, steer_in, rate * delta)

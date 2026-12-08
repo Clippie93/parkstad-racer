@@ -193,16 +193,35 @@ const SCORES_PER_HOUR = 300;     // insturen per IP per uur
 
 // Dagelijkse uitdaging: elke dag een stad, een auto (zonder upgrades) en een draai eraan, voor
 // iedereen gelijk. Het spel weet wat elke draai betekent (zie race.gd):
-//   ""        gewoon zo snel mogelijk
-//   "palen"   elke omgereden lantaarnpaal of handwijzer: +2 s
-//   "flits"   elke flits: +3 s (flitser omrijden: +5 s)
-//   "handrem" zonder handrem
-//   "verkeer" met verkeer op de weg
-//   "rondes"  twee rondes
+//   ""          gewoon zo snel mogelijk
+//   "palen"     elke omgereden lantaarnpaal of handwijzer: +2 s
+//   "flits"     geflitst of flitser omgereden: rit ongeldig
+//   "handrem"   zonder handrem
+//   "rem"       zonder rem en handrem (alleen gas loslaten)
+//   "verkeer"   spitsuur: veel verkeer op de weg
+//   "rondes"    twee rondes
+//   "netjes"    elke botsing: +3 s
+//   "sloop"     elke omgereden paal: -1 s
+//   "regen"     regen: wat minder grip
+//   "sneeuw"    sneeuw: glad
+//   "avond"     ondergaande zon
+//   "omgekeerd" omgekeerde besturing (alleen op 1 april)
 const DAILY = "parkstad-dag";
 const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
 const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
-const DAILY_TWISTS = ["", "palen", "flits", "handrem", "verkeer", "rondes"];
+const DAILY_TWISTS_V1 = ["", "palen", "flits", "handrem", "verkeer", "rondes"];   // tot en met 9-12-2026
+const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond"];
+const DAILY_FAST = ["super", "special", "buitenring"];
+const DAILY_POLES = ["heerlen", "kerkrade", "landgraaf", "simpelveld"];   // steden met veel palen
+
+// Combinaties die niet leuk of niet zinnig zijn.
+function dailyBad(city, car, twist) {
+	return (["handrem", "rem", "sneeuw"].includes(twist) && DAILY_FAST.includes(car))
+		|| (twist === "rondes" && ["heerlen", "kerkrade"].includes(city))
+		|| (twist === "palen" && ["finale", "beekdaelen"].includes(city))
+		|| (twist === "sloop" && !DAILY_POLES.includes(city))
+		|| (twist === "" && car === "john");
+}
 const DAILY_GRACE = 20 * 60 * 1000;
 
 // Datum in Nederland ("2026-12-08") op tijdstip now.
@@ -218,8 +237,20 @@ function dailyOf(date) {
 		h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
 	}
 	const pick = (list, n, salt) => list[(n * salt + ((h >>> (salt % 13)) % 3)) % list.length];
-	return { date, city: DAILY_CITIES[(day * 3) % DAILY_CITIES.length], car: pick(DAILY_CARS, day, 7),
-		twist: DAILY_TWISTS[(day + (h % 5)) % DAILY_TWISTS.length] };
+	const city = DAILY_CITIES[(day * 3) % DAILY_CITIES.length];
+	const car = pick(DAILY_CARS, day, 7);
+	if (date <= "2026-12-09") {
+		return { date, city, car, twist: DAILY_TWISTS_V1[(day + (h % 5)) % DAILY_TWISTS_V1.length] };
+	}
+	if (date.endsWith("-04-01")) {
+		return { date, city, car: "john", twist: "omgekeerd" };
+	}
+	// regel van de dag; past hij niet bij de stad of auto, dan de volgende
+	let i = (day * 5 + (h % 7)) % DAILY_TWISTS.length;
+	while (dailyBad(city, car, DAILY_TWISTS[i])) {
+		i = (i + 5) % DAILY_TWISTS.length;
+	}
+	return { date, city, car, twist: DAILY_TWISTS[i] };
 }
 
 // ms tot de volgende Nederlandse middernacht.
@@ -248,8 +279,9 @@ function minTime(game, level, now) {
 		if (level !== nlDate(now) && level !== nlDate(now - DAILY_GRACE)) {
 			return 0;
 		}
-		// snellere auto dan de John: ruim onder de tijdritgrens
-		return Math.floor(GAMES["parkstad-tijdrit"][dailyOf(level).city] * 0.7);
+		// snellere auto dan de John: ruim onder de tijdritgrens (sloop: palen geven tijd terug)
+		const dd = dailyOf(level);
+		return dd.twist === "sloop" ? 10 : Math.floor(GAMES["parkstad-tijdrit"][dd.city] * 0.7);
 	}
 	return (GAMES[game] || {})[level] || 0;
 }

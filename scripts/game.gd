@@ -916,10 +916,17 @@ func start_level(i: int, free: bool = false, trial: bool = false) -> void:
 const DAILY_TWISTS := {
     "": ["Zo snel mogelijk", "Gewoon zo snel mogelijk rond."],
     "palen": ["Palen kosten tijd", "Elke omgereden lantaarnpaal of handwijzer: +2 s."],
-    "flits": ["Pas op voor flitsers", "Elke flits: +3 s. Flitser omrijden: +5 s."],
+    "flits": ["Niet geflitst worden", "Word je geflitst of rijd je een flitser om, dan is je rit ongeldig. Rem op tijd af!"],
     "handrem": ["Zonder handrem", "De handrem doet het vandaag niet."],
-    "verkeer": ["Spitsuur", "Met verkeer op de weg."],
+    "rem": ["Zonder remmen", "Rem en handrem doen het niet: alleen gas loslaten."],
+    "verkeer": ["Spitsuur", "Heel veel verkeer op de weg."],
     "rondes": ["Twee rondes", "Twee rondes in plaats van één."],
+    "netjes": ["Netjes rijden", "Elke botsing (muur, paal, auto): +3 s."],
+    "sloop": ["Sloopkogel", "Elke omgereden paal, handwijzer of flitser: -1 s. Maar elke klap remt je af..."],
+    "regen": ["Regen", "Het regent: de weg is nat en je hebt wat minder grip."],
+    "sneeuw": ["Sneeuw", "Het sneeuwt: de weg is glad."],
+    "avond": ["Avond", "De zon gaat onder."],
+    "omgekeerd": ["Omgekeerd sturen", "Links is rechts en rechts is links. Fijne 1 april!"],
 }
 const DAILY_SEC := "daily1"
 var daily := {}

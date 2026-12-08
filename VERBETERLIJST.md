@@ -236,6 +236,12 @@ Uit jouw eigen testritten.
 - Sync bij het opstarten en na elke opslag (na een race, in de garage); zonder internet speel je gewoon door.
 - Later: online ranglijsten per circuit (tijden controleren met de racegegevens tegen valsspelen).
 
+## Later: daguitdaging uitbreiden (jouw ideeën, 9-12)
+- **Omgekeerd rijden:** de route andersom. Meer werk: start, finish, checkpoints en bordjes staan in één richting.
+- **Thema's op feestdagen:** kerst, Sinterklaas, Pasen, Halloween enzovoort: versiering langs de route (bijv. kerstbomen en lichtjes, pompoenen), passende muziek, en de daguitdaging die dag in thema (kerst met sneeuw).
+- **Door rood** als regel laten we weg: te willekeurig (of het licht rood is, hangt van het moment af).
+- **Avond met lantaarnpalen die branden** en koplampen: nu is avond alleen een ondergaande zon.
+
 ## Middellang: levels geografisch kloppend met OpenStreetMap (jouw idee, 1-12)
 - Wegen, kruispunten en straatnamen van een gemeente uit OpenStreetMap (Overpass) halen en de routes daarop leggen.
 - Gebouwen met vorm en hoogte uit de 3DBAG (heel Nederland, CC BY); de bezienswaardigheden blijven met de hand gebouwd.
