@@ -216,14 +216,211 @@ func _race_page() -> Control:
         page.add_child(_sign_status(i, Vector2(x, y + SIGN_H + 8.0)))
         if first_level == null and not btn.disabled:
             first_level = btn
+    page.add_child(_daily_banner(Vector2(LIST_X, Header.CONTENT_Y + 2.0 * (SIGN_H + 72.0) - 8.0)))
     var hint := _label("Tik op een stad om te racen, een tijdrit te rijden of vrij te rijden. Haal de top 3 om de volgende stad vrij te spelen.", 16, Color("8d96a0"))
-    hint.position = Vector2(LIST_X + 4, Header.CONTENT_Y + 2.0 * (SIGN_H + 72.0) + 6.0)
+    hint.position = Vector2(LIST_X + 4, Header.CONTENT_Y + 2.0 * (SIGN_H + 72.0) + 86.0)
     page.add_child(hint)
     if Game.test_mode():
         var tag := _label("TESTMODUS", 16, Color("ef5a4f"))
         tag.position = Vector2(LIST_X + LIST_W - 100, hint.position.y + 24.0)
         page.add_child(tag)
     return page
+
+# ---------------------------------------------------------------- uitdaging van de dag
+# Brede balk onder de borden: stad, auto en draai van vandaag, je tijd en hoe lang nog.
+# Een tik opent de uitleg met Rijden en Ranglijst.
+var daily_btn: Button
+var _daily_main: Label
+var _daily_right: Label
+var _daily_spec := {}
+var _daily_end := 0               # Time.get_ticks_msec() waarop de dag om is
+var _daily_rank := ""             # "#3 van 12" (vandaag)
+var _daily_tick := 0.0
+
+func _daily_banner(at: Vector2) -> Button:
+    var b := Button.new()
+    b.position = at
+    b.size = Vector2(LIST_W, 84)
+    for st in ["normal", "hover", "pressed", "focus"]:
+        var sb := StyleBoxFlat.new()
+        sb.bg_color = Color("3a2f12") if st == "hover" else (Color("241d0b") if st == "pressed" else Color("2c240e"))
+        sb.set_corner_radius_all(12)
+        sb.set_border_width_all(3)
+        sb.border_color = Color("f3df68") if st in ["focus", "hover"] else Color("b9a64a")
+        b.add_theme_stylebox_override(st, sb)
+    var cap := _label("UITDAGING VAN DE DAG", 15, Color("f3df68"))
+    cap.position = Vector2(22, 10)
+    var main := _label("Ophalen...", 26, Color.WHITE)
+    main.position = Vector2(22, 32)
+    main.size = Vector2(LIST_W - 420, 40)
+    main.clip_text = true
+    var right := _label("", 17, Color("cfd3d6"))
+    right.position = Vector2(LIST_W - 400, 10)
+    right.size = Vector2(380, 64)
+    right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    for l in [cap, main, right]:
+        l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        b.add_child(l)
+    daily_btn = b
+    _daily_main = main
+    _daily_right = right
+    b.pressed.connect(func():
+        Sfx.play(self, "click", -8.0)
+        _open_daily())
+    _load_daily.call_deferred()
+    return b
+
+func _load_daily() -> void:
+    var d: Dictionary = await Game.account.daily()
+    if not is_instance_valid(daily_btn):
+        return
+    var spec: Dictionary = Game.parse_daily(d)
+    if spec.is_empty():
+        _daily_main.text = "Geen verbinding" if Game.account.enabled else "Alleen online"
+        _daily_right.text = "Tik om het opnieuw te proberen"
+        return
+    Game.daily_info = d
+    _daily_spec = spec
+    _daily_end = Time.get_ticks_msec() + int(d.get("ends", 0))
+    _daily_main.text = _daily_title(spec)
+    _daily_rank = ""
+    _daily_update()
+    var b: Dictionary = await Game.account.board(String(spec["date"]), "all", false, Game.account.DAILY_BOARD)
+    if is_instance_valid(daily_btn) and typeof(b.get("me")) == TYPE_DICTIONARY:
+        _daily_rank = "#%d van %d" % [int(b["me"]["rank"]), int(b.get("total", 0))]
+        _daily_update()
+
+func _daily_title(spec: Dictionary) -> String:
+    var city := String(Game.LEVELS[Game.level_index(String(spec["city"]))]["name"])
+    return "%s  ·  %s  ·  %s" % [city, Game.Catalog.car(String(spec["car"]))["name"], Game.DAILY_TWISTS[String(spec["twist"])][0]]
+
+func _daily_left() -> String:
+    var sec: int = maxi(0, (_daily_end - Time.get_ticks_msec()) / 1000)
+    return "nog %d u %d min" % [sec / 3600, (sec / 60) % 60] if sec >= 3600 else "nog %d min" % maxi(1, sec / 60)
+
+func _daily_update() -> void:
+    if _daily_spec.is_empty() or not is_instance_valid(_daily_right):
+        return
+    var best: Array = Game.daily_best(String(_daily_spec["date"]))
+    var top := ("Jouw tijd %s" % Game.format_time(float(best[0]) / 1000.0)) if not best.is_empty() else "Nog niet gereden"
+    if _daily_rank != "":
+        top += "  ·  " + _daily_rank
+    var streak: int = Game.daily_streak(String(_daily_spec["date"]))
+    var bottom := _daily_left()
+    if streak >= 2:
+        bottom = "%d dagen op rij  ·  %s" % [streak, bottom]
+    _daily_right.text = top + "\n" + bottom
+
+func _daily_process(delta: float) -> void:
+    if _daily_spec.is_empty():
+        return
+    _daily_tick -= delta
+    if _daily_tick > 0.0:
+        return
+    _daily_tick = 20.0
+    if Time.get_ticks_msec() >= _daily_end:
+        _daily_spec = {}
+        _daily_main.text = "Nieuwe uitdaging ophalen..."
+        _daily_right.text = ""
+        _load_daily()
+        return
+    _daily_update()
+
+# Uitleg van vandaag, met Rijden en Ranglijst.
+func _open_daily() -> void:
+    if _daily_spec.is_empty():
+        _daily_main.text = "Ophalen..."
+        _daily_right.text = ""
+        await _load_daily()
+        if _daily_spec.is_empty():
+            return
+    _close_mode()
+    var spec := _daily_spec
+    var info: Dictionary = Game.LEVELS[Game.level_index(String(spec["city"]))]
+    var tw: Array = Game.DAILY_TWISTS[String(spec["twist"])]
+    mode_layer = Control.new()
+    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(mode_layer)
+    var dim := ColorRect.new()
+    dim.color = Color(0.03, 0.05, 0.08, 0.88)
+    dim.position = Vector2(-3000, -3000)
+    dim.size = Vector2(7280, 6720)
+    dim.gui_input.connect(func(e):
+        if e is InputEventMouseButton and e.pressed:
+            _close_mode())
+    mode_layer.add_child(dim)
+    var box := PanelContainer.new()
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("16203a")
+    sb.set_corner_radius_all(16)
+    sb.set_border_width_all(4)
+    sb.border_color = Color("f3df68")
+    sb.content_margin_left = 50
+    sb.content_margin_right = 50
+    sb.content_margin_top = 24
+    sb.content_margin_bottom = 26
+    box.add_theme_stylebox_override("panel", sb)
+    box.position = Vector2(240, 90)
+    box.custom_minimum_size = Vector2(800, 0)
+    mode_layer.add_child(box)
+    var v := VBoxContainer.new()
+    v.add_theme_constant_override("separation", 10)
+    box.add_child(v)
+    var best: Array = Game.daily_best(String(spec["date"]))
+    var mine := ("Jouw beste tijd vandaag: %s" % Game.format_time(float(best[0]) / 1000.0)) if not best.is_empty() else "Je hebt vandaag nog niet gereden."
+    if _daily_rank != "":
+        mine += "   (%s)" % _daily_rank
+    var streak: int = Game.daily_streak(String(spec["date"]))
+    var lines := [["UITDAGING VAN DE DAG", 18, Color("8d96a0")], [String(info["name"]).to_upper(), 46, Color("f3df68")],
+        ["In de %s, zonder upgrades" % Game.Catalog.car(String(spec["car"]))["name"], 22, Color.WHITE],
+        [String(tw[0]), 30, Color("7be07b")], [String(tw[1]) + " Eén tijdrit, zo vaak als je wilt: je beste tijd van vandaag telt.", 18, Color("cfd3d6")],
+        [mine, 20, Color.WHITE]]
+    if streak >= 2:
+        lines.append(["%d dagen op rij gereden!" % streak, 18, Color("f3df68")])
+    lines.append(["Nieuwe uitdaging om middernacht (%s)" % _daily_left(), 16, Color("8d96a0")])
+    if not Game.account.enabled or Game.account.is_off():
+        lines.append(["Online opslaan staat uit: je tijd komt niet in de ranglijst (zet het aan bij Profiel).", 16, Color("ef5a4f")])
+    for ln in lines:
+        var l := _label(String(ln[0]), int(ln[1]), ln[2])
+        l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        l.custom_minimum_size = Vector2(700, 0)
+        v.add_child(l)
+    var row := HBoxContainer.new()
+    row.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_theme_constant_override("separation", 20)
+    v.add_child(row)
+    var go := Button.new()
+    go.text = "Rijden!"
+    go.add_theme_font_size_override("font_size", 26)
+    go.custom_minimum_size = Vector2(220, 60)
+    for st in ["normal", "hover", "pressed", "focus"]:
+        var gs := StyleBoxFlat.new()
+        gs.bg_color = Color("2e7d4f").lightened(0.1) if st == "hover" else (Color("2e7d4f").darkened(0.15) if st == "pressed" else Color("2e7d4f"))
+        gs.set_corner_radius_all(12)
+        gs.set_border_width_all(3)
+        gs.border_color = Color("f3df68") if st in ["focus", "hover"] else Color(1, 1, 1, 0.6)
+        go.add_theme_stylebox_override(st, gs)
+    go.pressed.connect(func(): Game.start_daily(spec))
+    row.add_child(go)
+    var board := Button.new()
+    board.text = "Ranglijst"
+    board.add_theme_font_size_override("font_size", 22)
+    board.custom_minimum_size = Vector2(180, 60)
+    board.pressed.connect(func():
+        _close_mode()
+        board_daily = true
+        board_period = "all"
+        _show("board"))
+    row.add_child(board)
+    var later := Button.new()
+    later.text = "Later"
+    later.add_theme_font_size_override("font_size", 22)
+    later.custom_minimum_size = Vector2(150, 60)
+    later.pressed.connect(_close_mode)
+    row.add_child(later)
+    go.call_deferred("grab_focus")
 
 # Plaatsnaambord (blauw met witte rand en letters, zoals bij de bebouwde kom).
 func _city_sign(i: int, at: Vector2) -> Button:
@@ -357,6 +554,7 @@ func _choose_mode(i: int) -> void:
 var board_level := 0
 var board_period := "all"
 var board_race := false          # false: tijdritten, true: races tegen de anderen
+var board_daily := false         # uitdaging van de dag (periode "all" = vandaag, "week" = gisteren)
 var _board_kinds: Array = []     # [knop, race?]
 var _board_what: Label
 var _board_list: VBoxContainer
@@ -372,6 +570,9 @@ func _board_page() -> Control:
     if Game.board_index >= 0:
         board_level = Game.board_index      # net een tijdrit gereden: die stad
         Game.board_index = -1
+    if Game.board_daily:
+        board_daily = true                  # net de uitdaging van de dag gereden
+        Game.board_daily = false
     # Elke keuze is een groepje knoppen in een eigen vak met een kopje erboven: STAD,
     # LIJST, PERIODE en JIJ IN DE LIJST. Binnen een vak is er altijd precies één geel.
     var y: float = Header.CONTENT_Y - 6.0
@@ -389,15 +590,18 @@ func _board_page() -> Control:
         _board_city.append([b, i])
     y += 78.0
     var kinds := _board_group(page, "LIJST", Vector2(LIST_X, y))
-    for kd in [[false, "Tijdrit"], [true, "Race"]]:
-        var k := _card_button(String(kd[1]), func():
+    for kd in [[false, false, "Tijdrit"], [true, false, "Race"], [false, true, "Van de dag"]]:
+        var k := _card_button(String(kd[2]), func():
+            if board_daily != bool(kd[1]):
+                board_period = "all"
             board_race = bool(kd[0])
+            board_daily = bool(kd[1])
             _load_board())
         k.custom_minimum_size = Vector2(120, 40)
         _board_toggle_look(k)
         kinds.add_child(k)
-        _board_kinds.append([k, bool(kd[0])])
-    var periods := _board_group(page, "PERIODE", Vector2(LIST_X + 290.0, y))
+        _board_kinds.append([k, bool(kd[0]), bool(kd[1])])
+    var periods := _board_group(page, "PERIODE", Vector2(LIST_X + 420.0, y))
     for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
         var t := _card_button(String(pr[1]), func():
             board_period = String(pr[0])
@@ -482,9 +686,18 @@ func _load_board() -> void:
     for t in _board_tabs:
         t[0].button_pressed = t[1] == board_period
     for k in _board_kinds:
-        k[0].button_pressed = k[1] == board_race
+        k[0].button_pressed = k[2] == board_daily and (board_daily or k[1] == board_race)
+    for c in _board_city:
+        c[0].disabled = board_daily
+        if board_daily:
+            c[0].button_pressed = false
+    for t in _board_tabs:
+        t[0].text = ({"all": "Vandaag", "week": "Gisteren"} if board_daily else {"all": "Aller tijden", "week": "Deze week"})[t[1]]
     _board_what.text = ("Races tegen de anderen, met je eigen auto, op elk niveau (staat achter de naam)" if board_race
         else "Tijdritten: alleen tegen de klok, zonder verkeer, iedereen in dezelfde auto")
+    if board_daily:
+        _load_daily_board()
+        return
     _update_board_anon()
     var list := _board_list
     for c in list.get_children():
@@ -532,6 +745,61 @@ func _load_board() -> void:
     f.add_theme_font_size_override("font_size", 16)
     list.add_child(f)
     _board_share(list, race)
+    if scroll != null and Game.menu_tab == "board":
+        _fit_page.call_deferred("board")
+
+# Ranglijst van de uitdaging van vandaag of gisteren.
+func _load_daily_board() -> void:
+    var list := _board_list
+    for c in list.get_children():
+        c.queue_free()
+    var wait := _board_note("Ranglijst ophalen...")
+    list.add_child(wait)
+    _board_req += 1
+    var req := _board_req
+    var yesterday := board_period == "week"
+    if Game.daily_info.is_empty():
+        Game.daily_info = await Game.account.daily()
+        if req != _board_req or not is_instance_valid(list):
+            return
+    var spec: Dictionary = Game.parse_daily(Game.daily_info.get("yesterday", {}) if yesterday else Game.daily_info)
+    if spec.is_empty():
+        wait.queue_free()
+        _board_what.text = "Uitdaging van de dag"
+        list.add_child(_board_note("Geen verbinding met de ranglijst. Probeer het later opnieuw."))
+        return
+    _board_what.text = ("Gisteren: " if yesterday else "Vandaag: ") + _daily_title(spec)
+    var data: Dictionary = await Game.account.board(String(spec["date"]), "all", false, Game.account.DAILY_BOARD)
+    if req != _board_req or not is_instance_valid(list):
+        return
+    wait.queue_free()
+    if data.is_empty():
+        list.add_child(_board_note("Geen verbinding met de ranglijst. Probeer het later opnieuw."))
+        return
+    var top: Array = data.get("top", [])
+    if top.is_empty():
+        list.add_child(_board_note("Gisteren heeft niemand gereden." if yesterday else "Nog niemand gereden vandaag. Wie zet de eerste tijd neer?"))
+    var mine_shown := false
+    for row in top:
+        var me: bool = bool(row.get("me", false))
+        mine_shown = mine_shown or me
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me))
+    var me_data = data.get("me")
+    if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
+        var gap := Control.new()
+        gap.custom_minimum_size = Vector2(0, 8)
+        list.add_child(gap)
+        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true))
+    var foot := ""
+    if typeof(me_data) == TYPE_DICTIONARY:
+        foot = ("Je werd gisteren %de van %d" if yesterday else "Je staat vandaag %de van %d") % [int(me_data["rank"]), int(data.get("total", 0))]
+    elif not Game.account.enabled or Game.account.is_off():
+        foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
+    elif not yesterday:
+        foot = "Jij staat er nog niet in: tik bij Racen op de uitdaging van de dag."
+    var f := _board_note(foot)
+    f.add_theme_font_size_override("font_size", 16)
+    list.add_child(f)
     if scroll != null and Game.menu_tab == "board":
         _fit_page.call_deferred("board")
 
@@ -1489,7 +1757,7 @@ func _help_page() -> Control:
     page.mouse_filter = Control.MOUSE_FILTER_IGNORE
     # (de besturing staat bij Instellingen > Toetsen en controller / Besturing)
     var cols := [
-        ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
+        ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders.\n\nUitdaging van de dag (onder de borden): elke dag een andere stad, auto en draai, met een eigen ranglijst.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden, boete en tijdverlies.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
         ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: één ronde, alleen jij tegen de klok, zonder tegenstanders, verkeer, fietsers of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
         ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nFietser, scooter of motorrijder geraakt: -8 s.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
@@ -1864,6 +2132,7 @@ var _code_dom := false
 var _code_place := ""
 
 func _process(_delta: float) -> void:
+    _daily_process(_delta)
     if not _code_dom:
         return
     var show: bool = together_page.visible and together_code.is_visible_in_tree() and not Game.in_room() and not _asking_code

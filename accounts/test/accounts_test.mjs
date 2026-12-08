@@ -163,6 +163,26 @@ await call("POST", "/score/parkstad-tijdrit", k1.body.token, { pid: "pidC1", lev
 check((await call("GET", "/chase/parkstad-tijdrit/kerkrade?pid=pidC2", k2.body.token)).body.target.ghost === "", "betere tijd zonder spookrit: oude spookrit niet meer getoond");
 await call("POST", "/score/parkstad-tijdrit/forget", k1.body.token, { pid: "pidC1" });
 check((await call("GET", "/share/" + sh1.body.code)).status === 404, "profiel gewist: uitdaging weg");
+// dagelijkse uitdaging
+const dy = await call("GET", "/daily/parkstad-dag");
+check(dy.status === 200 && /^20\d\d-\d\d-\d\d$/.test(dy.body.date) && dy.body.city && dy.body.car && typeof dy.body.twist === "string", "uitdaging van vandaag");
+check(dy.body.ends > 0 && dy.body.ends <= 25 * 3600 * 1000 && dy.body.yesterday.date < dy.body.date, "eindtijd en gisteren");
+check(dy.body.yesterday.city !== dy.body.city && dy.body.yesterday.car !== dy.body.car, "niet twee dagen dezelfde stad of auto");
+check((await call("GET", "/daily/iets")).status === 404, "onbekend spel");
+const k3 = await call("POST", "/account");
+check((await call("POST", "/score/parkstad-dag", k3.body.token, { pid: "pidD1", level: dy.body.date, ms: 5000, name: "Dag", num: 3 })).status === 400, "dag: onmogelijke tijd");
+check((await call("POST", "/score/parkstad-dag", k3.body.token, { pid: "pidD1", level: "2020-01-01", ms: 90000, name: "Dag", num: 3 })).status === 404, "dag: oude dag kan niet meer");
+check((await call("POST", "/score/parkstad-dag", k3.body.token, { pid: "pidD1", level: dy.body.date, ms: 90000, name: "Dag", num: 3, splits: [30000, 60000, 90000] })).body.ok, "dag: tijd insturen");
+await call("POST", "/score/parkstad-dag", k3.body.token, { pid: "pidD2", level: dy.body.date, ms: 95000, name: "Dag2", num: 4 });
+let db = await call("GET", "/board/parkstad-dag/" + dy.body.date + "?pid=pidD2", k3.body.token);
+check(db.body.total === 2 && db.body.top[0].name === "Dag" && db.body.me.rank === 2, "dag: ranglijst");
+check((await call("GET", "/board/parkstad-dag/2020-01-01")).body.total === 0, "dag: oude ranglijst leeg maar op te vragen");
+check((await call("GET", "/board/parkstad-dag/gisteren")).status === 404, "dag: rare datum");
+check((await call("POST", "/ghost/parkstad-dag", k3.body.token, { pid: "pidD1", level: dy.body.date, ms: 90000, data: G1 })).body.ok === true, "dag: spookrit");
+ch = await call("GET", "/chase/parkstad-dag/" + dy.body.date + "?pid=pidD2", k3.body.token);
+check(ch.body.target.rank === 1 && ch.body.target.ghost === G1 && ch.body.target.splits.length === 3, "dag: tegen de nummer 1 met spookrit");
+check((await call("GET", "/board/parkstad-dag/" + dy.body.date + "?period=week")).body.total === 0, "dag: geen weeklijst");
+await call("POST", "/delete", k3.body.token);
 await call("POST", "/delete", k1.body.token);
 await call("POST", "/delete", k2.body.token);
 console.log("alles goed:", ok, "controles");

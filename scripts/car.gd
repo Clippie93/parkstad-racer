@@ -99,6 +99,7 @@ var slipstream_coast := SLIP_COAST
 var surface_speed := 1.0
 # 0..1: hoeveel minder last deze auto heeft van gras en berm (Heuvelland Ranger 0,6)
 var offroad := 0.0
+var no_handbrake := false   # dagelijkse uitdaging "zonder handrem"
 var off_road := false
 # Hoe hard de banden slippen (0..1): zijwaarts glijden, een donut of de handrem op snelheid.
 # Voor het piepgeluid (car_audio.gd) en de bandenrook.
@@ -249,7 +250,7 @@ func _physics_process(delta: float) -> void:
     var rate: float = steer_rate * (2.0 if absf(steer_in) < absf(steer_state) or signf(steer_in) != signf(steer_state) else 1.0)
     steer_state = move_toward(steer_state, steer_in, rate * delta)
     var steer: float = steer_state
-    var handbrake: bool = ai_handbrake if ai else Input.is_action_pressed("handbrake")
+    var handbrake: bool = ai_handbrake if ai else (Input.is_action_pressed("handbrake") and not no_handbrake)
     # handrem = achterwielen blokkeren: dan helpt gas niet (ook niet het automatische gas op
     # de telefoon), de auto remt af en de achterkant breekt uit.
     # Behalve bij lage snelheid met gas en stuur erbij: dan duwt de motor de achterkant rond
@@ -450,6 +451,8 @@ func _resolve_collisions(forward: Vector3) -> void:
                 lamp_hit = maxf(lamp_hit, motion.length())
                 if not ai and lamps.race != null and lamps.race.has_method("police_report"):
                     lamps.race.police_report("lamp")
+                if not ai and lamps.race != null and lamps.race.has_method("prop_knocked"):
+                    lamps.race.prop_knocked()
                 if lamps.race != null and lamps.race.has_method("lamp_net_knock"):
                     lamps.race.lamp_net_knock(int(other.get_meta("lamp_i")), motion)
             continue
@@ -460,6 +463,8 @@ func _resolve_collisions(forward: Vector3) -> void:
                 lamp_hit = maxf(lamp_hit, motion.length())
                 if bw.race != null and bw.race.has_method("breakaway_net_knock"):
                     bw.race.breakaway_net_knock(bw, motion)
+                if not ai and bw.race != null and bw.race.has_method("prop_knocked"):
+                    bw.race.prop_knocked()
             continue
         var is_car: bool = other is ArcadeCar or other is TrafficCar
         var ov := Vector3.ZERO

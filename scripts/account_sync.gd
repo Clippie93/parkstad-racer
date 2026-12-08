@@ -23,6 +23,7 @@ signal merged    # er kwam iets binnen: profielen hier zijn veranderd
 const GAME := "parkstad"
 const BOARD := "parkstad-tijdrit"   # ranglijst: tijdritten (iedereen dezelfde auto)
 const RACE_BOARD := "parkstad-race"  # ranglijst: races tegen de anderen (eigen auto, elk niveau)
+const DAILY_BOARD := "parkstad-dag"  # dagelijkse uitdaging: level = datum
 const DEFAULT_URL := "https://cliffwings-accounts.cliffwings.workers.dev"
 const SEC := "account"
 const DELAY := 3.0        # na een opslag even wachten (meerdere opslagen achter elkaar)
@@ -284,12 +285,42 @@ func _send_scores(deleted: Array) -> void:
 			if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
 				break
 			sent[key] = int(g[0])
+	# dagelijkse uitdaging: je beste tijd van de dag, daarna de spookrit erbij
+	for i in range(1, game.SLOTS + 1):
+		if not game.slot_exists(i) or pid(i) == "":
+			continue
+		var p := pid(i)
+		var name := board_name(i)
+		var num: int = game.race_number(i)
+		for run in game.daily_runs(i):
+			var k: String = "d:" + p + "/" + String(run[0])
+			var key := "%d|%s|%d" % [int(run[1]), name, num]
+			if String(sent.get(k, "")) != key:
+				var splits: Array = []
+				for t in run[2]:
+					splits.append(roundi(float(t) * 1000.0))
+				var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + DAILY_BOARD,
+					{"pid": p, "level": String(run[0]), "ms": int(run[1]), "name": name, "num": num, "splits": splits})
+				if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
+					break
+				sent[k] = key                  # ook als de dag al voorbij is (404)
+				if r["status"] != 200:
+					continue
+			var gk: String = "dg:" + p + "/" + String(run[0])
+			if String(run[3]) == "" or int(sent.get(gk, 0)) == int(run[1]):
+				continue
+			var r2: Dictionary = await _call(HTTPClient.METHOD_POST, "/ghost/" + DAILY_BOARD,
+				{"pid": p, "level": String(run[0]), "ms": int(run[1]), "data": String(run[3])})
+			if r2["status"] == 0 or r2["status"] == 429 or r2["status"] >= 500:
+				break
+			sent[gk] = int(run[1])
 	for p in deleted:
 		if sent.has("-" + String(p)):
 			continue
 		var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + BOARD + "/forget", {"pid": String(p)})
 		var r2: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + RACE_BOARD + "/forget", {"pid": String(p)})
-		if (r["status"] == 200 or r["status"] == 400) and (r2["status"] == 200 or r2["status"] == 400):
+		var r3: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + DAILY_BOARD + "/forget", {"pid": String(p)})
+		if (r["status"] == 200 or r["status"] == 400) and (r2["status"] == 200 or r2["status"] == 400) and (r3["status"] == 200 or r3["status"] == 400):
 			sent["-" + String(p)] = true
 	if JSON.stringify([sent, blocked]) != before:
 		game._cfg.set_value(SEC, "sent", sent)
@@ -298,9 +329,11 @@ func _send_scores(deleted: Array) -> void:
 
 # Ranglijst van een level: period "all" of "week". Geeft de JSON van de server ({total, week,
 # top, me}) of {} zonder verbinding.
-func board(level_id: String, period: String, race := false) -> Dictionary:
+func board(level_id: String, period: String, race := false, board_id := "") -> Dictionary:
 	await _flush()
-	var path := "/board/%s/%s?period=%s&pid=%s" % [RACE_BOARD if race else BOARD, level_id, period, pid(game.slot).uri_encode()]
+	if board_id == "":
+		board_id = RACE_BOARD if race else BOARD
+	var path := "/board/%s/%s?period=%s&pid=%s" % [board_id, level_id, period, pid(game.slot).uri_encode()]
 	var r: Dictionary = await _call(HTTPClient.METHOD_GET, path)
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 		return {}
@@ -320,6 +353,16 @@ func share_code(level_id: String) -> Dictionary:
 	if r["status"] == 404:
 		return {"error": "missing"}
 	return {"error": "net"}
+
+# Dagelijkse uitdaging van vandaag ({date, city, car, twist, ends, yesterday}) of {} zonder
+# verbinding. Kan ook met online opslaan uit (je tijd komt dan alleen niet in de ranglijst).
+func daily() -> Dictionary:
+	if not enabled:
+		return {}
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/daily/" + DAILY_BOARD)
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return {}
+	return r["body"]
 
 # Uitdaging bij een deelcode: {game, level, ms, splits, name, num} of {} (onbekend, geen verbinding).
 func get_share(code: String) -> Dictionary:
@@ -347,10 +390,10 @@ func _flush() -> void:
 
 # Tijdrit: tegen wie rijd je ({target: {rank, name, num, ms, splits}, me: {ms, splits}}), of
 # {} zonder verbinding (of als online opslaan uit staat).
-func chase(level_id: String) -> Dictionary:
+func chase(level_id: String, board_id := BOARD) -> Dictionary:
 	if not enabled or is_off():
 		return {}
-	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/chase/%s/%s?pid=%s" % [BOARD, level_id, pid(game.slot).uri_encode()])
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/chase/%s/%s?pid=%s" % [board_id, level_id, pid(game.slot).uri_encode()])
 	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
 		return {}
 	return r["body"]

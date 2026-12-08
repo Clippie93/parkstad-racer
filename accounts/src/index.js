@@ -54,6 +54,11 @@
 //   POST /ghost/<spel>          <- {"pid","level","ms","data"} (met token): spookrit (plek van de auto,
 //                                  10x per seconde, base64) bij je tijd. Komt mee bij /chase (target.ghost,
 //                                  me.ghost) en /share/<code>, alleen zolang ms gelijk is aan die tijd.
+//   GET  /daily/<spel>          -> {"date","city","car","twist","ends","yesterday":{date,city,car,twist}}
+//                                  dagelijkse uitdaging (dag loopt van middernacht tot middernacht,
+//                                  Nederlandse tijd; "ends" = ms tot de volgende). Tijden van de dag:
+//                                  spel "parkstad-dag", level = datum ("2026-12-08"); insturen kan
+//                                  alleen voor vandaag (en nog 20 minuten na middernacht voor gisteren).
 //   POST /admin/hide            <- {"account"}  namen van dat account verbergen (nog eens: weer tonen)
 //   POST /admin/blockword       <- {"word"}  woord op de bloklijst (met "remove":true eraf); zonder
 //                                  woord: de lijst opvragen
@@ -185,6 +190,69 @@ const GAMES = {
 		voerendaal: 84, beekdaelen: 83, finale: 77 },
 };
 const SCORES_PER_HOUR = 300;     // insturen per IP per uur
+
+// Dagelijkse uitdaging: elke dag een stad, een auto (zonder upgrades) en een draai eraan, voor
+// iedereen gelijk. Het spel weet wat elke draai betekent (zie race.gd):
+//   ""        gewoon zo snel mogelijk
+//   "palen"   elke omgereden lantaarnpaal of handwijzer: +2 s
+//   "flits"   elke flits: +3 s (flitser omrijden: +5 s)
+//   "handrem" zonder handrem
+//   "verkeer" met verkeer op de weg
+//   "rondes"  twee rondes
+const DAILY = "parkstad-dag";
+const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
+const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
+const DAILY_TWISTS = ["", "palen", "flits", "handrem", "verkeer", "rondes"];
+const DAILY_GRACE = 20 * 60 * 1000;
+
+// Datum in Nederland ("2026-12-08") op tijdstip now.
+function nlDate(now) {
+	return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+}
+
+// Uitdaging van een datum: vast, maar zonder twee dagen achter elkaar dezelfde stad of auto.
+function dailyOf(date) {
+	const day = Math.floor(Date.parse(date + "T12:00:00Z") / 86400000);
+	let h = 2166136261;
+	for (const ch of date) {
+		h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+	}
+	const pick = (list, n, salt) => list[(n * salt + ((h >>> (salt % 13)) % 3)) % list.length];
+	return { date, city: DAILY_CITIES[(day * 3) % DAILY_CITIES.length], car: pick(DAILY_CARS, day, 7),
+		twist: DAILY_TWISTS[(day + (h % 5)) % DAILY_TWISTS.length] };
+}
+
+// ms tot de volgende Nederlandse middernacht.
+function dailyEnds(now) {
+	const today = nlDate(now);
+	let lo = now, hi = now + 26 * 3600 * 1000;
+	while (hi - lo > 1000) {
+		const mid = Math.floor((lo + hi) / 2);
+		if (nlDate(mid) === today) lo = mid; else hi = mid;
+	}
+	return hi - now;
+}
+
+// Bestaat deze ranglijst (om op te vragen)?
+function knownBoard(game, level) {
+	if (game === DAILY) {
+		return /^20\d\d-\d\d-\d\d$/.test(level) && !Number.isNaN(Date.parse(level + "T12:00:00Z"));
+	}
+	return !!(GAMES[game] && GAMES[game][level]);
+}
+
+// Snelst mogelijke tijd in seconden om in te sturen; 0 = insturen kan niet (onbekend, of een dag
+// die voorbij is).
+function minTime(game, level, now) {
+	if (game === DAILY) {
+		if (level !== nlDate(now) && level !== nlDate(now - DAILY_GRACE)) {
+			return 0;
+		}
+		// snellere auto dan de John: ruim onder de tijdritgrens
+		return Math.floor(GAMES["parkstad-tijdrit"][dailyOf(level).city] * 0.7);
+	}
+	return (GAMES[game] || {})[level] || 0;
+}
 
 // Woorden die niet in een naam op de ranglijst mogen (de naam wordt dan "anoniem"). PART ook
 // als deel van een naam ("kankerlijer"), WHOLE alleen als los woord (anders valt "Margreet"
@@ -409,7 +477,7 @@ export class Accounts extends DurableObject {
 		}
 		const ch = path.match(/^\/chase\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (ch && method === "GET") {
-			if (!GAMES[ch[1]] || !GAMES[ch[1]][ch[2]]) {
+			if (!knownBoard(ch[1], ch[2])) {
 				return json({ error: "onbekend level" }, 404);
 			}
 			return json(this.chase(ch[1], ch[2], await this.who(tok, now), q.get("pid") || ""));
@@ -428,9 +496,17 @@ export class Accounts extends DurableObject {
 				name: hidden || blockedName(r.name, this.extraWords()) ? "" : r.name, num: r.num,
 				ghost: g && g.ms === r.ms ? g.data : "" });
 		}
+		const dl = path.match(/^\/daily\/([a-z0-9-]{1,32})$/);
+		if (dl && method === "GET") {
+			if (dl[1] !== DAILY) {
+				return json({ error: "onbekend spel" }, 404);
+			}
+			const today = dailyOf(nlDate(now));
+			return json({ ...today, ends: dailyEnds(now), yesterday: dailyOf(nlDate(now + dailyEnds(now) - 36 * 3600 * 1000)) });
+		}
 		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (b && method === "GET") {
-			if (!GAMES[b[1]] || !GAMES[b[1]][b[2]]) {
+			if (!knownBoard(b[1], b[2])) {
 				return json({ error: "onbekend level" }, 404);
 			}
 			const account = await this.who(tok, now);
@@ -561,7 +637,7 @@ export class Accounts extends DurableObject {
 			const level = String((data && data.level) || "");
 			const ms = Math.round(Number(data && data.ms));
 			const d = String((data && data.data) || "");
-			if (!/^[A-Za-z0-9_-]{4,40}$/.test(pid) || !(GAMES[game] || {})[level]) {
+			if (!/^[A-Za-z0-9_-]{4,40}$/.test(pid) || !minTime(game, level, now)) {
 				return json({ error: "onbekend level of profiel" }, 400);
 			}
 			if (!Number.isFinite(ms) || d.length < 20 || d.length > GHOST_MAX || !/^[A-Za-z0-9+/]+=*$/.test(d)) {
@@ -597,7 +673,7 @@ export class Accounts extends DurableObject {
 			}
 			const level = String(data.level || "");
 			const ms = Math.round(Number(data.ms));
-			const min = (GAMES[game] || {})[level];
+			const min = minTime(game, level, now);
 			if (!min) {
 				return json({ error: "onbekend level" }, 404);
 			}
@@ -616,7 +692,7 @@ export class Accounts extends DurableObject {
 			if (sp.length > 64 || sp.some((x, i) => !Number.isFinite(x) || x <= 0 || x > ms || (i > 0 && x < sp[i - 1]))) {
 				sp = [];
 			}
-			for (const period of ["all", isoWeek(now)]) {
+			for (const period of game === DAILY ? ["all"] : ["all", isoWeek(now)]) {
 				const cur = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = ?",
 					account, pid, game, level, period).toArray()[0];
 				if (!cur || ms < cur.ms) {
@@ -628,6 +704,9 @@ export class Accounts extends DurableObject {
 			sql.exec("UPDATE scores SET name = ?, num = ? WHERE account = ? AND pid = ? AND game = ?", name, num, account, pid, game);
 			// oude weken opruimen (na een half jaar)
 			sql.exec("DELETE FROM scores WHERE period != 'all' AND t < ?", now - 183 * 24 * 3600 * 1000);
+			// dagelijkse uitdagingen: tijden na een jaar weg, spookritten na een week
+			sql.exec("DELETE FROM scores WHERE game = ? AND t < ?", DAILY, now - 365 * 24 * 3600 * 1000);
+			sql.exec("DELETE FROM ghosts WHERE game = ? AND t < ?", DAILY, now - 7 * 24 * 3600 * 1000);
 			return json({ ok: true, blocked: !!name && blockedName(name, this.extraWords()) });
 		}
 		const m = path.match(/^\/save\/([a-z0-9-]{1,32})$/);

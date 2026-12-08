@@ -681,6 +681,7 @@ func create_slot(i: int, name: String) -> void:
     if slot_exists(i):
         _mark_deleted(i)
         _forget_ghosts(i)
+        _forget_daily(i)
     _erase_slot(i)
     _cfg.set_value(_sec("profile", i), "name", _clean_name(name, i))
     _cfg.set_value(_sec("profile", i), "pid", new_pid())
@@ -704,6 +705,7 @@ func rename_slot(i: int, name: String) -> void:
 func delete_slot(i: int) -> void:
     _mark_deleted(i)
     _forget_ghosts(i)
+    _forget_daily(i)
     _erase_slot(i)
     if i == slot:
         for j in range(1, SLOTS + 1):
@@ -899,12 +901,113 @@ static func parse_challenge(d: Dictionary) -> Dictionary:
     return {"level": idx, "id": id, "ms": ms, "name": name.substr(0, 16), "num": clampi(int(d.get("num", 0)), 0, 99), "splits": splits, "ghost": ghost}
 
 func start_level(i: int, free: bool = false, trial: bool = false) -> void:
+    daily = {}            # start_daily zet hem hierna weer
     current_index = i
     free_ride = free
     time_trial = trial and not free
     stop_music()
     get_tree().paused = false
     get_tree().change_scene_to_file(RACE_SCENE)
+
+# ---------------------------------------------------------------- dagelijkse uitdaging
+# Elke dag een stad, een auto (zonder upgrades) en een draai eraan, voor iedereen gelijk (de
+# server kiest: GET /daily). Rijden gaat als een tijdrit, met een eigen ranglijst per dag.
+# daily = de uitdaging die nu gereden wordt ({date, city, car, twist}), anders {}.
+const DAILY_TWISTS := {
+    "": ["Zo snel mogelijk", "Gewoon zo snel mogelijk rond."],
+    "palen": ["Palen kosten tijd", "Elke omgereden lantaarnpaal of handwijzer: +2 s."],
+    "flits": ["Pas op voor flitsers", "Elke flits: +3 s. Flitser omrijden: +5 s."],
+    "handrem": ["Zonder handrem", "De handrem doet het vandaag niet."],
+    "verkeer": ["Spitsuur", "Met verkeer op de weg."],
+    "rondes": ["Twee rondes", "Twee rondes in plaats van één."],
+}
+const DAILY_SEC := "daily1"
+var daily := {}
+var daily_info := {}      # laatste antwoord van GET /daily (met "yesterday" en "ends")
+var board_daily := false  # menu: de ranglijst opent op de uitdaging van de dag
+
+func level_index(id: String) -> int:
+    for i in range(LEVELS.size()):
+        if String(LEVELS[i]["id"]) == id and is_built(i):
+            return i
+    return -1
+
+# Geldig antwoord van de server? Dan de uitdaging, anders {}.
+func parse_daily(d) -> Dictionary:
+    if typeof(d) != TYPE_DICTIONARY:
+        return {}
+    var date := String(d.get("date", ""))
+    var twist := String(d.get("twist", ""))
+    var car := String(d.get("car", ""))
+    if date.length() != 10 or level_index(String(d.get("city", ""))) < 0 or not DAILY_TWISTS.has(twist) or String(Catalog.car(car)["id"]) != car:
+        return {}
+    return {"date": date, "city": String(d["city"]), "car": car, "twist": twist}
+
+func start_daily(spec: Dictionary) -> void:
+    start_level(level_index(String(spec["city"])), false, true)
+    daily = spec
+
+func _daily_key(date: String, i: int = -1) -> String:
+    var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
+    return "" if p == "" else p + "/" + date
+
+# [ms, tussentijden (s), spookrit] van je beste rit op die dag, of [].
+func daily_best(date: String, i: int = -1) -> Array:
+    var k := _daily_key(date, i)
+    var v = _cfg.get_value(DAILY_SEC, k, []) if k != "" else []
+    return v if typeof(v) == TYPE_ARRAY and (v as Array).size() == 3 else []
+
+func record_daily(date: String, time: float, splits: Array, ghost: String) -> bool:
+    var k := _daily_key(date)
+    if k == "":
+        return false
+    var ms: int = roundi(time * 1000.0)
+    var old: Array = daily_best(date)
+    if not old.is_empty() and int(old[0]) <= ms:
+        return false
+    _cfg.set_value(DAILY_SEC, k, [ms, splits, ghost])
+    # oude dagen opruimen (alleen de spookrit; de dag zelf telt mee voor je reeks)
+    for key in _cfg.get_section_keys(DAILY_SEC):
+        var v = _cfg.get_value(DAILY_SEC, key)
+        if String(key).get_slice("/", 1) < _days_ago(date, 3) and typeof(v) == TYPE_ARRAY and (v as Array).size() == 3 and String(v[2]) != "":
+            _cfg.set_value(DAILY_SEC, key, [v[0], v[1], ""])
+    _save()
+    return true
+
+# Datum n dagen voor date ("2026-12-08").
+static func _days_ago(date: String, n: int) -> String:
+    var u: int = Time.get_unix_time_from_datetime_string(date + "T12:00:00") - n * 86400
+    return Time.get_date_string_from_unix_time(u)
+
+# Hoeveel dagen op rij (tot en met vandaag, of tot gisteren als je vandaag nog niet reed).
+func daily_streak(today: String, i: int = -1) -> int:
+    var d := today if not daily_best(today, i).is_empty() else _days_ago(today, 1)
+    var n := 0
+    while not daily_best(d, i).is_empty() and n < 3650:
+        n += 1
+        d = _days_ago(d, 1)
+    return n
+
+# Dagtijden van profiel i die nog naar de server moeten: [[datum, ms, tussentijden, spookrit], ...]
+func daily_runs(i: int) -> Array:
+    var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
+    var out: Array = []
+    if p == "" or not _cfg.has_section(DAILY_SEC):
+        return out
+    for key in _cfg.get_section_keys(DAILY_SEC):
+        if String(key).begins_with(p + "/"):
+            var v = _cfg.get_value(DAILY_SEC, key)
+            if typeof(v) == TYPE_ARRAY and (v as Array).size() == 3:
+                out.append([String(key).get_slice("/", 1), int(v[0]), v[1], String(v[2])])
+    return out
+
+func _forget_daily(i: int) -> void:
+    var p := String(_cfg.get_value(_sec("profile", i), "pid", ""))
+    if p == "" or not _cfg.has_section(DAILY_SEC):
+        return
+    for k in _cfg.get_section_keys(DAILY_SEC):
+        if String(k).begins_with(p + "/"):
+            _cfg.erase_section_key(DAILY_SEC, k)
 
 func next_playable(i: int) -> int:
     var n: int = i + 1
