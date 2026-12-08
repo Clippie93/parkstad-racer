@@ -240,6 +240,29 @@ var _daily_spec := {}
 var _daily_end := 0               # Time.get_ticks_msec() waarop de dag om is
 var _daily_rank := ""             # "#3 van 12" (vandaag)
 var _daily_tick := 0.0
+var _streak_badge: Array = []     # [vak, getal, onderschrift]
+
+# Vak met je reeks: oranje als je vandaag al reed, oranje rand als je reeks vandaag nog moet
+# (anders is hij morgen weg), grijs zonder reeks.
+func _streak_look(n: int, today: bool) -> void:
+    if _streak_badge.is_empty():
+        return
+    var sb := StyleBoxFlat.new()
+    sb.set_corner_radius_all(10)
+    var orange := Color("e8772e")
+    if n <= 0:
+        sb.bg_color = Color("3c4450")
+    elif today:
+        sb.bg_color = orange
+    else:
+        sb.bg_color = Color("2c240e")
+        sb.set_border_width_all(3)
+        sb.border_color = orange
+    (_streak_badge[0] as Panel).add_theme_stylebox_override("panel", sb)
+    (_streak_badge[1] as Label).text = str(n)
+    (_streak_badge[2] as Label).text = ("DAG OP RIJ" if n == 1 else "DAGEN OP RIJ")
+    (_streak_badge[2] as Label).add_theme_color_override("font_color", Color.WHITE if n <= 0 or today else orange)
+    (_streak_badge[1] as Label).add_theme_color_override("font_color", Color("9aa3ad") if n <= 0 else (Color.WHITE if today else orange))
 
 func _daily_banner(at: Vector2) -> Button:
     var b := Button.new()
@@ -252,11 +275,31 @@ func _daily_banner(at: Vector2) -> Button:
         sb.set_border_width_all(3)
         sb.border_color = Color("f3df68") if st in ["focus", "hover"] else Color("b9a64a")
         b.add_theme_stylebox_override(st, sb)
+    # reeks: groot vak links in de balk (dagen op rij)
+    var badge := Panel.new()
+    badge.position = Vector2(8, 7)
+    badge.size = Vector2(104, DAILY_H - 14.0)
+    badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    b.add_child(badge)
+    var num := _label("-", 32, Color.WHITE)
+    num.position = Vector2(0, -2)
+    num.size = Vector2(104, 40)
+    num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    badge.add_child(num)
+    var sub := _label("OP RIJ", 12, Color.WHITE)
+    sub.position = Vector2(0, 38)
+    sub.size = Vector2(104, 18)
+    sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    badge.add_child(sub)
+    _streak_badge = [badge, num, sub]
+    _streak_look(0, false)
     var cap := _label("UITDAGING VAN DE DAG", 15, Color("f3df68"))
-    cap.position = Vector2(22, 7)
+    cap.position = Vector2(126, 7)
     var main := _label("Ophalen...", 26, Color.WHITE)
-    main.position = Vector2(22, 27)
-    main.size = Vector2(LIST_W - 420, 40)
+    main.position = Vector2(126, 27)
+    main.size = Vector2(LIST_W - 530, 40)
     main.clip_text = true
     var right := _label("", 17, Color("cfd3d6"))
     right.position = Vector2(LIST_W - 400, 6)
@@ -288,6 +331,12 @@ func _load_daily() -> void:
     _daily_spec = spec
     _daily_end = Time.get_ticks_msec() + int(d.get("ends", 0))
     _daily_main.text = _daily_title(spec)
+    # lange combinatie (stad, auto en regel): kleiner, zodat hij past
+    var font: Font = _daily_main.get_theme_font("font")
+    var fs := 26
+    while fs > 18 and font.get_string_size(_daily_main.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _daily_main.size.x:
+        fs -= 1
+    _daily_main.add_theme_font_size_override("font_size", fs)
     _daily_rank = ""
     _daily_update()
     var b: Dictionary = await Game.account.board(String(spec["date"]), "all", false, Game.account.DAILY_BOARD)
@@ -312,9 +361,10 @@ func _daily_update() -> void:
         top += "  ·  " + _daily_rank
     var streak: int = Game.daily_streak_all(String(_daily_spec["date"]))
     var bottom := _daily_left()
-    if streak >= 2:
-        bottom = "%d dagen op rij  ·  %s" % [streak, bottom]
+    if streak > 0 and best.is_empty():
+        bottom = "Rijd vandaag voor dag %d!  ·  %s" % [streak + 1, bottom]
     _daily_right.text = top + "\n" + bottom
+    _streak_look(streak, not best.is_empty())
 
 func _daily_process(delta: float) -> void:
     if _daily_spec.is_empty():
