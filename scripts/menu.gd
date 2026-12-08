@@ -594,18 +594,18 @@ func _board_page() -> Control:
         _board_city.append([b, i])
     y += 78.0
     var kinds := _board_group(page, "LIJST", Vector2(LIST_X, y))
-    for kd in [[false, false, "Tijdrit"], [true, false, "Race"], [false, true, "Van de dag"]]:
+    for kd in [[false, false, "Tijdrit"], [true, false, "Race"], [false, true, "Daguitdaging"]]:
         var k := _card_button(String(kd[2]), func():
             if board_daily != bool(kd[1]):
                 board_period = "all"
             board_race = bool(kd[0])
             board_daily = bool(kd[1])
             _load_board())
-        k.custom_minimum_size = Vector2(120, 40)
+        k.custom_minimum_size = Vector2(150 if kd[1] else 120, 40)
         _board_toggle_look(k)
         kinds.add_child(k)
         _board_kinds.append([k, bool(kd[0]), bool(kd[1])])
-    var periods := _board_group(page, "PERIODE", Vector2(LIST_X + 420.0, y))
+    var periods := _board_group(page, "PERIODE", Vector2(LIST_X + 450.0, y))
     for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
         var t := _card_button(String(pr[1]), func():
             board_period = String(pr[0])
