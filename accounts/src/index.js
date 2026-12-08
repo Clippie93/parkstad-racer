@@ -241,9 +241,27 @@ function dailyOf(date) {
 		return { date, city, car, twist: DAILY_TWISTS_V1[(day + (h % 5)) % DAILY_TWISTS_V1.length] };
 	}
 	if (date.endsWith("-04-01")) {
-		return { date, city, car: "john", twist: "omgekeerd" };
+		return { date, city, car: "john", twist: "omgekeerd", ...dailyOverride(date) };
 	}
-	return { date, city, car, twist: dailyCycle(Math.floor((day - DAILY_START) / DAILY_TWISTS.length))[(day - DAILY_START) % DAILY_TWISTS.length] };
+	return { date, city, car, twist: dailyCycle(Math.floor((day - DAILY_START) / DAILY_TWISTS.length))[(day - DAILY_START) % DAILY_TWISTS.length], ...dailyOverride(date) };
+}
+
+// Vervangdagen: met de testmodus in het spel (5x tikken op de kop van de daguitdaging) rijd je
+// komende dagen vooraf. Is een dag niet leuk, zet hier dan wat anders moet; de rest van de dag
+// (en alle andere dagen) blijft zoals het rooster hem maakt. Alleen voor dagen die nog moeten komen!
+//   "2026-12-23": { twist: "regen" },
+//   "2026-12-24": { city: "heerlen", car: "gt" },
+const DAILY_OVERRIDES = {
+};
+
+// Vervanging van een dag; een tikfout (onbekende stad, auto of regel) wordt genegeerd.
+function dailyOverride(date) {
+	const o = DAILY_OVERRIDES[date] || {};
+	const out = {};
+	if (DAILY_CITIES.includes(o.city)) out.city = o.city;
+	if (DAILY_CARS.includes(o.car)) out.car = o.car;
+	if (DAILY_TWISTS.includes(o.twist) || o.twist === "omgekeerd") out.twist = o.twist;
+	return out;
 }
 
 // Vanaf 10-12-2026 gaan de regels in blokken van DAILY_TWISTS.length dagen: in elk blok komt
