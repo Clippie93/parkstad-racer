@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v1.9 (8-12)
+- Uitdaging van de dag (balk onder de stadsborden): elke dag om middernacht een nieuwe stad, auto (zonder upgrades) en extra regel, voor iedereen gelijk. Regels: zo snel mogelijk, palen kosten tijd (+2 s), pas op voor flitsers (+3 s, omrijden +5 s), zonder handrem, spitsuur (met verkeer) of twee rondes.
+- Eigen ranglijst per dag (Ranglijst > Van de dag, vandaag en gisteren), spookauto van de speler boven je, en je reeks (dagen op rij gereden).
+- Privacypagina: dagtijden een jaar, spookritten daarvan een week.
+
 ## v1.8.2 (8-12)
 - Telefoon (joystickbesturing): gas, rem en handrem laten niet meer los als je duim een stukje buiten de knop schuift; ze blijven ingedrukt tot je je duim optilt. Van gas naar rem schuiven werkt nog, en net naast een knop tikken telt ook.
 
