@@ -364,6 +364,15 @@ func daily() -> Dictionary:
 		return {}
 	return r["body"]
 
+# Uitdagingen van vandaag en de komende dagen (om vooraf te testen): lijst van {date, city, car, twist}.
+func daily_plan(days: int = 14) -> Array:
+	if not enabled:
+		return []
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/daily/%s/plan?days=%d" % [DAILY_BOARD, days])
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY or typeof(r["body"].get("days")) != TYPE_ARRAY:
+		return []
+	return r["body"]["days"]
+
 # Uitdaging bij een deelcode: {game, level, ms, splits, name, num} of {} (onbekend, geen verbinding).
 func get_share(code: String) -> Dictionary:
 	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/share/" + code.uri_encode())

@@ -59,6 +59,8 @@
 //                                  Nederlandse tijd; "ends" = ms tot de volgende). Tijden van de dag:
 //                                  spel "parkstad-dag", level = datum ("2026-12-08"); insturen kan
 //                                  alleen voor vandaag (en nog 20 minuten na middernacht voor gisteren).
+//   GET  /daily/<spel>/plan?days=14 -> {"days":[{date,city,car,twist}, ...]}  vandaag en de dagen
+//                                  erna (max 30), om uitdagingen vooraf te testen
 //   POST /admin/hide            <- {"account"}  namen van dat account verbergen (nog eens: weer tonen)
 //   POST /admin/blockword       <- {"word"}  woord op de bloklijst (met "remove":true eraf); zonder
 //                                  woord: de lijst opvragen
@@ -234,25 +236,84 @@ function nlDate(now) {
 // Uitdaging van een datum: vast, maar zonder twee dagen achter elkaar dezelfde stad of auto.
 function dailyOf(date) {
 	const day = Math.floor(Date.parse(date + "T12:00:00Z") / 86400000);
-	let h = 2166136261;
-	for (const ch of date) {
-		h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-	}
-	const pick = (list, n, salt) => list[(n * salt + ((h >>> (salt % 13)) % 3)) % list.length];
-	const city = DAILY_CITIES[(day * 3) % DAILY_CITIES.length];
-	const car = pick(DAILY_CARS, day, 7);
+	const { city, car, h } = dailyBase(date, day);
 	if (date <= "2026-12-09") {
 		return { date, city, car, twist: DAILY_TWISTS_V1[(day + (h % 5)) % DAILY_TWISTS_V1.length] };
 	}
 	if (date.endsWith("-04-01")) {
 		return { date, city, car: "john", twist: "omgekeerd" };
 	}
-	// regel van de dag; past hij niet bij de stad of auto, dan de volgende
-	let i = (day * 5 + (h % 7)) % DAILY_TWISTS.length;
-	while (dailyBad(city, car, DAILY_TWISTS[i])) {
-		i = (i + 4) % DAILY_TWISTS.length;
+	return { date, city, car, twist: dailyCycle(Math.floor((day - DAILY_START) / DAILY_TWISTS.length))[(day - DAILY_START) % DAILY_TWISTS.length] };
+}
+
+// Vanaf 10-12-2026 gaan de regels in blokken van DAILY_TWISTS.length dagen: in elk blok komt
+// elke regel precies één keer voor, in een vaste maar per blok andere volgorde. Past een regel
+// niet bij de stad of auto van die dag, dan schuift hij naar een andere dag in het blok. Nooit
+// twee dagen achter elkaar dezelfde regel, ook niet over de grens van twee blokken.
+const DAILY_START = Math.floor(Date.parse("2026-12-10T12:00:00Z") / 86400000);
+const dailyCycles = new Map();
+function dailyCycle(c) {
+	if (dailyCycles.has(c)) {
+		return dailyCycles.get(c);
 	}
-	return { date, city, car, twist: DAILY_TWISTS[i] };
+	const n = DAILY_TWISTS.length;
+	const prev = c > 0 ? dailyCycle(c - 1)[n - 1] : null;
+	// vaste schudvolgorde per blok
+	let seed = (c * 2654435761 + 12345) >>> 0;
+	const rnd = () => {
+		seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 3266489917) >>> 0;
+		return seed / 4294967296;
+	};
+	const left = DAILY_TWISTS.slice();
+	for (let i = n - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[left[i], left[j]] = [left[j], left[i]];
+	}
+	const days = [];
+	for (let k = 0; k < n; k++) {
+		const day = DAILY_START + c * n + k;
+		const date = new Date(day * 86400000 + 43200000).toISOString().slice(0, 10);
+		const d = dailyBase(date, day);
+		days.push(d);
+	}
+	// zoek met terugstappen een indeling waarin alles past
+	const out = new Array(n);
+	const used = new Array(n).fill(false);
+	const fits = (k, t) => !dailyBad(days[k].city, days[k].car, t) && t !== (k > 0 ? out[k - 1] : prev);
+	const place = (k) => {
+		if (k === n) {
+			return true;
+		}
+		for (let i = 0; i < n; i++) {
+			if (!used[i] && fits(k, left[i])) {
+				used[i] = true;
+				out[k] = left[i];
+				if (place(k + 1)) {
+					return true;
+				}
+				used[i] = false;
+			}
+		}
+		return false;
+	};
+	if (!place(0)) {
+		// kan in theorie: dan per dag de eerste regel die past
+		for (let k = 0; k < n; k++) {
+			out[k] = left.find((t) => fits(k, t)) ?? "verkeer";
+		}
+	}
+	dailyCycles.set(c, out);
+	return out;
+}
+
+// Stad en auto van een dag.
+function dailyBase(date, day) {
+	let h = 2166136261;
+	for (const ch of date) {
+		h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+	}
+	const pick = (list, n, salt) => list[(n * salt + ((h >>> (salt % 13)) % 3)) % list.length];
+	return { city: DAILY_CITIES[(day * 3) % DAILY_CITIES.length], car: pick(DAILY_CARS, day, 7), h };
 }
 
 // Dag ervoor ("2026-12-08" -> "2026-12-07").
@@ -576,6 +637,19 @@ export class Accounts extends DurableObject {
 				out.me = streaks(this.dailyDays(account, q.get("pid")), today.date);
 			}
 			return json(out);
+		}
+		const dp = path.match(/^\/daily\/([a-z0-9-]{1,32})\/plan$/);
+		if (dp && method === "GET") {
+			if (dp[1] !== DAILY) {
+				return json({ error: "onbekend spel" }, 404);
+			}
+			const n = Math.max(1, Math.min(30, parseInt(q.get("days") || "14", 10) || 14));
+			const t = Date.parse(nlDate(now) + "T12:00:00Z");
+			const days = [];
+			for (let i = 0; i < n; i++) {
+				days.push(dailyOf(new Date(t + i * 86400000).toISOString().slice(0, 10)));
+			}
+			return json({ days });
 		}
 		const b = path.match(/^\/board\/([a-z0-9-]{1,32})\/([a-z0-9-]{1,32})$/);
 		if (b && method === "GET") {

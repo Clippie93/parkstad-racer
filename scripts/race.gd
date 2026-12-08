@@ -92,6 +92,7 @@ enum State { COUNTDOWN, RACING, FINISHED, TIME_UP }
 var level
 var free := false             # vrij rijden
 var trial := false            # tijdrit: alleen jij, geen verkeer of politie, geen tijdslimiet of geld
+var testing := false         # testrit van een (komende) uitdaging: telt nergens mee
 var daily := {}               # dagelijkse uitdaging (een tijdrit met een auto en draai van de dag), anders {}
 var twist := ""               # draai van de dag (zie Game.DAILY_TWISTS)
 var penalty := 0.0            # strafseconden van de draai (zitten al in elapsed)
@@ -191,6 +192,7 @@ func _ready() -> void:
 	trial = Game.time_trial and not free
 	daily = Game.daily if trial else {}
 	twist = String(daily.get("twist", ""))
+	testing = bool(daily.get("test", false))
 	var info: Dictionary = Game.current_level()
 	# laadscherm: eerst tonen, dan pas het level opbouwen (dat duurt op een telefoon even)
 	var screen := _loading_screen(String(info["name"]))
@@ -1532,7 +1534,7 @@ func _load_chase() -> void:
 # tegen de speler direct boven je (met zijn spookauto).
 func _load_daily_chase(total: int) -> void:
 	var date := String(daily["date"])
-	var own: Array = Game.daily_best(date)
+	var own: Array = _daily_best()
 	if not own.is_empty() and (own[1] as Array).size() == total:
 		chase_ref = own[1]
 		chase_name = "je record"
@@ -1541,8 +1543,16 @@ func _load_daily_chase(total: int) -> void:
 		ghost_name = "je record"
 		chase_num = Game.race_number()
 		_show_ghost()
+	if testing:
+		return
 	var c: Dictionary = await Game.account.chase(date, Game.account.DAILY_BOARD)
 	_chase_target(c.get("target"), total)
+
+# Je beste rit van deze uitdaging (bij een testrit: alleen van deze sessie).
+func _daily_best() -> Array:
+	if testing:
+		return Game.daily_test.get(String(daily["date"]), [])
+	return Game.daily_best(String(daily["date"]))
 
 func _chase_target(t, total: int) -> void:
 	if typeof(t) != TYPE_DICTIONARY or (t["splits"] as Array).size() != total:
@@ -2016,26 +2026,38 @@ func _finish_daily() -> void:
 	car.controls_enabled = false
 	_race_event("finish", 1)
 	var date := String(daily["date"])
-	var old: Array = Game.daily_best(date)
-	var record: bool = Game.record_daily(date, elapsed, splits.duplicate(), Ghost.encode(ghost_rec))
+	var old: Array = _daily_best()
+	var record: bool
+	if testing:
+		# testrit: alleen in het geheugen, niet opgeslagen en niet naar de ranglijst
+		record = old.is_empty() or roundi(elapsed * 1000.0) < int(old[0])
+		if record:
+			Game.daily_test[date] = [roundi(elapsed * 1000.0), splits.duplicate(), Ghost.encode(ghost_rec)]
+	else:
+		record = Game.record_daily(date, elapsed, splits.duplicate(), Ghost.encode(ghost_rec))
 	Sfx.play(self, "finish", -3.0)
 	var lines := [
-		["UITDAGING VAN DE DAG", 40, Color("f3df68")],
+		[("TESTRIT  " + date) if testing else "UITDAGING VAN DE DAG", 40, Color("f3df68")],
 		["%s   %s" % [String(Game.current_level()["name"]), Game.format_time(elapsed)], 28, Color.WHITE],
 	]
 	if twist == "sloop":
 		lines.append(["%d palen omver: %d s eraf" % [sloop_count, int(round(-penalty))], 18, Color("7be07b")])
 	elif penalty > 0.0:
 		lines.append(["waarvan %d s straf" % int(round(penalty)), 18, Color("ef5a4f")])
+	var tag := "testrit" if testing else "vandaag"
 	if record and not old.is_empty():
-		lines.append(["BESTE VAN VANDAAG!   %s sneller" % _secs(float(old[0]) / 1000.0 - elapsed), 20, Color("7be07b")])
+		lines.append(["BESTE %s!   %s sneller" % [tag.to_upper() if testing else "VAN VANDAAG", _secs(float(old[0]) / 1000.0 - elapsed)], 20, Color("7be07b")])
 	elif record:
-		lines.append(["Je eerste tijd van vandaag staat!", 20, Color("7be07b")])
+		lines.append(["Je eerste tijd van %s staat!" % ("deze test" if testing else "vandaag"), 20, Color("7be07b")])
 	else:
-		lines.append(["beste van vandaag %s   (%s langzamer)" % [Game.format_time(float(old[0]) / 1000.0), _secs(elapsed - float(old[0]) / 1000.0)], 18, Color("cfd3d6")])
+		lines.append(["beste " + ("testrit" if testing else "van vandaag") + " %s   (%s langzamer)" % [Game.format_time(float(old[0]) / 1000.0), _secs(elapsed - float(old[0]) / 1000.0)], 18, Color("cfd3d6")])
 	if chase_name != "" and chase_name != "je record":
 		var d: float = elapsed - chase_time
 		lines.append(["%s voorbij!   (%.2f s sneller)" % [chase_name, -d] if d < 0.0 else "%s was %.2f s sneller" % [chase_name, d], 18, Color("7be07b") if d < 0.0 else Color("ef5a4f")])
+	if testing:
+		lines.append(["Testrit: deze tijd telt nergens mee.", 16, Color("8d96a0")])
+		_show_panel(lines, [["Opnieuw", _retry], ["Menu", Game.go_menu]])
+		return
 	if not (Game.account.enabled and not Game.account.is_off()):
 		lines.append(["Online opslaan staat uit: deze tijd komt niet in de ranglijst.", 16, Color("8d96a0")])
 	var streak: int = Game.daily_streak_all(date)
@@ -2126,7 +2148,7 @@ func _hud() -> void:
 	get_viewport().size_changed.connect(fit_safe)
 	var title: String = ("VRIJ RIJDEN  //  " + String(Game.current_level()["name"])) if free else (("TIJDRIT" if trial else "PARKSTAD RACER") + "  //  " + String(level.level_title))
 	if not daily.is_empty():
-		title = "UITDAGING VAN DE DAG  //  " + String(Game.DAILY_TWISTS[twist][0])
+		title = ("TEST %s  //  " % String(daily["date"]) if testing else "UITDAGING VAN DE DAG  //  ") + String(Game.DAILY_TWISTS[twist][0])
 	# linksboven: titel, tijd, racetijd en ronde/checkpoint in één blokje
 	info_box = PanelContainer.new()
 	info_box.add_theme_stylebox_override("panel", _hud_box())
@@ -2289,7 +2311,7 @@ func _update_hud() -> void:
 	if trial:
 		var rec: float = Game.best_trial(String(Game.current_level()["id"]))
 		if not daily.is_empty():
-			var db: Array = Game.daily_best(String(daily["date"]))
+			var db: Array = _daily_best()
 			rec = float(db[0]) / 1000.0 if not db.is_empty() else 0.0
 		elapsed_label.text = "RECORD  %s" % (Game.format_time(rec) if rec > 0.0 else "nog geen")
 		if chase_name != "" and chase_name != "je record":

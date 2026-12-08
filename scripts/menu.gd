@@ -236,6 +236,8 @@ func _race_page() -> Control:
 var daily_btn: Button
 var _daily_main: Label
 var _daily_right: Label
+var _test_taps := 0
+var _test_tap_at := 0
 var _daily_spec := {}
 var _daily_end := 0               # Time.get_ticks_msec() waarop de dag om is
 var _daily_rank := ""             # "#3 van 12" (vandaag)
@@ -444,6 +446,17 @@ func _open_daily() -> void:
         l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         l.custom_minimum_size = Vector2(700, 0)
         v.add_child(l)
+        if v.get_child_count() == 1:
+            # verborgen: 5 keer snel op de kop tikken = komende uitdagingen testen
+            l.mouse_filter = Control.MOUSE_FILTER_STOP
+            l.gui_input.connect(func(e):
+                if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+                    var t := Time.get_ticks_msec()
+                    _test_taps = (_test_taps + 1) if t - _test_tap_at < 700 else 1
+                    _test_tap_at = t
+                    if _test_taps >= 5:
+                        _test_taps = 0
+                        _open_daily_test())
     var row := HBoxContainer.new()
     row.alignment = BoxContainer.ALIGNMENT_CENTER
     row.add_theme_constant_override("separation", 20)
@@ -478,6 +491,78 @@ func _open_daily() -> void:
     later.pressed.connect(_close_mode)
     row.add_child(later)
     go.call_deferred("grab_focus")
+
+# Verborgen testmodus: de uitdagingen van vandaag en de komende 13 dagen, om ze vooraf te rijden.
+# Testritten worden niet opgeslagen en gaan niet naar de ranglijst.
+func _open_daily_test() -> void:
+    _close_mode()
+    mode_layer = Control.new()
+    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(mode_layer)
+    var dim := ColorRect.new()
+    dim.color = Color(0.03, 0.05, 0.08, 0.92)
+    dim.position = Vector2(-3000, -3000)
+    dim.size = Vector2(7280, 6720)
+    mode_layer.add_child(dim)
+    var box := PanelContainer.new()
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("16203a")
+    sb.set_corner_radius_all(16)
+    sb.set_border_width_all(4)
+    sb.border_color = Color("7be07b")
+    sb.content_margin_left = 30
+    sb.content_margin_right = 30
+    sb.content_margin_top = 16
+    sb.content_margin_bottom = 18
+    box.add_theme_stylebox_override("panel", sb)
+    box.position = Vector2(190, 24)
+    box.custom_minimum_size = Vector2(900, 0)
+    mode_layer.add_child(box)
+    var v := VBoxContainer.new()
+    v.add_theme_constant_override("separation", 8)
+    box.add_child(v)
+    var head := _label("TESTMODUS  ·  komende uitdagingen (telt nergens mee)", 20, Color("7be07b"))
+    head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    v.add_child(head)
+    var sc := ScrollContainer.new()
+    sc.custom_minimum_size = Vector2(840, 500)
+    sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    v.add_child(sc)
+    var list := VBoxContainer.new()
+    list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    list.add_theme_constant_override("separation", 6)
+    sc.add_child(list)
+    var wait := _label("Ophalen...", 20, Color.WHITE)
+    list.add_child(wait)
+    var close := Button.new()
+    close.text = "Sluiten"
+    close.add_theme_font_size_override("font_size", 22)
+    close.custom_minimum_size = Vector2(160, 52)
+    close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    close.pressed.connect(_close_mode)
+    v.add_child(close)
+    var layer := mode_layer
+    var days: Array = await Game.account.daily_plan(14)
+    if not is_instance_valid(layer) or layer != mode_layer:
+        return
+    wait.text = "Geen verbinding" if days.is_empty() else ""
+    wait.visible = days.is_empty()
+    const WD := ["zo", "ma", "di", "wo", "do", "vr", "za"]
+    for d in days:
+        var spec: Dictionary = Game.parse_daily(d)
+        if spec.is_empty():
+            continue
+        var date := String(spec["date"])
+        var wd: int = Time.get_datetime_dict_from_unix_time(Time.get_unix_time_from_datetime_string(date + "T12:00:00"))["weekday"]
+        var b := Button.new()
+        b.text = "%s %s-%s   %s" % [WD[wd], date.substr(8, 2), date.substr(5, 2), _daily_title(spec)]
+        b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        b.add_theme_font_size_override("font_size", 21)
+        b.custom_minimum_size = Vector2(0, 48)
+        spec["test"] = true
+        b.pressed.connect(func(): Game.start_daily(spec))
+        list.add_child(b)
+    close.call_deferred("grab_focus")
 
 # Plaatsnaambord (blauw met witte rand en letters, zoals bij de bebouwde kom).
 func _city_sign(i: int, at: Vector2) -> Button:

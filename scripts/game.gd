@@ -931,6 +931,7 @@ const DAILY_TWISTS := {
 }
 const DAILY_SEC := "daily1"
 var daily := {}
+var daily_test := {}      # testritten (verborgen testmodus): datum -> [ms, tussentijden, spookrit], alleen in het geheugen
 var daily_info := {}      # laatste antwoord van GET /daily (met "yesterday" en "ends")
 var board_daily := false  # menu: de ranglijst opent op de uitdaging van de dag
 
