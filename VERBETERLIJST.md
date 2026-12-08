@@ -1,5 +1,12 @@
 # Verbeterlijst gebouwen
 
+## v2.0.0 (9-12)
+- Daguitdaging: nieuwe regels. Niet geflitst worden (geflitst of flitser omver: rit ongeldig), zonder remmen (ook geen handrem, alleen gas loslaten), netjes rijden (elke botsing +3 s), sloopkogel (elke paal -1 s), regen, sneeuw (glad), avond (ondergaande zon) en op 1 april omgekeerd sturen. Spitsuur is nu echt druk (drie keer zoveel verkeer).
+- Foute combinaties komen niet meer voor (bijv. sneeuw of zonder remmen in de snelste auto's, twee rondes in Heerlen of Kerkrade, palenregels in steden met weinig palen).
+- Je reeks (dagen op rij) en langste reeks staan nu ook online, dus ze tellen over al je apparaten. In de ranglijst van de dag staat je reeks achter je naam.
+- Ranglijst: de lijst heet nu Daguitdaging.
+- Menu: plaatsnaamborden en de dagbalk iets lager, zodat de pagina Racen op een liggende iPhone 17 past zonder scrollen.
+
 ## v1.9 (8-12)
 - Uitdaging van de dag (balk onder de stadsborden): elke dag om middernacht een nieuwe stad, auto (zonder upgrades) en extra regel, voor iedereen gelijk. Regels: zo snel mogelijk, palen kosten tijd (+2 s), pas op voor flitsers (+3 s, omrijden +5 s), zonder handrem, spitsuur (met verkeer) of twee rondes.
 - Eigen ranglijst per dag (Ranglijst > Van de dag, vandaag en gisteren), spookauto van de speler boven je, en je reeks (dagen op rij gereden).
