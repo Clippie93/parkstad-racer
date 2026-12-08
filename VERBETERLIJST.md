@@ -1,5 +1,12 @@
 # Verbeterlijst gebouwen
 
+## v2.1.0 (9-12)
+- Startscherm: je reeks (dagen op rij) groot in de balk van de daguitdaging. Oranje als je vandaag gereden hebt, oranje rand als het vandaag nog moet ("Rijd vandaag voor dag N!"). Lange titels worden kleiner zodat ze passen.
+- Daguitdaging: nieuwe regel nacht (gloeiende lantaarnpalen met lichtvlekken op de weg en koplampen, met nep-licht zodat het licht blijft voor de iPhone). Bij avond branden de lantaarnpalen nu ook.
+- Eerlijke verdeling: in elke 13 dagen komt elke regel precies één keer voor, nooit twee dagen achter elkaar dezelfde.
+- Verborgen testmodus: 5 keer snel tikken op de kop van de daguitdaging toont vandaag en de 13 dagen erna; elke dag vooraf te rijden, telt nergens mee.
+- Server: vervangdagen, om een dag uit het rooster aan te passen als hij in de test niet leuk blijkt.
+
 ## v2.0.0 (9-12)
 - Daguitdaging: nieuwe regels. Niet geflitst worden (geflitst of flitser omver: rit ongeldig), zonder remmen (ook geen handrem, alleen gas loslaten), netjes rijden (elke botsing +3 s), sloopkogel (elke paal -1 s), regen, sneeuw (glad), avond (ondergaande zon) en op 1 april omgekeerd sturen. Spitsuur is nu echt druk (drie keer zoveel verkeer).
 - Foute combinaties komen niet meer voor (bijv. sneeuw of zonder remmen in de snelste auto's, twee rondes in Heerlen of Kerkrade, palenregels in steden met weinig palen).
