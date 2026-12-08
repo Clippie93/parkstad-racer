@@ -15,7 +15,10 @@ const LIST_X := 60.0
 const LIST_W := 1160.0
 const ROW_H := 44.0
 const SIGN_W := 270.0
-const SIGN_H := 160.0
+const SIGN_H := 126.0
+const SIGN_GAP := 62.0     # tussen de twee rijen borden: ruimte voor tijd en niveaus eronder
+const DAILY_H := 76.0      # balk met de uitdaging van de dag
+# Alles op de pagina Racen past zo op een liggende iPhone (17) zonder te scrollen.
 const SIGN_BLUE := Color("1d4f9c")
 
 var t_presses: Array[float] = []
@@ -210,19 +213,20 @@ func _race_page() -> Control:
     var gap: float = (LIST_W - 4.0 * SIGN_W) / 3.0
     for i in range(Game.LEVELS.size()):
         var x: float = LIST_X + float(i % 4) * (SIGN_W + gap)
-        var y: float = Header.CONTENT_Y + float(i / 4) * (SIGN_H + 72.0)
+        var y: float = Header.CONTENT_Y + float(i / 4) * (SIGN_H + SIGN_GAP)
         var btn := _city_sign(i, Vector2(x, y))
         page.add_child(btn)
         page.add_child(_sign_status(i, Vector2(x, y + SIGN_H + 8.0)))
         if first_level == null and not btn.disabled:
             first_level = btn
-    page.add_child(_daily_banner(Vector2(LIST_X, Header.CONTENT_Y + 2.0 * (SIGN_H + 72.0) - 8.0)))
+    var below: float = Header.CONTENT_Y + 2.0 * (SIGN_H + SIGN_GAP)
+    page.add_child(_daily_banner(Vector2(LIST_X, below + 2.0)))
     var hint := _label("Tik op een stad om te racen, een tijdrit te rijden of vrij te rijden. Haal de top 3 om de volgende stad vrij te spelen.", 16, Color("8d96a0"))
-    hint.position = Vector2(LIST_X + 4, Header.CONTENT_Y + 2.0 * (SIGN_H + 72.0) + 86.0)
+    hint.position = Vector2(LIST_X + 4, below + DAILY_H + 6.0)
     page.add_child(hint)
     if Game.test_mode():
         var tag := _label("TESTMODUS", 16, Color("ef5a4f"))
-        tag.position = Vector2(LIST_X + LIST_W - 100, hint.position.y + 24.0)
+        tag.position = Vector2(LIST_X + LIST_W - 100, hint.position.y)
         page.add_child(tag)
     return page
 
@@ -240,7 +244,7 @@ var _daily_tick := 0.0
 func _daily_banner(at: Vector2) -> Button:
     var b := Button.new()
     b.position = at
-    b.size = Vector2(LIST_W, 84)
+    b.size = Vector2(LIST_W, DAILY_H)
     for st in ["normal", "hover", "pressed", "focus"]:
         var sb := StyleBoxFlat.new()
         sb.bg_color = Color("3a2f12") if st == "hover" else (Color("241d0b") if st == "pressed" else Color("2c240e"))
@@ -249,14 +253,14 @@ func _daily_banner(at: Vector2) -> Button:
         sb.border_color = Color("f3df68") if st in ["focus", "hover"] else Color("b9a64a")
         b.add_theme_stylebox_override(st, sb)
     var cap := _label("UITDAGING VAN DE DAG", 15, Color("f3df68"))
-    cap.position = Vector2(22, 10)
+    cap.position = Vector2(22, 7)
     var main := _label("Ophalen...", 26, Color.WHITE)
-    main.position = Vector2(22, 32)
+    main.position = Vector2(22, 27)
     main.size = Vector2(LIST_W - 420, 40)
     main.clip_text = true
     var right := _label("", 17, Color("cfd3d6"))
-    right.position = Vector2(LIST_W - 400, 10)
-    right.size = Vector2(380, 64)
+    right.position = Vector2(LIST_W - 400, 6)
+    right.size = Vector2(380, DAILY_H - 12.0)
     right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     for l in [cap, main, right]:
