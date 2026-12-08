@@ -205,12 +205,13 @@ const SCORES_PER_HOUR = 300;     // insturen per IP per uur
 //   "regen"     regen: wat minder grip
 //   "sneeuw"    sneeuw: glad
 //   "avond"     ondergaande zon
+//   "nacht"     donker: lantaarnpalen en koplampen
 //   "omgekeerd" omgekeerde besturing (alleen op 1 april)
 const DAILY = "parkstad-dag";
 const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
 const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
 const DAILY_TWISTS_V1 = ["", "palen", "flits", "handrem", "verkeer", "rondes"];   // tot en met 9-12-2026
-const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond"];
+const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond", "nacht"];
 const DAILY_FAST = ["super", "special", "buitenring"];
 const DAILY_POLES = ["heerlen", "kerkrade", "landgraaf", "simpelveld"];   // steden met veel palen
 
@@ -220,6 +221,7 @@ function dailyBad(city, car, twist) {
 		|| (twist === "rondes" && ["heerlen", "kerkrade"].includes(city))
 		|| (twist === "palen" && ["finale", "beekdaelen"].includes(city))
 		|| (twist === "sloop" && !DAILY_POLES.includes(city))
+		|| (twist === "nacht" && city === "finale")      // langs de Buitenring staan haast geen palen
 		|| (twist === "" && car === "john");
 }
 const DAILY_GRACE = 20 * 60 * 1000;

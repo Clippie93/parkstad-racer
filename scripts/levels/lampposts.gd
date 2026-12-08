@@ -21,6 +21,10 @@ var lamps: Array = []           # [{"xf": Transform3D (voet, -Z naar de weg), "b
 var _mm := {}                   # onderdeel -> MultiMesh
 var _falling: Array = []        # indexen die nog aan het vallen zijn
 var race = null                 # gezet door race.gd (samen racen: doorgeven aan de anderen)
+# Licht (daguitdaging): 0 uit, 1 de lampen branden (avond), 2 branden en een lichtvlek op de
+# weg eronder (nacht). Geen echte lampen (200 lichten is te zwaar voor een telefoon): de vlek
+# is een plat vlak dat licht optelt bij wat eronder ligt.
+var glow := 0
 
 # Onderdelen in de ruimte van de paal (oorsprong = voet op de grond, -Z wijst naar de weg).
 # [naam, mesh, aantal per paal, functie(k) -> Transform3D, valt mee]
@@ -32,7 +36,34 @@ func _parts() -> Array:
 		["joint", _cyl(0.095, 0.095, 0.08), Color("9ea29f"), [Transform3D(Basis(), Vector3(0, 3.2, 0)), Transform3D(Basis(), Vector3(0, 5.6, 0))], true],
 		["head", _box(Vector3(0.34, 0.11, 0.85)), Color("4a4f52"), [Transform3D(tilt, Vector3(0, 8.05, -0.32))], true],
 		["lens", _box(Vector3(0.26, 0.02, 0.6)), Color("e8e2ba"), [Transform3D(tilt, Vector3(0, 7.99, -0.36))], true],
-	]
+	] + ([["pool", _pool_mesh(), Color.WHITE, [Transform3D(Basis(), Vector3(0, 0.06, -2.6))], false]] if glow >= 2 else [])
+
+func _pool_mesh() -> Mesh:
+	var m := PlaneMesh.new()
+	m.size = Vector2(11, 11)
+	return m
+
+# Zachte ronde lichtvlek: warm geel in het midden, naar de rand niets.
+func _pool_mat() -> Material:
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.78, 0.45, 1.0))
+	g.set_color(1, Color(0, 0, 0, 1.0))
+	g.add_point(0.45, Color(0.45, 0.33, 0.18, 1.0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 64
+	t.height = 64
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = t
+	m.albedo_color = Color(0.8, 0.8, 0.8)
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.render_priority = 1
+	return m
 
 func _cyl(rb: float, rt: float, h: float) -> Mesh:
 	var m := CylinderMesh.new()
@@ -85,6 +116,10 @@ func finish() -> void:
 			mmi.name = "Lampposts %s %d" % [part[0], c]
 			mmi.multimesh = mm
 			mmi.material_override = Kit.mat(part[2])
+			if String(part[0]) == "lens" and glow > 0:
+				mmi.material_override = Kit.mat(Color("fff0c0"), 3.0)
+			elif String(part[0]) == "pool":
+				mmi.material_override = _pool_mat()
 			mmi.visibility_range_end = FAR
 			if String(part[0]) != "pole":
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -111,6 +146,8 @@ func _place(i: int) -> void:
 		var mm: MultiMesh = entry[0][i / CHUNK]
 		var per: Array = entry[1]
 		var xf: Transform3D = fallen if entry[2] else base
+		if key == "pool" and L["down"]:
+			xf = Transform3D(Basis().scaled(Vector3.ZERO), base.origin)   # paal om: geen licht meer
 		var j: int = i % CHUNK
 		for k in per.size():
 			mm.set_instance_transform(j * per.size() + k, xf * (per[k] as Transform3D))

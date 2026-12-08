@@ -926,6 +926,7 @@ const DAILY_TWISTS := {
     "regen": ["Regen", "Het regent: de weg is nat en je hebt wat minder grip."],
     "sneeuw": ["Sneeuw", "Het sneeuwt: de weg is glad."],
     "avond": ["Avond", "De zon gaat onder."],
+    "nacht": ["Nacht", "Het is donker: alleen de lantaarnpalen en je koplampen geven licht."],
     "omgekeerd": ["Omgekeerd sturen", "Links is rechts en rechts is links. Fijne 1 april!"],
 }
 const DAILY_SEC := "daily1"

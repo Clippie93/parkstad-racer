@@ -221,6 +221,7 @@ func _ready() -> void:
 	if level.has_method("solid_trees"):
 		level.solid_trees()
 	if level.get("lamps") != null:
+		level.lamps.glow = {"avond": 1, "nacht": 2}.get(twist, 0)
 		level.lamps.finish()
 		level.lamps.race = self
 	StaticMerge.merge(level)
@@ -261,6 +262,8 @@ func _ready() -> void:
 	if not daily.is_empty():
 		car.bumped.connect(_daily_bump)
 		_weather()
+		if twist == "nacht":
+			_headlights()
 	if free:
 		state = State.RACING
 		car.controls_enabled = true
@@ -388,6 +391,18 @@ func _environment() -> void:
 			env.ambient_light_energy = 0.45
 			sun_color = Color("ffa45c")
 			sun_energy = 1.0
+		"nacht":
+			# maanlicht: zwak en blauwig; het echte licht komt van de lantaarnpalen en je koplampen
+			sky_mat.set_shader_parameter("zenith", Color(0.01, 0.015, 0.05))
+			sky_mat.set_shader_parameter("horizon", Color(0.06, 0.08, 0.16))
+			sky_mat.set_shader_parameter("cloud_cover", 0.75)
+			sky_mat.set_shader_parameter("brightness", 0.35)
+			env.fog_light_color = Color("0b0f1c")
+			env.fog_density = 0.005
+			env.ambient_light_color = Color("5a6890")
+			env.ambient_light_energy = 0.32
+			sun_color = Color("9fb4ff")
+			sun_energy = 0.12
 	we.environment = env
 	world.add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -409,10 +424,53 @@ func _environment() -> void:
 	else:
 		get_viewport().scaling_3d_scale = 1.0
 		RenderingServer.directional_shadow_atlas_set_size(4096, true)
-	if Game.battery_saver():
-		# Batterij sparen: geen zonschaduwen (scheelt een hele extra tekenronde per beeldje)
+	if Game.battery_saver() or twist == "nacht":
+		# Batterij sparen: geen zonschaduwen (scheelt een hele extra tekenronde per beeldje).
+		# 's Nachts zie je ze toch niet.
 		sun.shadow_enabled = false
 	world.add_child(sun)
+
+# Nacht: koplampen van jouw auto (één echt licht, schuin naar de weg voor je).
+func _headlights() -> void:
+	var l := SpotLight3D.new()
+	l.name = "Koplampen"
+	l.position = Vector3(0, 1.0, -1.9)
+	l.rotation_degrees = Vector3(-9, 0, 0)
+	l.light_color = Color("fff3dc")
+	l.light_energy = 6.0
+	l.spot_range = 55.0
+	l.spot_angle = 34.0
+	l.spot_attenuation = 0.8
+	l.shadow_enabled = false
+	car.add_child(l)
+	# lichtbundel op de weg (plat vlak dat licht optelt, net als de vlekken onder de palen)
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.95, 0.82, 1.0))
+	g.set_color(1, Color(0, 0, 0, 1.0))
+	g.add_point(0.5, Color(0.42, 0.40, 0.34, 1.0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.6)     # helderst een stuk voor de auto, naar alle randen uitlopend
+	t.fill_to = Vector2(0.5, 0.1)
+	t.width = 64
+	t.height = 128
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = t
+	m.albedo_color = Color(0.7, 0.7, 0.7)
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.render_priority = 1
+	var beam := MeshInstance3D.new()
+	beam.name = "Lichtbundel"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(9, 26)
+	beam.mesh = pm
+	beam.material_override = m
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(0, 0.08, -14.5)
+	car.add_child(beam)
 
 # Regen of sneeuw: deeltjes rond de auto (in de wereld, zodat je erdoorheen rijdt).
 func _weather() -> void:
