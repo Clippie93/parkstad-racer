@@ -250,7 +250,7 @@ function dailyOf(date) {
 	// regel van de dag; past hij niet bij de stad of auto, dan de volgende
 	let i = (day * 5 + (h % 7)) % DAILY_TWISTS.length;
 	while (dailyBad(city, car, DAILY_TWISTS[i])) {
-		i = (i + 5) % DAILY_TWISTS.length;
+		i = (i + 4) % DAILY_TWISTS.length;
 	}
 	return { date, city, car, twist: DAILY_TWISTS[i] };
 }
