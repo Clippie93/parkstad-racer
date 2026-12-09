@@ -921,7 +921,7 @@ const DAILY_TWISTS := {
     "rem": ["Zonder remmen", "Rem en handrem doen het niet: alleen gas loslaten."],
     "verkeer": ["Spitsuur", "Heel veel verkeer op de weg."],
     "rondes": ["Twee rondes", "Twee rondes in plaats van één."],
-    "netjes": ["Netjes rijden", "Elke botsing (muur, paal, auto): +3 s."],
+    "netjes": ["Netjes rijden", "Elke botsing of schampen (muur, vangrail, paal, auto): +3 s. Met verkeer op de weg."],
     "sloop": ["Sloopkogel", "Elke omgereden paal, handwijzer of flitser: -1 s. Maar elke klap remt je af..."],
     "regen": ["Regen", "Het regent: de weg is nat en je hebt wat minder grip."],
     "sneeuw": ["Sneeuw", "Het sneeuwt: de weg is glad."],

@@ -37,6 +37,7 @@ const CAMERA_RETURN_SPEED := 2.4
 # door een botsing of spin volgt hij rustig, in plaats van mee het gebouw in te zwiepen.
 const CAMERA_YAW_RATE := 6.0
 const BUMP_MIN_SPEED := 8.0
+const SCRAPE_MIN_SPEED := 2.5
 
 var drive_speed := 0.0
 var steer_state := 0.0             # geleidelijk ingestuurde stuuruitslag (-1..1)
@@ -50,6 +51,7 @@ const NUDGE_DAMP := 6.0            # per seconde: na ~0,4 s is de duw weg
 const NUDGE_MAX := 4.0             # m/s
 var controls_enabled := true
 signal bumped(power: float)
+signal scraped(power: float)     # lichtere tik (vangrail schampen): onder BUMP_MIN_SPEED, boven SCRAPE_MIN_SPEED
 var last_hit: Node = null      # waar je het laatst hard tegenaan botste (voor de portofoon)
 var bump_count := 0   # aantal botsingen (voor de race-statistiek)
 var start_transform: Transform3D   # R zet de auto hier terug (het laatste checkpoint)
@@ -579,6 +581,8 @@ func _resolve_collisions(forward: Vector3) -> void:
     if impact_speed > BUMP_MIN_SPEED:
         bump_count += 1
         bumped.emit(impact_speed)
+    elif impact_speed > SCRAPE_MIN_SPEED:
+        scraped.emit(impact_speed)
 
 # Zachte botsing met de spookauto's van andere spelers (samen racen, zie net_ghost_car.gd).
 # Overlappen de twee blokken (bovenaanzicht, beide 1,85 x 3,85 m), dan: bij de eerste tik

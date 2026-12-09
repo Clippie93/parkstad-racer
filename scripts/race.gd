@@ -243,6 +243,11 @@ func _ready() -> void:
 		add_child(net_ghosts)
 		net_ghosts.setup(self)
 	_ev_mark("verkeer")
+	# regen/sneeuw en koplampen vóór het voorbereiden, zodat hun shaders al klaarstaan
+	if not daily.is_empty():
+		_weather()
+		if twist == "nacht":
+			_headlights()
 	Game.web_stage("laden: %s, shaders voorbereiden" % info["name"])
 	var prewarm_t0 := Time.get_ticks_msec()
 	await _prewarm()
@@ -263,9 +268,7 @@ func _ready() -> void:
 		_load_chase()
 	if not daily.is_empty():
 		car.bumped.connect(_daily_bump)
-		_weather()
-		if twist == "nacht":
-			_headlights()
+		car.scraped.connect(_daily_bump)
 	if free:
 		state = State.RACING
 		car.controls_enabled = true
@@ -576,7 +579,10 @@ func _prewarm() -> void:
 		_prewarm_mat(hold, quad, m, false, seen)
 		_prewarm_mat(hold, quad, m, true, seen)
 	var label_chars := {}
-	for g in world.find_children("*", "GeometryInstance3D", true, false):
+	var geo: Array[Node] = world.find_children("*", "GeometryInstance3D", true, false)
+	if car != null and not world.is_ancestor_of(car):
+		geo.append_array(car.find_children("*", "GeometryInstance3D", true, false))
+	for g in geo:
 		if g is Label3D:
 			var key := "%d|%d" % [g.font_size, g.outline_size]
 			label_chars[key] = String(label_chars.get(key, "")) + g.text
@@ -626,6 +632,13 @@ func _prewarm() -> void:
 	lamp.omni_range = 1.0
 	lamp.light_energy = 0.05
 	hold.add_child(lamp)
+	# 's nachts: ook een spotlamp (zoals de koplampen), anders zet de browser die pas onderweg klaar
+	if twist == "nacht":
+		var spot := SpotLight3D.new()
+		spot.position = Vector3(0, 0, 0.5)
+		spot.spot_range = 2.0
+		spot.light_energy = 0.05
+		hold.add_child(spot)
 	# schermteksten: alle letters op elke gebruikte grootte, bijna doorzichtig
 	var sizes := {}
 	var text_layer := CanvasLayer.new()
@@ -1015,7 +1028,7 @@ func _apply_player_car(c: ArcadeCar) -> void:
 		c.car_style = String(j["style"])
 		c.stripe_color = j["stripe"]
 		_apply_stats(c, j)
-		c.grip *= {"regen": 0.82, "sneeuw": 0.6}.get(twist, 1.0)
+		c.grip *= {"regen": 0.68, "sneeuw": 0.52}.get(twist, 1.0)
 		return
 	if Game.mp_active() and String(Game.mp["rule"]) == "equal":
 		# samen racen met gelijke auto's: de John Hatchback zonder upgrades, in je eigen kleur
@@ -1281,7 +1294,7 @@ func standings() -> Array:
 	return rows
 
 func _traffic() -> void:
-	if trial and twist != "verkeer":
+	if trial and not twist in ["verkeer", "netjes"]:
 		return        # tijdrit: geen verkeer (fietsers op het fietspad blijven)
 	var r = level.route
 	var end_s: float = level.traffic_end_s()
@@ -1290,7 +1303,7 @@ func _traffic() -> void:
 	# geen bijna-zwarte auto's: die vallen weg tegen het asfalt
 	var colors := [Color("2f5d8a"), Color("e8e6e0"), Color("8a1c2b"), Color("8c9196"), Color("a33a2f"), Color("3f6b45"), Color("d9b44a")]
 	# met 7 tegenstanders op de weg minder verkeer, anders staat alles vast
-	var n: int = int(ceil(float(level.traffic_cars) * (1.0 if free else (1.5 if twist == "verkeer" else 0.5))))
+	var n: int = int(ceil(float(level.traffic_cars) * (1.0 if free else (1.5 if twist == "verkeer" else (1.0 if twist == "netjes" else 0.5)))))
 	for i in range(n):
 		var against: bool = i % 2 == 1
 		# meerijdend verkeer pas een eind voor de start, zodat je het inhaalt
@@ -1901,7 +1914,7 @@ func _time_up() -> void:
 	] + _payout(0), [["Opnieuw", _retry], ["Garage", Game.garage], ["Menu", Game.go_menu]])
 
 func _retry() -> void:
-	if trial and not Game.mp_active() and twist != "verkeer":   # met verkeer: alles opnieuw neerzetten
+	if trial and not Game.mp_active() and not twist in ["verkeer", "netjes"]:   # met verkeer: alles opnieuw neerzetten
 		_restart_trial()
 		return
 	if not daily.is_empty():
