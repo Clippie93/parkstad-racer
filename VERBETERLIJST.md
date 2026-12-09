@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## v2.3.0 (9-12)
+- Vrij rijden heeft nu 7 doelen per stad: rondleiding (alle bezienswaardigheden), 10 verstopte vlaaien (langs de weg en op het fietspad; gevonden blijft gevonden), flitserkoning (alle flitsers zonder flits, in één rit), sloopkogel (15 palen of borden in één rit), topsnelheid (155 km/u), donutkoning (3 donuts op rij bij een bezienswaardigheid) en een sprint tussen twee bezienswaardigheden (tijd past bij je auto).
+- Lijst met de doelen in het pauzemenu (knop Doelen), voortgang linksboven tijdens het rijden. Elk doel +€ 250.
+- Alle 7 gehaald: een gouden ster op het plaatsnaambord en een speciale lakkleur in de garage (per stad één, bijv. Glaspaleis-zilver of Parkstad-goud). Op het bord staat anders hoeveel doelen je al hebt (3/7).
+- Daguitdaging: omgekeerd sturen komt vanaf 1-1-2027 ook in het gewone rooster (niet met de 3 snelste auto's). Eerdere dagen blijven gelijk.
+
 ## v2.2.0 (9-12)
 - Daguitdaging: nieuwe regel Flitsen verplicht. Bij elke flitser een minimumsnelheid (groot in beeld als je eraan komt), per stad en auto berekend: 70% van wat een perfecte rit daar haalt, minstens 25 km/u boven de limiet. Te langzaam, eromheen of omver: rit ongeldig. In het rooster vanaf 23-12 (eerdere dagen blijven gelijk).
 - Spitsuur nog drukker (2,2 keer zoveel verkeer, hooguit 45 auto's).
