@@ -1303,7 +1303,9 @@ func _traffic() -> void:
 	# geen bijna-zwarte auto's: die vallen weg tegen het asfalt
 	var colors := [Color("2f5d8a"), Color("e8e6e0"), Color("8a1c2b"), Color("8c9196"), Color("a33a2f"), Color("3f6b45"), Color("d9b44a")]
 	# met 7 tegenstanders op de weg minder verkeer, anders staat alles vast
-	var n: int = int(ceil(float(level.traffic_cars) * (1.0 if free else (1.5 if twist == "verkeer" else (1.0 if twist == "netjes" else 0.5)))))
+	var n: int = int(ceil(float(level.traffic_cars) * (1.0 if free else (2.2 if twist == "verkeer" else (1.0 if twist == "netjes" else 0.5)))))
+	if twist == "verkeer":
+		n = mini(n, 45)     # spitsuur: druk, maar de Buitenring (30 x 2,2) niet boven wat al soepel liep
 	for i in range(n):
 		var against: bool = i % 2 == 1
 		# meerijdend verkeer pas een eind voor de start, zodat je het inhaalt
