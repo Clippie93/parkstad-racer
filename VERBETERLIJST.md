@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v2.2.0 (9-12)
+- Daguitdaging: nieuwe regel Flitsen verplicht. Bij elke flitser een minimumsnelheid (groot in beeld als je eraan komt), per stad en auto berekend: 70% van wat een perfecte rit daar haalt, minstens 25 km/u boven de limiet. Te langzaam, eromheen of omver: rit ongeldig. In het rooster vanaf 23-12 (eerdere dagen blijven gelijk).
+- Spitsuur nog drukker (2,2 keer zoveel verkeer, hooguit 45 auto's).
+- Testmodus: zelf een stad, auto en regel kiezen en rijden.
+
 ## v2.1.1 (9-12)
 - Netjes rijden: ook schampen (bijv. langs de vangrail) kost +3 s, en er rijdt verkeer mee.
 - Regen merkbaar gladder (sneeuw nog gladder).
