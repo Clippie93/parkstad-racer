@@ -209,24 +209,25 @@ const SCORES_PER_HOUR = 300;     // insturen per IP per uur
 //   "avond"     ondergaande zon
 //   "nacht"     donker: lantaarnpalen en koplampen
 //   "snel"      flitsen verplicht: bij elke flitser een minimumsnelheid (anders rit ongeldig)
-//   "omgekeerd" omgekeerde besturing (alleen op 1 april)
+//   "omgekeerd" omgekeerde besturing (vanaf 2027 in het rooster; op 1 april altijd, met de John)
 const DAILY = "parkstad-dag";
 const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
 const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
 const DAILY_TWISTS_V1 = ["", "palen", "flits", "handrem", "verkeer", "rondes"];   // tot en met 9-12-2026
-const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond", "nacht", "snel"];
+const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond", "nacht", "snel", "omgekeerd"];
 // Rooster in tijdperken: komt er een regel bij, dan begint een nieuw tijdperk, zodat de dagen
 // ervoor (al getest) niet verschuiven. Per tijdperk: begindatum en de regels.
 const DAILY_ERAS = [
 	{ start: "2026-12-10", twists: DAILY_TWISTS.slice(0, 13) },
-	{ start: "2026-12-23", twists: DAILY_TWISTS },      // + flitsen verplicht
+	{ start: "2026-12-23", twists: DAILY_TWISTS.slice(0, 14) },   // + flitsen verplicht
+	{ start: "2027-01-01", twists: DAILY_TWISTS },                // + omgekeerd sturen
 ];
 const DAILY_FAST = ["super", "special", "buitenring"];
 const DAILY_POLES = ["heerlen", "kerkrade", "landgraaf", "simpelveld"];   // steden met veel palen
 
 // Combinaties die niet leuk of niet zinnig zijn.
 function dailyBad(city, car, twist) {
-	return (["handrem", "rem", "sneeuw"].includes(twist) && DAILY_FAST.includes(car))
+	return (["handrem", "rem", "sneeuw", "omgekeerd"].includes(twist) && DAILY_FAST.includes(car))
 		|| (twist === "rondes" && ["heerlen", "kerkrade"].includes(city))
 		|| (twist === "palen" && ["finale", "beekdaelen"].includes(city))
 		|| (twist === "sloop" && !DAILY_POLES.includes(city))
@@ -250,10 +251,22 @@ function dailyOf(date) {
 	if (date.endsWith("-04-01")) {
 		return { date, city, car: "john", twist: "omgekeerd", ...dailyOverride(date) };
 	}
+	let twist = dailyCycleTwist(date);
+	// omgekeerd sturen niet naast 1 april (dan is het al omgekeerd): ruilen met de regel die
+	// het rooster voor 1 april had (die dag wordt toch vervangen)
+	if (twist === "omgekeerd" && (date.endsWith("-03-31") || date.endsWith("-04-02"))) {
+		twist = dailyCycleTwist(date.slice(0, 4) + "-04-01");
+	}
+	return { date, city, car, twist, ...dailyOverride(date) };
+}
+
+// Regel van een datum volgens het rooster (zonder 1 april en vervangdagen).
+function dailyCycleTwist(date) {
+	const day = dayNum(date);
 	let e = DAILY_ERAS.length - 1;
 	while (date < DAILY_ERAS[e].start) e--;
 	const k = day - dayNum(DAILY_ERAS[e].start), n = DAILY_ERAS[e].twists.length;
-	return { date, city, car, twist: dailyCycle(e, Math.floor(k / n))[k % n], ...dailyOverride(date) };
+	return dailyCycle(e, Math.floor(k / n))[k % n];
 }
 
 // Vervangdagen: met de testmodus in het spel (5x tikken op de kop van de daguitdaging) rijd je
@@ -270,7 +283,7 @@ function dailyOverride(date) {
 	const out = {};
 	if (DAILY_CITIES.includes(o.city)) out.city = o.city;
 	if (DAILY_CARS.includes(o.car)) out.car = o.car;
-	if (DAILY_TWISTS.includes(o.twist) || o.twist === "omgekeerd") out.twist = o.twist;
+	if (DAILY_TWISTS.includes(o.twist)) out.twist = o.twist;
 	return out;
 }
 
