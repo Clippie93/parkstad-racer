@@ -240,6 +240,45 @@ func _fill_info() -> void:
             _refresh())
         paints.add_child(sw)
     info_box.add_child(paints)
+    # speciale lak: per stad vrijgespeeld met alle doelen bij vrij rijden (op slot: donker)
+    var specials := HBoxContainer.new()
+    specials.add_theme_constant_override("separation", 4)
+    for sp in Catalog.SPECIAL_PAINTS:
+        var city := String(sp[0])
+        var col: Color = sp[2]
+        var open: bool = Game.special_paint_unlocked(city)
+        var sw := Button.new()
+        sw.custom_minimum_size = Vector2(30, 30)
+        sw.tooltip_text = String(sp[1])
+        var sb := StyleBoxFlat.new()
+        sb.bg_color = col if open else col.darkened(0.75)
+        sb.set_corner_radius_all(15)
+        if not open:
+            sb.border_color = Color("4f5966")
+            sb.set_border_width_all(1)
+        sw.add_theme_stylebox_override("normal", sb)
+        var sh := sb.duplicate()
+        sh.border_color = Color.WHITE
+        sh.set_border_width_all(2)
+        sw.add_theme_stylebox_override("hover", sh)
+        sw.add_theme_stylebox_override("focus", sh)
+        if not open:
+            sw.text = "?"
+            sw.add_theme_font_size_override("font_size", 14)
+        var lv_name := city
+        for lv in Game.LEVELS:
+            if String(lv["id"]) == city:
+                lv_name = String(lv["name"])
+        sw.pressed.connect(func():
+            if open:
+                Game.set_car_paint(view_id, col)
+                _refresh()
+                toast.text = String(sp[1])
+            else:
+                toast.text = "%s: haal alle doelen bij vrij rijden in %s" % [String(sp[1]), lv_name])
+        specials.add_child(sw)
+    info_box.add_child(_label("Speciale lak (doelen vrij rijden)", 14, Color("9aa3ab")))
+    info_box.add_child(specials)
 
 func _buy_car() -> void:
     if Game.buy_car(view_id):

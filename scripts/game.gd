@@ -609,7 +609,7 @@ func _mark_deleted(i: int) -> void:
 # In de browser (webexport) schrijft Godot user:// naar de IndexedDB van de site, dus dit
 # bestand blijft daar ook gewoon bewaard.
 const SLOTS := 3
-const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo", "trial1", "trialsplit1"]
+const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo", "trial1", "trialsplit1", "goals"]
 var slot := 1
 
 func _sec(name: String, i: int = -1) -> String:
@@ -899,6 +899,62 @@ static func parse_challenge(d: Dictionary) -> Dictionary:
             splits.append(float(x) / 1000.0)
     var ghost := String(d.get("ghost", "")) if typeof(d.get("ghost", "")) == TYPE_STRING else ""
     return {"level": idx, "id": id, "ms": ms, "name": name.substr(0, 16), "num": clampi(int(d.get("num", 0)), 0, 99), "splits": splits, "ghost": ghost}
+
+# ---------------------------------------------------------------- doelen bij vrij rijden
+# Per stad 7 doelen (zie free_goals.gd). Gehaald = sleutel "<stad>_<doel>" = 1 in de sectie
+# "goals" van het profiel; elke gevonden vlaai is "<stad>_vlaai<nr>" = 1. Alles samen: een
+# gouden ster bij de stad en een speciale lakkleur (Catalog.SPECIAL_PAINTS).
+const FREE_GOALS := [
+    ["tour", "Rondleiding"],
+    ["vlaai", "Verstopte vlaaien"],
+    ["flits", "Flitserkoning"],
+    ["sloop", "Sloopkogel"],
+    ["top", "Topsnelheid"],
+    ["donut", "Donutkoning"],
+    ["sprint", "Sprint"],
+]
+const VLAAI_COUNT := 10
+const SLOOP_GOAL := 15
+const GOAL_MONEY := 250
+
+func goal_done(city: String, goal: String, i: int = -1) -> bool:
+    return int(_cfg.get_value(_sec("goals", i), city + "_" + goal, 0)) > 0
+
+# Doel gehaald: true als het nieuw is (dan ook geld erbij).
+func set_goal_done(city: String, goal: String) -> bool:
+    if goal_done(city, goal):
+        return false
+    _cfg.set_value(_sec("goals"), city + "_" + goal, 1)
+    add_money(GOAL_MONEY)     # slaat ook op
+    return true
+
+func vlaai_found(city: String, k: int) -> bool:
+    return goal_done(city, "vlaai%d" % k)
+
+func set_vlaai_found(city: String, k: int) -> void:
+    _cfg.set_value(_sec("goals"), city + "_vlaai%d" % k, 1)
+    _save()
+
+func vlaai_count(city: String) -> int:
+    var n := 0
+    for k in range(VLAAI_COUNT):
+        if vlaai_found(city, k):
+            n += 1
+    return n
+
+func goals_count(city: String, i: int = -1) -> int:
+    var n := 0
+    for g in FREE_GOALS:
+        if goal_done(city, String(g[0]), i):
+            n += 1
+    return n
+
+func city_starred(city: String, i: int = -1) -> bool:
+    return goals_count(city, i) == FREE_GOALS.size()
+
+# Speciale lak: vrijgespeeld met alle doelen van die stad.
+func special_paint_unlocked(city: String) -> bool:
+    return city_starred(city) or test_mode()
 
 func start_level(i: int, free: bool = false, trial: bool = false) -> void:
     daily = {}            # start_daily zet hem hierna weer

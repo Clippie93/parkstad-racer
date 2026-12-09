@@ -18,6 +18,8 @@ const Sfx = preload("res://scripts/sfx.gd")
 const CarAudio = preload("res://scripts/car_audio.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 const RearMirror = preload("res://scripts/rear_mirror.gd")
+const FreeGoals = preload("res://scripts/free_goals.gd")
+var goals = null       # vrij rijden: de doelen van deze stad (free_goals.gd)
 const StaticMerge = preload("res://scripts/static_merge.gd")
 const Breakaway = preload("res://scripts/levels/breakaway.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
@@ -275,6 +277,10 @@ func _ready() -> void:
 	if free:
 		state = State.RACING
 		car.controls_enabled = true
+		goals = FreeGoals.new()
+		goals.name = "FreeGoals"
+		add_child(goals)
+		goals.setup(self)
 		_race_event_start()
 		_big(String(Game.current_level()["name"]).to_upper(), 1.6, Color("f3df68"))
 	loaded.emit()
@@ -1499,6 +1505,8 @@ func _landmarks() -> void:
 			car.start_transform = Transform3D(r.basis_at(cp_s[i]), r.pos_at(cp_s[i]) + r.right_at(cp_s[i]) * float(level.traffic_lanes[0]) + Vector3(0, 0.3, 0))
 			Sfx.play(self, "checkpoint", -6.0)
 			_big(String(level.checkpoints[i]["name"]).to_upper(), 1.8, Color("f3df68"))
+			if goals != null:
+				goals.on_landmark(i)
 
 # Vrij rijden: de eerstvolgende bezienswaardigheid voor je en hoe ver nog.
 func _next_landmark() -> Array:
@@ -2120,7 +2128,7 @@ func _open_pause() -> void:
 	get_tree().paused = true
 	if free:
 		_show_panel([["PAUZE", 42, Color("f3df68")], ["Vrij rijden  -  %s" % Game.current_level()["name"], 22, Color.WHITE]],
-			[["Doorgaan", _close_pause], ["Opnieuw beginnen", _retry],
+			[["Doorgaan", _close_pause], ["Doelen  (%d / %d)" % [Game.goals_count(String(Game.current_level()["id"])), Game.FREE_GOALS.size()], _show_goals], ["Opnieuw beginnen", _retry],
 			["Deze stad racen", func(): Game.start_level(Game.current_index, false)], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]])
 		return
 	var buttons := [["Doorgaan", _close_pause], ["Opnieuw", _retry], [_camera_button_text(), _next_camera], ["Menu", Game.go_menu]]
@@ -2128,6 +2136,53 @@ func _open_pause() -> void:
 		buttons.insert(3, ["Spookauto: " + ("aan" if Game.ghost_on() else "uit"), _toggle_ghost])
 	_show_panel([["PAUZE", 42, Color("f3df68")], [level.level_title, 22, Color.WHITE], [("Uitdaging van de dag: " + String(Game.DAILY_TWISTS[twist][1])) if not daily.is_empty() else ("Tijdrit" if trial else Game.DIFFICULTIES[Game.difficulty()]), 18, Color("9aa3ab")]],
 		buttons)
+
+# Vrij rijden: de doelen van deze stad, met wat je al hebt en hoe ver je deze rit bent.
+func _show_goals() -> void:
+	if goals == null:
+		return
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 4)
+	for g in Game.FREE_GOALS:
+		var d: Array = goals.describe(String(g[0]))
+		var left := VBoxContainer.new()
+		left.add_theme_constant_override("separation", -2)
+		var nm := Label.new()
+		nm.text = String(d[0])
+		nm.add_theme_font_size_override("font_size", 18)
+		nm.add_theme_color_override("font_color", Color("7be07b") if d[3] else Color.WHITE)
+		left.add_child(nm)
+		var ds := Label.new()
+		ds.text = String(d[1])
+		ds.add_theme_font_size_override("font_size", 14)
+		ds.add_theme_color_override("font_color", Color("9aa3ab"))
+		ds.custom_minimum_size = Vector2(560, 0)
+		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		left.add_child(ds)
+		grid.add_child(left)
+		var st := Label.new()
+		st.text = "GEHAALD" if d[3] else String(d[2])
+		st.add_theme_font_size_override("font_size", 17)
+		st.add_theme_color_override("font_color", Color("7be07b") if d[3] else Color("f3df68"))
+		st.custom_minimum_size = Vector2(110, 0)
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		grid.add_child(st)
+	var city := String(Game.current_level()["id"])
+	var head := "DOELEN  -  %s   (%d / %d)" % [String(Game.current_level()["name"]), Game.goals_count(city), Game.FREE_GOALS.size()]
+	var foot := "Alles gehaald: gouden ster en nieuwe lak in de garage" if not Game.city_starred(city) else "Alles gehaald: de speciale lak staat in de garage"
+	_show_panel([[head, 26, Color("f3df68")]], [["Terug", _open_pause]], grid)
+	var fl := Label.new()
+	fl.text = foot + "   -   elk doel +%s" % Game.format_money(Game.GOAL_MONEY)
+	fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fl.add_theme_font_size_override("font_size", 14)
+	fl.add_theme_color_override("font_color", Color("9aa3ab"))
+	panel_box.add_child(fl)
+	panel_box.move_child(fl, 2)
+	panel_box.reset_size()
+	panel.reset_size()
+	panel.call_deferred("reset_size")
 
 func _toggle_ghost() -> void:
 	Game.set_ghost_on(not Game.ghost_on())
@@ -2308,7 +2363,9 @@ func _hud() -> void:
 func _update_hud() -> void:
 	if free:
 		time_label.visible = false
-		elapsed_label.visible = false
+		var gt: String = goals.hud_text() if goals != null else ""
+		elapsed_label.visible = gt != ""
+		elapsed_label.text = gt
 		board.visible = false
 		cp_label.add_theme_font_size_override("font_size", 22)
 		var nx: Array = _next_landmark()
@@ -2513,6 +2570,8 @@ func camera_knocked(sec: float) -> void:
 	if free or trial:
 		Sfx.play(self, "crash", -4.0)
 		_big("FLITSER OMVER!", 1.4, Color("7be07b"))
+		if goals != null:
+			goals.on_camera_knocked()
 		return
 	if state != State.RACING:
 		return
@@ -2534,6 +2593,8 @@ func _penalty(sec: float, what: String) -> void:
 
 # Paal of handwijzer omvergereden (car.gd, alleen jouw auto).
 func prop_knocked() -> void:
+	if goals != null:
+		goals.on_prop()
 	if twist == "palen":
 		_penalty(2.0, "PAAL OM!")
 	elif twist == "sloop":
@@ -2584,6 +2645,8 @@ func _snel_warn() -> void:
 
 # Een flitser heeft jouw snelheid gemeten (ook als je niet te hard reed).
 func camera_passed(cam: Node3D, kmh: int) -> void:
+	if goals != null:
+		goals.on_camera(cam, kmh)
 	if twist != "snel" or state != State.RACING:
 		return
 	for e in snel_cams:

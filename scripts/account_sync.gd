@@ -631,7 +631,7 @@ static func merge_key(sec: String, key: String, l, s, b):
 					if not out.has(c):
 						out.append(c)
 		return var_to_str(out)
-	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades":
+	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades" or sec == "goals":
 		return l if s == null or (l != null and _num(l) > _num(s)) else s
 	if sec == "best" or sec == "trial" or sec == "trial1":
 		var lt := _num(l)

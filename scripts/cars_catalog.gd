@@ -58,6 +58,18 @@ const UPGRADE_PRICES := [800, 1800, 3500]
 const PAINTS := [Color("c72d28"), Color("1f5fae"), Color("2e8b57"), Color("f2c230"), Color("e07b28"),
     Color("7a3fa0"), Color("e8e6e0"), Color("8a1c2b"), Color("2fb5c8"), Color("e85d9c")]
 
+# Speciale lak: per stad één, vrijgespeeld met alle doelen bij vrij rijden in die stad.
+const SPECIAL_PAINTS := [
+    ["heerlen", "Glaspaleis-zilver", Color("b9c3cc")],
+    ["kerkrade", "Rolduc-brons", Color("a8692c")],
+    ["landgraaf", "SnowWorld-ijsblauw", Color("bfe6f5")],
+    ["brunssum", "Heidegroen", Color("6b8e23")],
+    ["simpelveld", "Stoomtreingroen", Color("1f4d3a")],
+    ["voerendaal", "Kasteelzandsteen", Color("d8c49a")],
+    ["beekdaelen", "Terborgh-terracotta", Color("c4623a")],
+    ["finale", "Parkstad-goud", Color("c9a227")],
+]
+
 static func car(id: String) -> Dictionary:
     for c in CARS:
         if c["id"] == id:
