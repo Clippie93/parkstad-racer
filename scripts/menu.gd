@@ -52,6 +52,13 @@ func _ready() -> void:
     Fit.center(self)
     MenuScroll.attach(self)
     Game.web_stage("menu")
+    if OS.has_feature("web"):
+        _push = PushNotify.new()
+        add_child(_push)
+        # één keer per keer dat het spel opent: abonnement opnieuw naar de server (profiel, sleutels)
+        if not Game.has_meta("push_synced"):
+            Game.set_meta("push_synced", true)
+            _push.resync()
     scroll = get_node_or_null("MenuScroll")
     tabs = Header.build(self, Game.menu_tab, _on_tab)
     race_page = _race_page()
@@ -90,6 +97,8 @@ func _on_challenge() -> void:
 # Geopend via een gedeelde link ("Versla mijn tijd!"): meteen die tijdrit rijden.
 const Share = preload("res://scripts/share.gd")
 var _share: Node = null
+const PushNotify = preload("res://scripts/push_notify.gd")
+var _push: Node = null
 
 func _show_challenge() -> void:
     _close_mode()
@@ -484,13 +493,164 @@ func _open_daily() -> void:
         board_period = "all"
         _show("board"))
     row.add_child(board)
+    var bell := Button.new()
+    bell.text = "Meldingen"
+    bell.add_theme_font_size_override("font_size", 22)
+    bell.custom_minimum_size = Vector2(170, 60)
+    bell.pressed.connect(_open_push)
+    row.add_child(bell)
     var later := Button.new()
     later.text = "Later"
     later.add_theme_font_size_override("font_size", 22)
-    later.custom_minimum_size = Vector2(150, 60)
+    later.custom_minimum_size = Vector2(130, 60)
     later.pressed.connect(_close_mode)
     row.add_child(later)
     go.call_deferred("grab_focus")
+
+# Meldingen (pushmeldingen, zie push_notify.gd): uitleg, keuzes en aan/uit. Op de iPhone
+# alleen als het spel op het beginscherm staat.
+func _open_push() -> void:
+    _close_mode()
+    mode_layer = Control.new()
+    mode_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(mode_layer)
+    var dim := ColorRect.new()
+    dim.color = Color(0.03, 0.05, 0.08, 0.9)
+    dim.position = Vector2(-3000, -3000)
+    dim.size = Vector2(7280, 6720)
+    mode_layer.add_child(dim)
+    var box := PanelContainer.new()
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color("16203a")
+    sb.set_corner_radius_all(16)
+    sb.set_border_width_all(4)
+    sb.border_color = Color("f3df68")
+    sb.content_margin_left = 44
+    sb.content_margin_right = 44
+    sb.content_margin_top = 22
+    sb.content_margin_bottom = 24
+    box.add_theme_stylebox_override("panel", sb)
+    box.position = Vector2(240, 80)
+    box.custom_minimum_size = Vector2(800, 0)
+    mode_layer.add_child(box)
+    var v := VBoxContainer.new()
+    v.add_theme_constant_override("separation", 12)
+    box.add_child(v)
+    var title := _label("MELDINGEN", 34, Color("f3df68"))
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    v.add_child(title)
+    var msg := _label("", 18, Color("cfd3d6"))
+    msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    msg.custom_minimum_size = Vector2(700, 0)
+    v.add_child(msg)
+    var st: String = _push.state() if _push != null else "web-only"
+    var row := HBoxContainer.new()
+    row.alignment = BoxContainer.ALIGNMENT_CENTER
+    row.add_theme_constant_override("separation", 16)
+    var close := Button.new()
+    close.text = "Sluiten"
+    close.add_theme_font_size_override("font_size", 22)
+    close.custom_minimum_size = Vector2(160, 56)
+    close.pressed.connect(func():
+        if _push != null:
+            _push.button = null
+        _close_mode())
+    var why := {
+        "web-only": "Meldingen werken alleen in de webversie op cliffwings.nl.",
+        "ios-browser": "Op de iPhone en iPad werken meldingen alleen als het spel op je beginscherm staat: tik in Safari op Deel > Zet op beginscherm, en open het spel daarna via het icoon. Daar vind je deze knop terug.",
+        "unsupported": "Deze browser kan geen meldingen ontvangen. Probeer Chrome, Edge of Firefox, of op de iPhone het spel op je beginscherm.",
+        "denied": "Meldingen zijn geblokkeerd voor Parkstad Racer. Zet ze aan bij de instellingen van je telefoon (iPhone: Instellingen > Meldingen > Parkstad Racer) of van je browser.",
+    }
+    if why.has(st):
+        msg.text = why[st]
+        if st == "ios-browser" and _js_true("window.parkstadCanInstall && window.parkstadCanInstall()"):
+            var how := _card_button("Zo zet je het op je beginscherm", func():
+                JavaScriptBridge.eval("window.parkstadShowInstall && window.parkstadShowInstall()", true))
+            how.custom_minimum_size = Vector2(340, 56)
+            how.add_theme_font_size_override("font_size", 18)
+            row.add_child(how)
+        v.add_child(row)
+        row.add_child(close)
+        close.call_deferred("grab_focus")
+        return
+    msg.text = "Even kijken..."
+    v.add_child(row)
+    row.add_child(close)
+    # keuzes (per apparaat)
+    var checks := VBoxContainer.new()
+    checks.add_theme_constant_override("separation", 6)
+    v.add_child(checks)
+    v.move_child(checks, 2)
+    var sub: Dictionary = await _push.subscription()
+    if not is_instance_valid(msg):
+        return
+    var on := not sub.is_empty()
+    for k in PushNotify.KINDS:
+        var cb := CheckBox.new()
+        cb.text = "%s  (%s)" % [String(k[1]), String(k[2])]
+        cb.add_theme_font_size_override("font_size", 18)
+        _checkbox_look(cb)
+        cb.button_pressed = PushNotify.kinds().has(String(k[0]))
+        cb.toggled.connect(func(yes: bool):
+            var ks: Array = PushNotify.kinds().duplicate()
+            ks.erase(String(k[0]))
+            if yes:
+                ks.append(String(k[0]))
+            PushNotify.set_kinds(ks)
+            if on:
+                var err: String = await _push.send(await _push.subscription())
+                if is_instance_valid(msg):
+                    msg.text = ("Opgeslagen." if not ks.is_empty() else "Niets aangevinkt: je krijgt geen meldingen.") if err == "" else err)
+        checks.add_child(cb)
+    if on:
+        msg.text = "Meldingen staan aan op dit apparaat. Je krijgt:"
+        var test := _card_button("Testmelding", func(): pass)
+        test.custom_minimum_size = Vector2(190, 56)
+        test.add_theme_font_size_override("font_size", 20)
+        test.pressed.connect(func():
+            msg.text = "Versturen..."
+            var err: String = await _push.test()
+            if is_instance_valid(msg):
+                msg.text = "Verstuurd: hij komt zo binnen." if err == "" else err)
+        row.add_child(test)
+        row.move_child(test, 0)
+        var off := _card_button("Meldingen uit", func(): pass)
+        off.custom_minimum_size = Vector2(210, 56)
+        off.add_theme_font_size_override("font_size", 20)
+        off.pressed.connect(func():
+            await _push.turn_off()
+            _open_push())
+        row.add_child(off)
+        row.move_child(off, 1)
+        close.call_deferred("grab_focus")
+        return
+    msg.text = "Kies wat je wilt krijgen en tik op Meldingen aan. Je telefoon vraagt dan om toestemming."
+    var go := _card_button("Meldingen aan", func(): pass)
+    go.custom_minimum_size = Vector2(230, 56)
+    go.add_theme_font_size_override("font_size", 22)
+    row.add_child(go)
+    row.move_child(go, 0)
+    if not await _push.load_key():
+        if is_instance_valid(msg):
+            msg.text = "Geen verbinding met de server. Probeer het later nog eens."
+            go.disabled = true
+        return
+    if not is_instance_valid(go):
+        return
+    _push.button = go           # de knop van de browser ligt erover (toestemming vragen)
+    if not _push.changed.is_connected(_on_push_changed):
+        _push.changed.connect(_on_push_changed)
+    _push_msg = msg
+    go.call_deferred("grab_focus")
+
+var _push_msg: Label = null
+func _on_push_changed(text: String) -> void:
+    if text == "Meldingen staan aan!" and is_instance_valid(_push_msg):
+        _open_push()          # opnieuw opbouwen: nu met Testmelding en Meldingen uit
+        return
+    if is_instance_valid(_push_msg):
+        _push_msg.text = text
 
 # Verborgen testmodus: de uitdagingen van vandaag en de komende 13 dagen, om ze vooraf te rijden.
 # Testritten worden niet opgeslagen en gaan niet naar de ranglijst.
@@ -1287,6 +1447,8 @@ func _save_binding(id: String, code, pad) -> void:
     _refresh_keys()
 
 func _close_mode() -> void:
+    if _push != null:
+        _push.button = null
     if mode_layer != null:
         mode_layer.queue_free()
         mode_layer = null

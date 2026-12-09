@@ -373,6 +373,41 @@ func daily_plan(days: int = 14) -> Array:
 		return []
 	return r["body"]["days"]
 
+# Pushmeldingen (zie push_notify.gd): publieke sleutel van de server, of "".
+func push_key() -> String:
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/push/key")
+	if r["status"] != 200 or typeof(r["body"]) != TYPE_DICTIONARY:
+		return ""
+	return String(r["body"].get("key", ""))
+
+# Abonnement (zoals de browser het geeft: {endpoint, keys: {p256dh, auth}}) en keuzes aan de
+# server doorgeven, met het profiel dat nu speelt (voor de reeks). {} of {"error": tekst}.
+func push_set(sub: Dictionary, kinds: Array) -> Dictionary:
+	if not enabled or is_off() or _token() == "":
+		return {"error": "Zet eerst online opslaan aan (bij Profiel)"}
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/push/" + GAME, {"endpoint": sub.get("endpoint", ""),
+		"keys": sub.get("keys", {}), "pid": pid(game.slot), "kinds": kinds})
+	if r["status"] != 200:
+		return {"error": _push_error(r)}
+	return {}
+
+func push_off(endpoint: String) -> void:
+	if enabled and _token() != "":
+		await _call(HTTPClient.METHOD_POST, "/push/%s/off" % GAME, {"endpoint": endpoint})
+
+func push_test(endpoint: String) -> Dictionary:
+	if not enabled or _token() == "":
+		return {"error": "Zet eerst online opslaan aan (bij Profiel)"}
+	var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/push/%s/test" % GAME, {"endpoint": endpoint})
+	return {} if r["status"] == 200 else {"error": _push_error(r)}
+
+func _push_error(r: Dictionary) -> String:
+	if int(r["status"]) == 0:
+		return "Geen verbinding"
+	if typeof(r["body"]) == TYPE_DICTIONARY and r["body"].has("error"):
+		return String(r["body"]["error"])
+	return "Fout %d" % int(r["status"])
+
 # Uitdaging bij een deelcode: {game, level, ms, splits, name, num} of {} (onbekend, geen verbinding).
 func get_share(code: String) -> Dictionary:
 	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/share/" + code.uri_encode())

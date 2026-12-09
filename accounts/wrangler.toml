@@ -17,3 +17,10 @@ new_sqlite_classes = ["Accounts"]
 # (GOOGLE_CLIENT_SECRET), net als ADMIN_KEY. Lokaal overschrijft .dev.vars dit (nep-Google).
 [vars]
 GOOGLE_CLIENT_ID = "99282907628-fn9qm9k0g22vj6richol4dckr6bpqk3d.apps.googleusercontent.com"
+VAPID_PUBLIC = "BN-TQKK4ApySE1n5srRvbOSJE05GKw25_jd5LdzM_ZPltcETOvzCJh7tpT8Tfe0__uCeMAhCK_difiM1ZL3YYXg"
+
+# Pushmeldingen (zie src/push.js): elk heel uur kijkt de server of er meldingen weg moeten
+# (19:00 reeks-herinnering, 8:00 uitdaging van de dag, Nederlandse tijd). De publieke
+# VAPID-sleutel is niet geheim; VAPID_PRIVATE staat als geheim op Cloudflare.
+[triggers]
+crons = ["0 * * * *"]

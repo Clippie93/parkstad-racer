@@ -69,6 +69,7 @@
 // het afremmen van raden een hash van het IP-adres die na een uur weer weg is.
 
 import { DurableObject } from "cloudflare:workers";
+import { send as pushSend, pushHostOk } from "./push.js";
 
 const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // geen I, O, 0 en 1
 const LINK_MS = 10 * 60 * 1000;
@@ -235,6 +236,33 @@ function dailyBad(city, car, twist) {
 		|| (twist === "" && car === "john");
 }
 const DAILY_GRACE = 20 * 60 * 1000;
+
+// Pushmeldingen (zie push.js). Per abonnement (één browser of beginschermapp) kies je:
+//   "reeks"  om PUSH_STREAK_HOUR als je vandaag de daguitdaging nog niet reed en een reeks hebt
+//   "dag"    om PUSH_DAY_HOUR: de uitdaging van vandaag
+// De cron (elk heel uur, zie wrangler.toml) kijkt welk uur het in Nederland is.
+const PUSH_STREAK_HOUR = 19;
+const PUSH_DAY_HOUR = 8;
+const PUSH_KINDS = ["reeks", "dag"];
+const PUSH_PER_ACCOUNT = 10;
+const PUSH_URL = "https://cliffwings.nl/parkstad-racer/";
+const CITY_NAMES = { heerlen: "Heerlen", kerkrade: "Kerkrade", landgraaf: "Landgraaf", brunssum: "Brunssum", simpelveld: "Simpelveld",
+	voerendaal: "Voerendaal", beekdaelen: "Beekdaelen", finale: "de Buitenring" };
+const CAR_NAMES = { john: "John Hatchback", estate: "Parkstad Estate", gt: "Kirchroa GT", rolduc: "Rolduc Classic", rally: "Heuvelland Rally",
+	ranger: "Heuvelland Ranger", koempel: "Koempel Express", super: "Wilhelmina Super", special: "Parkstad Special", buitenring: "Buitenring R" };
+const TWIST_NAMES = { "": "zo snel mogelijk", palen: "palen kosten tijd", flits: "niet geflitst worden", handrem: "zonder handrem",
+	rem: "zonder remmen", verkeer: "spitsuur", rondes: "twee rondes", netjes: "netjes rijden", sloop: "sloopkogel", regen: "regen",
+	sneeuw: "sneeuw", avond: "avond", nacht: "nacht", snel: "flitsen verplicht", omgekeerd: "omgekeerd sturen" };
+
+// "Kerkrade · Heuvelland Rally · sneeuw"
+function dailyText(d) {
+	return `${CITY_NAMES[d.city] || d.city} · ${CAR_NAMES[d.car] || d.car} · ${TWIST_NAMES[d.twist] ?? d.twist}`;
+}
+
+// Uur (0-23) in Nederland op tijdstip now.
+function nlHour(now) {
+	return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Amsterdam", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
+}
 
 // Datum in Nederland ("2026-12-08") op tijdstip now.
 function nlDate(now) {
@@ -457,6 +485,12 @@ function isoWeek(now) {
 }
 
 export default {
+	// elk heel uur (wrangler.toml): pushmeldingen als het in Nederland het juiste uur is
+	async scheduled(event, env, ctx) {
+		const box = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("all"));
+		ctx.waitUntil(box.pushRun(Date.now(), "", false));
+	},
+
 	async fetch(request, env) {
 		if (request.method === "OPTIONS") {
 			return new Response(null, { headers: HEADERS });
@@ -506,6 +540,10 @@ export class Accounts extends DurableObject {
 		// v1.6 reed tijdritten over 2 of 3 ronden, vanaf 1.6.1 is het overal één ronde:
 		// de oude tijden eenmalig weg
 		sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)");
+		// pushabonnementen: endpoint (adres bij de pushdienst) met de sleutels van de browser,
+		// welk profiel (pid, voor de reeks) en welke meldingen (kinds: "reeks,dag")
+		sql.exec(`CREATE TABLE IF NOT EXISTS pushes (endpoint TEXT PRIMARY KEY, account TEXT, game TEXT, pid TEXT,
+			p256dh TEXT, auth TEXT, kinds TEXT, created INTEGER, sent INTEGER, fails INTEGER)`);
 		if (sql.exec("SELECT v FROM meta WHERE k = 'tijdrit_1ronde'").toArray().length === 0) {
 			sql.exec("DELETE FROM scores WHERE game = 'parkstad-tijdrit'");
 			sql.exec("INSERT INTO meta (k, v) VALUES ('tijdrit_1ronde', '1')");
@@ -704,6 +742,13 @@ export class Accounts extends DurableObject {
 			const account = await this.who(tok, now);
 			return json(this.board(b[1], b[2], q.get("period") === "week" ? "week" : "all", account, q.get("pid") || "", now));
 		}
+		if (path === "/admin/push-run" && method === "POST") {
+			if (!admin) {
+				return json({ error: "geen toegang" }, 401);
+			}
+			// at: doen alsof het dan is (tests: een reeks van gisteren)
+			return json(await this.pushRun(Number(data && data.at) || now, String((data && data.kind) || ""), true));
+		}
 		if (path === "/admin/blockword" && method === "POST") {
 			if (!admin) {
 				return json({ error: "geen toegang" }, 401);
@@ -741,6 +786,11 @@ export class Accounts extends DurableObject {
 				sql.exec("INSERT INTO hidden (account) VALUES (?)", id);
 				return json({ account: id, hidden: true });
 			}
+		}
+
+		if (path === "/push/key" && method === "GET") {
+			return this.env.VAPID_PUBLIC ? json({ key: this.env.VAPID_PUBLIC, kinds: PUSH_KINDS, streak_hour: PUSH_STREAK_HOUR, day_hour: PUSH_DAY_HOUR })
+				: json({ error: "geen pushmeldingen" }, 404);
 		}
 
 		// vanaf hier: alleen met een geldige token
@@ -786,6 +836,10 @@ export class Accounts extends DurableObject {
 		}
 		if (path === "/link" && method === "POST") {
 			return json(this.newLink(account, now));
+		}
+		const pm = path.match(/^\/push\/([a-z0-9-]{1,32})(\/off|\/test)?$/);
+		if (pm && method === "POST") {
+			return json(...(await this.pushRoute(account, pm[1], pm[2] || "", data || {}, now, hits, ip)));
 		}
 		const shp = path.match(/^\/share\/([a-z0-9-]{1,32})$/);
 		if (shp && method === "POST") {
@@ -976,15 +1030,131 @@ export class Accounts extends DurableObject {
 			challenges: sql.exec("SELECT code, game, level, pid, ms, name, num, t FROM shares WHERE account = ? ORDER BY t", id).toArray()
 				.map((r) => ({ code: r.code, game: r.game, level: r.level, profile: r.pid, time_ms: r.ms,
 					name: r.name || "(zonder naam)", number: r.num, shared: iso(r.t) })),
+			notifications: sql.exec("SELECT endpoint, kinds, created, sent FROM pushes WHERE account = ? ORDER BY created", id).toArray()
+				.map((r) => ({ service: new URL(r.endpoint).host, kinds: r.kinds, on_since: iso(r.created), last_sent: r.sent ? iso(r.sent) : null,
+					stored: "adres bij de pushdienst en de sleutels om het bericht te versleutelen" })),
 			ghost_runs: sql.exec("SELECT game, level, pid, ms, data, t FROM ghosts WHERE account = ? ORDER BY game, level", id).toArray()
 				.map((r) => ({ game: r.game, level: r.level, profile: r.pid, time_ms: r.ms, saved: iso(r.t),
 					positions: "plek en richting van je auto, 10 keer per seconde (base64)", data: r.data })),
 		};
 	}
 
+	// POST /push/<spel>        {endpoint, keys: {p256dh, auth}, pid, kinds: ["reeks", "dag"]}  aanmelden of wijzigen
+	// POST /push/<spel>/off    {endpoint}                                                     afmelden
+	// POST /push/<spel>/test   {endpoint}                                                     testmelding (5 per uur)
+	async pushRoute(account, game, what, data, now, hits, ip) {
+		const sql = this.ctx.storage.sql;
+		const endpoint = String(data.endpoint || "").slice(0, 1024);
+		if (!pushHostOk(endpoint, this.env)) {
+			return [{ error: "onbekende pushdienst" }, 400];
+		}
+		if (what === "/off") {
+			sql.exec("DELETE FROM pushes WHERE endpoint = ?", endpoint);
+			return [{ off: true }];
+		}
+		if (what === "/test") {
+			const row = sql.exec("SELECT * FROM pushes WHERE endpoint = ? AND account = ?", endpoint, account).toArray()[0];
+			if (!row) {
+				return [{ error: "niet aangemeld" }, 404];
+			}
+			if (hits("push", 60 * 60 * 1000) >= 5) {
+				return [{ error: "even wachten, probeer het later" }, 429];
+			}
+			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'push', ?)", ip, now);
+			const status = await this.pushOne(row, { title: "Parkstad Racer", body: "Meldingen staan aan. Tot op de weg!", url: PUSH_URL, tag: "test" }, now);
+			return [{ status }, status >= 200 && status < 300 ? 200 : 502];
+		}
+		const keys = data.keys || {};
+		const p256dh = String(keys.p256dh || "");
+		const auth = String(keys.auth || "");
+		if (!/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{20,30}$/.test(auth)) {
+			return [{ error: "ongeldige sleutels" }, 400];
+		}
+		const kinds = (Array.isArray(data.kinds) ? data.kinds : []).map(String).filter((k) => PUSH_KINDS.includes(k));
+		const pid = String(data.pid || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+		if (kinds.length === 0) {
+			sql.exec("DELETE FROM pushes WHERE endpoint = ?", endpoint);    // niets meer aan: afmelden
+			return [{ off: true }];
+		}
+		const mine = sql.exec("SELECT COUNT(*) AS n FROM pushes WHERE account = ? AND endpoint != ?", account, endpoint).one().n;
+		if (mine >= PUSH_PER_ACCOUNT) {
+			sql.exec("DELETE FROM pushes WHERE endpoint IN (SELECT endpoint FROM pushes WHERE account = ? ORDER BY created LIMIT 1)", account);
+		}
+		sql.exec(`INSERT INTO pushes (endpoint, account, game, pid, p256dh, auth, kinds, created, sent, fails) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+			ON CONFLICT (endpoint) DO UPDATE SET account = excluded.account, game = excluded.game, pid = excluded.pid,
+			p256dh = excluded.p256dh, auth = excluded.auth, kinds = excluded.kinds, fails = 0`,
+			endpoint, account, game, pid, p256dh, auth, kinds.join(","), now);
+		return [{ on: true, kinds }];
+	}
+
+	// Eén melding; weg als de pushdienst zegt dat het abonnement niet meer bestaat.
+	async pushOne(row, message, now) {
+		const sql = this.ctx.storage.sql;
+		let status = 0;
+		try {
+			status = await pushSend(row, message, this.env, now);
+		} catch (e) {
+			status = 0;
+		}
+		if (status === 404 || status === 410) {
+			sql.exec("DELETE FROM pushes WHERE endpoint = ?", row.endpoint);
+		} else if (status >= 200 && status < 300) {
+			sql.exec("UPDATE pushes SET sent = ?, fails = 0 WHERE endpoint = ?", now, row.endpoint);
+		} else {
+			sql.exec("UPDATE pushes SET fails = fails + 1 WHERE endpoint = ?", row.endpoint);
+			sql.exec("DELETE FROM pushes WHERE endpoint = ? AND fails >= 5", row.endpoint);
+		}
+		return status;
+	}
+
+	// Meldingen van dit uur (cron), of met force een soort meteen (admin, tests). Elke soort
+	// gaat hooguit één keer per dag weg.
+	async pushRun(now, kind, force) {
+		const sql = this.ctx.storage.sql;
+		if (!this.env.VAPID_PUBLIC || !this.env.VAPID_PRIVATE) {
+			return { sent: 0, reason: "geen sleutels" };
+		}
+		const date = nlDate(now);
+		if (!force) {
+			const h = nlHour(now);
+			kind = h === PUSH_STREAK_HOUR ? "reeks" : h === PUSH_DAY_HOUR ? "dag" : "";
+		}
+		if (!PUSH_KINDS.includes(kind)) {
+			return { sent: 0 };
+		}
+		const mark = `push_${kind}`;
+		if (!force && sql.exec("SELECT v FROM meta WHERE k = ? AND v = ?", mark, date).toArray().length) {
+			return { sent: 0, reason: "al verstuurd" };
+		}
+		sql.exec("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", mark, date);
+		const today = dailyOf(date);
+		let sent = 0, skipped = 0;
+		const rows = sql.exec("SELECT * FROM pushes WHERE game = 'parkstad' AND (',' || kinds || ',') LIKE ?", `%,${kind},%`).toArray();
+		for (const row of rows) {
+			let message;
+			if (kind === "dag") {
+				message = { title: "Daguitdaging van vandaag", body: dailyText(today), url: PUSH_URL, tag: "dag" };
+			} else {
+				const days = this.dailyDays(row.account, row.pid);
+				const st = streaks(days, date).streak;
+				if (days.has(date) || st < 1) {
+					skipped++;
+					continue;
+				}
+				message = { title: `Je reeks: ${st} ${st === 1 ? "dag" : "dagen"} op rij`,
+					body: `Rij vandaag nog de daguitdaging, anders begint je reeks opnieuw. Vandaag: ${dailyText(today)}`, url: PUSH_URL, tag: "reeks" };
+			}
+			const status = await this.pushOne(row, message, now);
+			if (status >= 200 && status < 300) {
+				sent++;
+			}
+		}
+		return { sent, skipped, kind };
+	}
+
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts"]) {
+		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts", "pushes"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);

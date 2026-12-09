@@ -191,6 +191,75 @@ check(st.body.me && st.body.me.streak === 1 && st.body.me.best_streak === 1 && s
 st = await call("GET", "/daily/parkstad-dag?pid=pidX", k3.body.token);
 check(st.body.me.streak === 0 && st.body.me.today === false, "dag: geen reeks zonder ritten");
 check((await call("GET", "/daily/parkstad-dag?pid=pidD1")).body.me === undefined, "dag: reeks alleen met token");
+// pushmeldingen: een nep-pushdienst op 8799 ontsleutelt de berichten (eigen uitwerking van
+// RFC 8291 met node:crypto) en controleert de VAPID-handtekening
+const pk = await call("GET", "/push/key");
+if (pk.status === 200) {
+	const nc = await import("node:crypto");
+	const http = await import("node:http");
+	const ua = nc.createECDH("prime256v1");
+	ua.generateKeys();
+	const uaAuth = nc.randomBytes(16);
+	const got = [];
+	const srv = http.createServer((req, res) => {
+		const parts = [];
+		req.on("data", (x) => parts.push(x));
+		req.on("end", () => {
+			const buf = Buffer.concat(parts);
+			try {
+				const [, jwt, k] = req.headers.authorization.match(/^vapid t=([^,]+), k=(.+)$/);
+				const [h, b, sig] = jwt.split(".");
+				const key = nc.createPublicKey({ key: { kty: "EC", crv: "P-256", x: Buffer.from(k, "base64url").subarray(1, 33).toString("base64url"),
+					y: Buffer.from(k, "base64url").subarray(33).toString("base64url") }, format: "jwk" });
+				const okSig = nc.verify("sha256", Buffer.from(h + "." + b), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"));
+				const claims = JSON.parse(Buffer.from(b, "base64url"));
+				const salt = buf.subarray(0, 16), idlen = buf[20], asPub = buf.subarray(21, 21 + idlen), ct = buf.subarray(21 + idlen);
+				const shared = ua.computeSecret(asPub);
+				const ikm = Buffer.from(nc.hkdfSync("sha256", shared, uaAuth, Buffer.concat([Buffer.from("WebPush: info\0"), ua.getPublicKey(), asPub]), 32));
+				const cek = Buffer.from(nc.hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16));
+				const nonce = Buffer.from(nc.hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+				const dc = nc.createDecipheriv("aes-128-gcm", cek, nonce);
+				dc.setAuthTag(ct.subarray(ct.length - 16));
+				const plain = Buffer.concat([dc.update(ct.subarray(0, ct.length - 16)), dc.final()]);
+				got.push({ path: req.url, okSig, k, aud: claims.aud, enc: req.headers["content-encoding"], msg: JSON.parse(plain.subarray(0, plain.length - 1)), pad: plain[plain.length - 1] });
+			} catch (err) {
+				got.push({ path: req.url, error: String(err) });
+			}
+			res.statusCode = req.url.startsWith("/gone") ? 410 : 201;
+			res.end();
+		});
+	}).listen(8799);
+	const kp = await call("POST", "/account");
+	const sub = (path, kinds, pid) => ({ endpoint: "http://localhost:8799" + path, keys: { p256dh: ua.getPublicKey().toString("base64url"), auth: uaAuth.toString("base64url") }, pid, kinds });
+	check((await call("POST", "/push/parkstad", kp.body.token, { ...sub("/a", ["reeks"], "pidP1"), endpoint: "https://evil.example/x" })).status === 400, "push: onbekende pushdienst");
+	check((await call("POST", "/push/parkstad", null, sub("/a", ["reeks"], "pidP1"))).status === 401, "push: alleen met token");
+	check((await call("POST", "/push/parkstad", kp.body.token, sub("/a", ["reeks", "dag", "onzin"], "pidP1"))).body.kinds.join() === "reeks,dag", "push: aanmelden");
+	check((await call("POST", "/push/parkstad", kp.body.token, sub("/gone", ["dag"], "pidP2"))).body.on, "push: tweede apparaat");
+	let t = await call("POST", "/push/parkstad/test", kp.body.token, { endpoint: "http://localhost:8799/a" });
+	check(t.status === 200 && got.length === 1 && !got[0].error && got[0].okSig && got[0].k === pk.body.key && got[0].aud === "http://localhost:8799"
+		&& got[0].enc === "aes128gcm" && got[0].pad === 2 && got[0].msg.body.includes("Meldingen staan aan"), "push: testmelding versleuteld en ondertekend");
+	if (ADMIN) {
+		got.length = 0;
+		let run = await call("POST", "/admin/push-run", ADMIN, { kind: "dag" });
+		const dagA = got.find((x) => x.path === "/a");
+		check(run.body.sent === 1 && dagA && dagA.msg.title === "Daguitdaging van vandaag" && dagA.msg.body.includes(" · "), "push: dagmelding");
+		const ex = await call("GET", "/export", kp.body.token);
+		check(ex.body.notifications.length === 1 && ex.body.notifications[0].kinds === "reeks,dag", "push: 410 = afgemeld, staat in inzage");
+		// reeks: vandaag gereden (pidP1) of geen reeks: geen herinnering; morgen wel (reeks van 1)
+		await call("POST", "/score/parkstad-dag", kp.body.token, { pid: "pidP1", level: dy.body.date, ms: 90000, name: "P", num: 1 });
+		got.length = 0;
+		run = await call("POST", "/admin/push-run", ADMIN, { kind: "reeks" });
+		check(run.body.sent === 0 && run.body.skipped === 1 && got.length === 0, "push: geen herinnering als je vandaag reed");
+		run = await call("POST", "/admin/push-run", ADMIN, { kind: "reeks", at: Date.parse(dy.body.date + "T12:00:00Z") + 86400000 });
+		check(run.body.sent === 1 && got.length === 1 && got[0].msg.title === "Je reeks: 1 dag op rij", "push: herinnering met reeks");
+	}
+	check((await call("POST", "/push/parkstad", kp.body.token, sub("/a", [], "pidP1"))).body.off, "push: niets aan = afgemeld");
+	await call("POST", "/push/parkstad", kp.body.token, sub("/a", ["dag"], "pidP1"));
+	check((await call("POST", "/push/parkstad/off", kp.body.token, { endpoint: "http://localhost:8799/a" })).body.off, "push: afmelden");
+	check((await call("POST", "/push/parkstad/test", kp.body.token, { endpoint: "http://localhost:8799/a" })).status === 404, "push: afgemeld = geen test");
+	await call("POST", "/delete", kp.body.token);
+	srv.close();
+}
 await call("POST", "/delete", k3.body.token);
 await call("POST", "/delete", k1.body.token);
 await call("POST", "/delete", k2.body.token);

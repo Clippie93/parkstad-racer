@@ -6,3 +6,4 @@ node_modules/
 inzage_*.json
 google_client*.json
 client_secret*.json
+.vapid_private
