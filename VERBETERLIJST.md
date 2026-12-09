@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v2.1.1 (9-12)
+- Netjes rijden: ook schampen (bijv. langs de vangrail) kost +3 s, en er rijdt verkeer mee.
+- Regen merkbaar gladder (sneeuw nog gladder).
+- Nacht: koplampen en regen/sneeuw worden tijdens het laden klaargezet, zodat het onderweg minder hapert.
+
 ## v2.1.0 (9-12)
 - Startscherm: je reeks (dagen op rij) groot in de balk van de daguitdaging. Oranje als je vandaag gereden hebt, oranje rand als het vandaag nog moet ("Rijd vandaag voor dag N!"). Lange titels worden kleiner zodat ze passen.
 - Daguitdaging: nieuwe regel nacht (gloeiende lantaarnpalen met lichtvlekken op de weg en koplampen, met nep-licht zodat het licht blijft voor de iPhone). Bij avond branden de lantaarnpalen nu ook.
