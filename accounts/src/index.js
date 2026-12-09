@@ -208,12 +208,19 @@ const SCORES_PER_HOUR = 300;     // insturen per IP per uur
 //   "sneeuw"    sneeuw: glad
 //   "avond"     ondergaande zon
 //   "nacht"     donker: lantaarnpalen en koplampen
+//   "snel"      flitsen verplicht: bij elke flitser een minimumsnelheid (anders rit ongeldig)
 //   "omgekeerd" omgekeerde besturing (alleen op 1 april)
 const DAILY = "parkstad-dag";
 const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
 const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
 const DAILY_TWISTS_V1 = ["", "palen", "flits", "handrem", "verkeer", "rondes"];   // tot en met 9-12-2026
-const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond", "nacht"];
+const DAILY_TWISTS = ["", "palen", "flits", "handrem", "rem", "verkeer", "rondes", "netjes", "sloop", "regen", "sneeuw", "avond", "nacht", "snel"];
+// Rooster in tijdperken: komt er een regel bij, dan begint een nieuw tijdperk, zodat de dagen
+// ervoor (al getest) niet verschuiven. Per tijdperk: begindatum en de regels.
+const DAILY_ERAS = [
+	{ start: "2026-12-10", twists: DAILY_TWISTS.slice(0, 13) },
+	{ start: "2026-12-23", twists: DAILY_TWISTS },      // + flitsen verplicht
+];
 const DAILY_FAST = ["super", "special", "buitenring"];
 const DAILY_POLES = ["heerlen", "kerkrade", "landgraaf", "simpelveld"];   // steden met veel palen
 
@@ -243,7 +250,10 @@ function dailyOf(date) {
 	if (date.endsWith("-04-01")) {
 		return { date, city, car: "john", twist: "omgekeerd", ...dailyOverride(date) };
 	}
-	return { date, city, car, twist: dailyCycle(Math.floor((day - DAILY_START) / DAILY_TWISTS.length))[(day - DAILY_START) % DAILY_TWISTS.length], ...dailyOverride(date) };
+	let e = DAILY_ERAS.length - 1;
+	while (date < DAILY_ERAS[e].start) e--;
+	const k = day - dayNum(DAILY_ERAS[e].start), n = DAILY_ERAS[e].twists.length;
+	return { date, city, car, twist: dailyCycle(e, Math.floor(k / n))[k % n], ...dailyOverride(date) };
 }
 
 // Vervangdagen: met de testmodus in het spel (5x tikken op de kop van de daguitdaging) rijd je
@@ -268,28 +278,32 @@ function dailyOverride(date) {
 // elke regel precies één keer voor, in een vaste maar per blok andere volgorde. Past een regel
 // niet bij de stad of auto van die dag, dan schuift hij naar een andere dag in het blok. Nooit
 // twee dagen achter elkaar dezelfde regel, ook niet over de grens van twee blokken.
-const DAILY_START = Math.floor(Date.parse("2026-12-10T12:00:00Z") / 86400000);
+const dayNum = (date) => Math.floor(Date.parse(date + "T12:00:00Z") / 86400000);
 const dailyCycles = new Map();
-function dailyCycle(c) {
-	if (dailyCycles.has(c)) {
-		return dailyCycles.get(c);
+function dailyCycle(e, c) {
+	const key = e + "/" + c;
+	if (dailyCycles.has(key)) {
+		return dailyCycles.get(key);
 	}
-	const n = DAILY_TWISTS.length;
-	const prev = c > 0 ? dailyCycle(c - 1)[n - 1] : null;
+	const era = DAILY_ERAS[e];
+	const n = era.twists.length;
+	const start = dayNum(era.start);
+	// regel van de dag ervoor (vorig blok, of de laatste dag van het vorige tijdperk)
+	const prev = c > 0 ? dailyCycle(e, c - 1)[n - 1] : (e > 0 ? dailyOf(prevDay(era.start)).twist : null);
 	// vaste schudvolgorde per blok
 	let seed = (c * 2654435761 + 12345) >>> 0;
 	const rnd = () => {
 		seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 3266489917) >>> 0;
 		return seed / 4294967296;
 	};
-	const left = DAILY_TWISTS.slice();
+	const left = era.twists.slice();
 	for (let i = n - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[left[i], left[j]] = [left[j], left[i]];
 	}
 	const days = [];
 	for (let k = 0; k < n; k++) {
-		const day = DAILY_START + c * n + k;
+		const day = start + c * n + k;
 		const date = new Date(day * 86400000 + 43200000).toISOString().slice(0, 10);
 		const d = dailyBase(date, day);
 		days.push(d);
@@ -320,7 +334,7 @@ function dailyCycle(c) {
 			out[k] = left.find((t) => fits(k, t)) ?? "verkeer";
 		}
 	}
-	dailyCycles.set(c, out);
+	dailyCycles.set(key, out);
 	return out;
 }
 

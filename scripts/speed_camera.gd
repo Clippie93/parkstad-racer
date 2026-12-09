@@ -69,6 +69,8 @@ func _on_measure(body: Node3D) -> void:
         race.camera_measured(self, body, kmh, kmh > int(limit) + 10)
     if body.ai:
         return
+    if race != null and race.has_method("camera_passed"):
+        race.camera_passed(self, kmh)
     if kmh > int(limit) + 10:
         flash_t = 0.18
         if race != null and race.has_method("speeding_fine"):

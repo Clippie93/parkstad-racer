@@ -92,6 +92,7 @@ enum State { COUNTDOWN, RACING, FINISHED, TIME_UP }
 var level
 var free := false             # vrij rijden
 var trial := false            # tijdrit: alleen jij, geen verkeer of politie, geen tijdslimiet of geld
+var snel_cams: Array = []     # flitsen verplicht: [flitser, s, minimum km/u, gewaarschuwd, gepasseerd]
 var testing := false         # testrit van een (komende) uitdaging: telt nergens mee
 var daily := {}               # dagelijkse uitdaging (een tijdrit met een auto en draai van de dag), anders {}
 var twist := ""               # draai van de dag (zie Game.DAILY_TWISTS)
@@ -248,6 +249,8 @@ func _ready() -> void:
 		_weather()
 		if twist == "nacht":
 			_headlights()
+		if twist == "snel":
+			_snel_setup()
 	Game.web_stage("laden: %s, shaders voorbereiden" % info["name"])
 	var prewarm_t0 := Time.get_ticks_msec()
 	await _prewarm()
@@ -1375,6 +1378,8 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if loading:
 		return
+	if not snel_cams.is_empty() and state == State.RACING:
+		_snel_warn()
 	# prestaties voor de statistieken: gemiddelde beeldjes per seconde en haperingen
 	if state == State.RACING and not get_tree().paused:
 		_ev_frames += 1
@@ -1563,10 +1568,13 @@ func _load_daily_chase(total: int) -> void:
 	var c: Dictionary = await Game.account.chase(date, Game.account.DAILY_BOARD)
 	_chase_target(c.get("target"), total)
 
+func _test_key() -> String:
+	return "%s/%s/%s/%s" % [daily["date"], daily["city"], daily["car"], twist]
+
 # Je beste rit van deze uitdaging (bij een testrit: alleen van deze sessie).
 func _daily_best() -> Array:
 	if testing:
-		return Game.daily_test.get(String(daily["date"]), [])
+		return Game.daily_test.get(_test_key(), [])
 	return Game.daily_best(String(daily["date"]))
 
 func _chase_target(t, total: int) -> void:
@@ -1951,6 +1959,9 @@ func _restart_trial() -> void:
 	penalty = 0.0
 	sloop_count = 0
 	_last_bump = -10.0
+	for e in snel_cams:
+		e[3] = false
+		e[4] = false
 	splits = []
 	next_cp = 0
 	lap = 1
@@ -1995,6 +2006,9 @@ func _restart_trial() -> void:
 # en geen medailles (die horen bij de race tegen de anderen).
 func _finish_trial() -> void:
 	if not daily.is_empty():
+		if twist == "snel" and _snel_missed():
+			_invalid_run("FLITSER GEMIST!")
+			return
 		_finish_daily()
 		return
 	state = State.FINISHED
@@ -2047,7 +2061,7 @@ func _finish_daily() -> void:
 		# testrit: alleen in het geheugen, niet opgeslagen en niet naar de ranglijst
 		record = old.is_empty() or roundi(elapsed * 1000.0) < int(old[0])
 		if record:
-			Game.daily_test[date] = [roundi(elapsed * 1000.0), splits.duplicate(), Ghost.encode(ghost_rec)]
+			Game.daily_test[_test_key()] = [roundi(elapsed * 1000.0), splits.duplicate(), Ghost.encode(ghost_rec)]
 	else:
 		record = Game.record_daily(date, elapsed, splits.duplicate(), Ghost.encode(ghost_rec))
 	Sfx.play(self, "finish", -3.0)
@@ -2487,7 +2501,7 @@ func flash_message(text: String) -> void:
 
 # Flitspaal omvergereden: extra tijd en geld.
 func camera_knocked(sec: float) -> void:
-	if twist == "flits":
+	if twist == "flits" or twist == "snel":
 		Sfx.play(self, "crash", -4.0)
 		_invalid_run("FLITSER OMVER!")
 		return
@@ -2536,6 +2550,58 @@ func _daily_bump(_power: float) -> void:
 	Sfx.play(self, "crash", -8.0)
 	_penalty(3.0, "BOTSING!")
 
+# Flitsen verplicht: minimum per flitser uit het ideale snelheidsprofiel van jouw auto (met
+# staande start), SNEL_FACTOR daarvan, naar beneden op 5 km/u, en nooit minder dan de
+# limiet + SNEL_ABOVE. Zo is het per stad en per auto haalbaar, maar wel vol gas.
+const SNEL_FACTOR := 0.7
+const SNEL_ABOVE := 25
+const SNEL_WARN := 220.0      # m voor de flitser: minimum groot in beeld
+
+func _snel_setup() -> void:
+	var r = level.route
+	var prof: PackedFloat32Array = profile_for(car, r)
+	for cam in SpeedCamera.all:
+		if not is_instance_valid(cam) or not is_ancestor_of(cam):
+			continue
+		var cs: float = r.closest_s(cam.global_position)
+		var v := 0.0
+		var d: float = START_S
+		while d < cs:
+			v = minf(prof[posmod(int(d / PROFILE_STEP), prof.size())], sqrt(v * v + 2.0 * car.accel_at(v) * PROFILE_STEP))
+			d += PROFILE_STEP
+		var need: int = maxi(int(cam.limit) + SNEL_ABOVE, int(floor(v * 3.6 * SNEL_FACTOR / 5.0)) * 5)
+		snel_cams.append([cam, cs, need, false, false])
+	snel_cams.sort_custom(func(a, b): return a[1] < b[1])
+
+func _snel_warn() -> void:
+	for e in snel_cams:
+		if e[3]:
+			continue
+		var ds: float = float(e[1]) - player_s
+		if ds > 0.0 and ds < SNEL_WARN:
+			e[3] = true
+			_big("FLITSER!  MINIMAAL %d KM/U" % int(e[2]), 2.2, Color("f3df68"))
+
+# Een flitser heeft jouw snelheid gemeten (ook als je niet te hard reed).
+func camera_passed(cam: Node3D, kmh: int) -> void:
+	if twist != "snel" or state != State.RACING:
+		return
+	for e in snel_cams:
+		if e[0] == cam and not e[4]:
+			e[4] = true
+			e[3] = true
+			if kmh < int(e[2]):
+				_invalid_run("TE LANGZAAM!  %d km/u  (minimaal %d)" % [kmh, int(e[2])])
+			else:
+				_big("%d KM/U  GOED ZO!" % kmh, 1.2, Color("7be07b"))
+
+# Flitsen verplicht: een flitser niet gepasseerd (eromheen gereden)?
+func _snel_missed() -> bool:
+	for e in snel_cams:
+		if not e[4]:
+			return true
+	return false
+
 # Niet geflitst worden: de rit is meteen voorbij en telt niet.
 func _invalid_run(what: String) -> void:
 	if state != State.RACING:
@@ -2543,12 +2609,18 @@ func _invalid_run(what: String) -> void:
 	state = State.FINISHED
 	car.controls_enabled = false
 	_race_event("quit", 0)
+	var why := "Vandaag mag je niet geflitst worden en geen flitser omrijden. Rem op tijd af tot onder de maximumsnelheid."
+	if twist == "snel":
+		why = "Vandaag moet je bij elke flitser minstens de aangegeven snelheid rijden, en er recht langs. Kom vol gas uit de bocht ervoor."
 	_show_panel([["RIT ONGELDIG", 42, Color("ef5a4f")], [what, 24, Color.WHITE],
-		["Vandaag mag je niet geflitst worden en geen flitser omrijden. Rem op tijd af tot onder de maximumsnelheid.", 18, Color("cfd3d6")]],
+		[why, 18, Color("cfd3d6")]],
 		[["Opnieuw", _retry], ["Menu", Game.go_menu]])
 
 # Geflitst: geen boete, maar de politie komt eraan (zie spawn_police).
 func speeding_fine(kmh: int, limit: int) -> void:
+	if twist == "snel":
+		Sfx.play(self, "flash", -3.0)     # hoort zo: alleen de flits, geen boete
+		return
 	if twist == "flits":
 		Sfx.play(self, "flash", -3.0)
 		_invalid_run("GEFLITST!  %d km/u  (max %d)" % [kmh, limit])

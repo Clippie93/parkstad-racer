@@ -525,7 +525,7 @@ func _open_daily_test() -> void:
     head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     v.add_child(head)
     var sc := ScrollContainer.new()
-    sc.custom_minimum_size = Vector2(840, 500)
+    sc.custom_minimum_size = Vector2(840, 440)
     sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     v.add_child(sc)
     var list := VBoxContainer.new()
@@ -534,6 +534,42 @@ func _open_daily_test() -> void:
     sc.add_child(list)
     var wait := _label("Ophalen...", 20, Color.WHITE)
     list.add_child(wait)
+    # zelf samenstellen: stad, auto en regel (tik om te wisselen)
+    var pick := {"city": 0, "car": 0, "twist": 0}
+    var cities: Array = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"]
+    var cars: Array = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"]
+    var twists: Array = Game.DAILY_TWISTS.keys()
+    var own := HBoxContainer.new()
+    own.alignment = BoxContainer.ALIGNMENT_CENTER
+    own.add_theme_constant_override("separation", 8)
+    v.add_child(own)
+    var pickers := []
+    for what in ["city", "car", "twist"]:
+        var pb := Button.new()
+        pb.add_theme_font_size_override("font_size", 18)
+        pb.custom_minimum_size = Vector2(220, 44)
+        pb.clip_text = true
+        own.add_child(pb)
+        pickers.append(pb)
+    var show_pick := func():
+        pickers[0].text = String(Game.LEVELS[Game.level_index(cities[pick["city"]])]["name"])
+        pickers[1].text = String(Game.Catalog.car(cars[pick["car"]])["name"])
+        pickers[2].text = String(Game.DAILY_TWISTS[twists[pick["twist"]]][0])
+    var lists := [cities, cars, twists]
+    for k in 3:
+        var key: String = ["city", "car", "twist"][k]
+        pickers[k].pressed.connect(func():
+            pick[key] = (int(pick[key]) + 1) % (lists[k] as Array).size()
+            show_pick.call())
+    show_pick.call()
+    var drive := Button.new()
+    drive.text = "Rijden"
+    drive.add_theme_font_size_override("font_size", 18)
+    drive.custom_minimum_size = Vector2(110, 44)
+    drive.pressed.connect(func():
+        var tw: String = twists[pick["twist"]]
+        Game.start_daily({"date": "2099-01-01", "city": cities[pick["city"]], "car": cars[pick["car"]], "twist": tw, "test": true}))
+    own.add_child(drive)
     var close := Button.new()
     close.text = "Sluiten"
     close.add_theme_font_size_override("font_size", 22)
@@ -545,7 +581,7 @@ func _open_daily_test() -> void:
     var days: Array = await Game.account.daily_plan(14)
     if not is_instance_valid(layer) or layer != mode_layer:
         return
-    wait.text = "Geen verbinding" if days.is_empty() else ""
+    wait.text = "Geen verbinding (zelf samenstellen kan wel)" if days.is_empty() else ""
     wait.visible = days.is_empty()
     const WD := ["zo", "ma", "di", "wo", "do", "vr", "za"]
     for d in days:
