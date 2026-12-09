@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v2.4.0 (9-12)
+- Pushmeldingen (op de iPhone alleen als het spel op je beginscherm staat): knop Meldingen in het venster van de daguitdaging. Kies een herinnering voor je reeks (om 19:00, alleen als je die dag nog niet gereden hebt) en/of de uitdaging van de dag (om 8:00, met stad, auto en regel). Met testmelding en meldingen uit. Tik op een melding om het spel te openen.
+- Privacypagina: stuk over meldingen erbij.
+
 ## v2.3.0 (9-12)
 - Vrij rijden heeft nu 7 doelen per stad: rondleiding (alle bezienswaardigheden), 10 verstopte vlaaien (langs de weg en op het fietspad; gevonden blijft gevonden), flitserkoning (alle flitsers zonder flits, in één rit), sloopkogel (15 palen of borden in één rit), topsnelheid (155 km/u), donutkoning (3 donuts op rij bij een bezienswaardigheid) en een sprint tussen twee bezienswaardigheden (tijd past bij je auto).
 - Lijst met de doelen in het pauzemenu (knop Doelen), voortgang linksboven tijdens het rijden. Elk doel +€ 250.
