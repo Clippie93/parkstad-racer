@@ -1061,7 +1061,7 @@ export class Accounts extends DurableObject {
 				return [{ error: "even wachten, probeer het later" }, 429];
 			}
 			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'push', ?)", ip, now);
-			const status = await this.pushOne(row, { title: "Parkstad Racer", body: "Meldingen staan aan. Tot op de weg!", url: PUSH_URL, tag: "test" }, now);
+			const status = await this.pushOne(row, { title: "Testmelding", body: "Meldingen staan aan. Tot op de weg!", url: PUSH_URL, tag: "test" }, now);
 			return [{ status }, status >= 200 && status < 300 ? 200 : 502];
 		}
 		const keys = data.keys || {};
