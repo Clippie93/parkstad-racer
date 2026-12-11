@@ -98,6 +98,14 @@ func _fall(dir_world: Vector3) -> void:
     var dir: Vector3 = global_transform.basis.inverse() * Vector3(dir_world.x, 0, dir_world.z).normalized()
     fall_axis = Vector3.UP.cross(dir).normalized()
 
+# Na het laden, ná het voorbereiden van de shaders (ervoor helpt het niet, getest): het
+# bereik van de flitslamp opnieuw zetten. Anders
+# werkt Godot de lamp pas bij als je er voor het eerst dichtbij komt, en dat gaf een hapering
+# van zo'n 50 ms (op de iPhone meer) ongeveer 28 m voor elke flitser. Dit kost zelf niets.
+func wake_flash() -> void:
+    if flash != null:
+        flash.omni_range = flash.omni_range
+
 # Tijdrit opnieuw: weer overeind.
 func reset() -> void:
     down = false

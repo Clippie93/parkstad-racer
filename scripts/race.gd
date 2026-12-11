@@ -258,6 +258,8 @@ func _ready() -> void:
 	await _prewarm()
 	_ev_prewarm_ms = Time.get_ticks_msec() - prewarm_t0
 	_ev_mark("shaders")
+	for cam in SpeedCamera.all:
+		cam.wake_flash()
 	if Game.mp_active() and net_ghosts != null:
 		world.process_mode = Node.PROCESS_MODE_DISABLED
 		net_ghosts.mp_loaded()
