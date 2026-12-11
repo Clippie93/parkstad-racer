@@ -250,6 +250,8 @@ if (pk.status === 200) {
 		got.length = 0;
 		run = await call("POST", "/admin/push-run", ADMIN, { kind: "reeks" });
 		check(run.body.sent === 0 && run.body.skipped === 1 && got.length === 0, "push: geen herinnering als je vandaag reed");
+		run = await call("POST", "/admin/push-run", ADMIN, { kind: "dag" });
+		check(run.body.sent === 0 && run.body.skipped === 1 && got.length === 0, "push: geen daguitdaging als je vandaag al reed");
 		run = await call("POST", "/admin/push-run", ADMIN, { kind: "reeks", at: Date.parse(dy.body.date + "T12:00:00Z") + 86400000 });
 		check(run.body.sent === 1 && got.length === 1 && got[0].msg.title === "Je reeks: 1 dag op rij", "push: herinnering met reeks");
 	}

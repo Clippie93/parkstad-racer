@@ -1132,10 +1132,15 @@ export class Accounts extends DurableObject {
 		const rows = sql.exec("SELECT * FROM pushes WHERE game = 'parkstad' AND (',' || kinds || ',') LIKE ?", `%,${kind},%`).toArray();
 		for (const row of rows) {
 			let message;
+			// al gereden vandaag: geen herinnering en geen daguitdaging meer
+			const days = this.dailyDays(row.account, row.pid);
 			if (kind === "dag") {
+				if (days.has(date)) {
+					skipped++;
+					continue;
+				}
 				message = { title: "Daguitdaging van vandaag", body: dailyText(today), url: PUSH_URL, tag: "dag" };
 			} else {
-				const days = this.dailyDays(row.account, row.pid);
 				const st = streaks(days, date).streak;
 				if (days.has(date) || st < 1) {
 					skipped++;
