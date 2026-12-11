@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v2.4.1 (11-12)
+- Geen hapering meer vlak voor een flitser (zo'n 28 m ervoor, bijv. in Landgraaf): het lampje van de flitser wordt nu tijdens het laden klaargezet.
+- Meldingen: de daguitdaging om 8:00 komt niet als je die dag al gereden hebt; de testmelding heet nu Testmelding.
+
 ## v2.4.0 (9-12)
 - Pushmeldingen (op de iPhone alleen als het spel op je beginscherm staat): knop Meldingen in het venster van de daguitdaging. Kies een herinnering voor je reeks (om 19:00, alleen als je die dag nog niet gereden hebt) en/of de uitdaging van de dag (om 8:00, met stad, auto en regel). Met testmelding en meldingen uit. Tik op een melding om het spel te openen.
 - Privacypagina: stuk over meldingen erbij.
