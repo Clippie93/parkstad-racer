@@ -110,6 +110,8 @@ var chase_num := 0            # startnummer op de spookauto
 var ghost: Node3D = null      # de spookauto (ghost.gd)
 var ghost_rec: Array = []     # deze rit, voor je eigen spookauto bij een record
 var _rec_next := 0.0
+# vorig beeldje bij het opnemen: [klok, plek, richting], of [] aan het begin
+var _rec_prev: Array = []
 var landmark_i := -1          # vrij rijden: laatst gepasseerde bezienswaardigheid
 var world: Node3D
 var car: ArcadeCar
@@ -1476,9 +1478,21 @@ func _process(delta: float) -> void:
 			_fall_check(delta)
 			if trial:
 				# op de echte klok (race_clock): strafseconden verschuiven de spookauto niet
+				# precies op elk tiende van een seconde, tussen het vorige en dit beeldje in:
+				# op 30 beeldjes per seconde of na een hapering stond de spookauto anders
+				# even stil en sprong hij daarna vooruit (hakkelig)
+				var pos: Vector3 = car.global_position
+				var yaw: float = car.global_rotation.y
 				while race_clock >= _rec_next and ghost_rec.size() < Ghost.MAX_SAMPLES:
-					ghost_rec.append([car.global_position, car.global_rotation.y])
+					var k := 1.0
+					if not _rec_prev.is_empty() and race_clock - float(_rec_prev[0]) > 0.0001:
+						k = clampf((_rec_next - float(_rec_prev[0])) / (race_clock - float(_rec_prev[0])), 0.0, 1.0)
+					if k >= 1.0:
+						ghost_rec.append([pos, yaw])
+					else:
+						ghost_rec.append([(_rec_prev[1] as Vector3).lerp(pos, k), lerp_angle(float(_rec_prev[2]), yaw, k)])
 					_rec_next += 1.0 / Ghost.RATE
+				_rec_prev = [race_clock, pos, yaw]
 			if not Game.mp_active() and not trial:
 				time_left -= delta
 				if time_left <= 0.0:
@@ -2009,6 +2023,7 @@ func _restart_trial() -> void:
 	ghost = null
 	ghost_rec = []
 	_rec_next = 0.0
+	_rec_prev = []
 	_load_chase()
 	_update_hud()
 
