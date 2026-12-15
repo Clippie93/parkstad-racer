@@ -1040,6 +1040,29 @@ func record_daily(date: String, time: float, splits: Array, ghost: String) -> bo
     _save()
     return true
 
+# Antwoord van GET /daily: reed je vandaag op een ander apparaat (zelfde account) sneller of
+# hier nog niet, dan komt die tijd hier ook te staan (zonder spookrit), zodat het startscherm
+# niet "Nog niet gereden" zegt en je reeks klopt.
+func adopt_daily(info: Dictionary) -> void:
+    var me = info.get("me")
+    if typeof(me) != TYPE_DICTIONARY or int(me.get("ms", 0)) <= 0:
+        return
+    var date := String(info.get("date", ""))
+    var k := _daily_key(date)
+    if date == "" or k == "":
+        return
+    var ms: int = int(me["ms"])
+    var old: Array = daily_best(date)
+    if not old.is_empty() and int(old[0]) <= ms:
+        return
+    var splits: Array = []
+    var sp = me.get("splits", [])
+    if typeof(sp) == TYPE_ARRAY:
+        for t in sp:
+            splits.append(float(t) / 1000.0)
+    _cfg.set_value(DAILY_SEC, k, [ms, splits, ""])
+    _save()
+
 # Datum n dagen voor date ("2026-12-08").
 static func _days_ago(date: String, n: int) -> String:
     var u: int = Time.get_unix_time_from_datetime_string(date + "T12:00:00") - n * 86400

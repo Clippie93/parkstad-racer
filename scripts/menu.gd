@@ -339,6 +339,7 @@ func _load_daily() -> void:
         _daily_right.text = "Tik om het opnieuw te proberen"
         return
     Game.daily_info = d
+    Game.adopt_daily(d)
     _daily_spec = spec
     _daily_end = Time.get_ticks_msec() + int(d.get("ends", 0))
     _daily_main.text = _daily_title(spec)
@@ -1137,6 +1138,7 @@ func _load_daily_board() -> void:
     var yesterday := board_period == "week"
     if Game.daily_info.is_empty():
         Game.daily_info = await Game.account.daily()
+        Game.adopt_daily(Game.daily_info)
         if req != _board_req or not is_instance_valid(list):
             return
     var spec: Dictionary = Game.parse_daily(Game.daily_info.get("yesterday", {}) if yesterday else Game.daily_info)

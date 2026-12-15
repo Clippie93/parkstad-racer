@@ -246,7 +246,9 @@ if (pk.status === 200) {
 		const ex = await call("GET", "/export", kp.body.token);
 		check(ex.body.notifications.length === 1 && ex.body.notifications[0].kinds === "reeks,dag", "push: 410 = afgemeld, staat in inzage");
 		// reeks: vandaag gereden (pidP1) of geen reeks: geen herinnering; morgen wel (reeks van 1)
-		await call("POST", "/score/parkstad-dag", kp.body.token, { pid: "pidP1", level: dy.body.date, ms: 90000, name: "P", num: 1 });
+		await call("POST", "/score/parkstad-dag", kp.body.token, { pid: "pidP1", level: dy.body.date, ms: 90000, name: "P", num: 1, splits: [30000, 60000] });
+		const meD = (await call("GET", "/daily/parkstad-dag?pid=pidP1", kp.body.token)).body.me;
+		check(meD && meD.today && meD.ms === 90000 && meD.splits.join() === "30000,60000", "daguitdaging: eigen tijd van vandaag voor andere apparaten");
 		got.length = 0;
 		run = await call("POST", "/admin/push-run", ADMIN, { kind: "reeks" });
 		check(run.body.sent === 0 && run.body.skipped === 1 && got.length === 0, "push: geen herinnering als je vandaag reed");

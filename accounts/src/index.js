@@ -718,6 +718,15 @@ export class Accounts extends DurableObject {
 			const account = await this.who(tok, now);
 			if (account && q.get("pid")) {
 				out.me = streaks(this.dailyDays(account, q.get("pid")), today.date);
+				// je beste tijd van vandaag (ook als je op een ander apparaat reed)
+				const mine = sql.exec("SELECT ms, splits FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+					account, q.get("pid"), DAILY, today.date).toArray()[0];
+				if (mine) {
+					let sp = [];
+					try { sp = JSON.parse(mine.splits || "[]"); } catch (e) { /* leeg */ }
+					out.me.ms = mine.ms;
+					out.me.splits = Array.isArray(sp) ? sp : [];
+				}
 			}
 			return json(out);
 		}
