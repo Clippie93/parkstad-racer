@@ -260,8 +260,6 @@ func _ready() -> void:
 	await _prewarm()
 	_ev_prewarm_ms = Time.get_ticks_msec() - prewarm_t0
 	_ev_mark("shaders")
-	for cam in SpeedCamera.all:
-		cam.wake_flash()
 	if Game.mp_active() and net_ghosts != null:
 		world.process_mode = Node.PROCESS_MODE_DISABLED
 		net_ghosts.mp_loaded()
@@ -640,11 +638,6 @@ func _prewarm() -> void:
 		var sm: CPUParticles3D = car.smoke_sample()
 		sm.scale = Vector3.ONE * 0.001
 		hold.add_child(sm)
-	# lamp erbij, zoals de flitser
-	var lamp := OmniLight3D.new()
-	lamp.omni_range = 1.0
-	lamp.light_energy = 0.05
-	hold.add_child(lamp)
 	# 's nachts: ook een spotlamp (zoals de koplampen), anders zet de browser die pas onderweg klaar
 	if twist == "nacht":
 		var spot := SpotLight3D.new()
@@ -2235,6 +2228,14 @@ func _hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
+	# witte schermflits bij een flitser (in plaats van een echte lamp, zie speed_camera.gd)
+	flash_rect = ColorRect.new()
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash_rect.color = Color(0.96, 0.97, 1.0)
+	flash_rect.modulate.a = 0.0
+	flash_rect.visible = false
+	layer.add_child(flash_rect)
 	var hud := Control.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2697,7 +2698,18 @@ func _invalid_run(what: String) -> void:
 		[["Opnieuw", _retry], ["Menu", Game.go_menu]])
 
 # Geflitst: geen boete, maar de politie komt eraan (zie spawn_police).
+var flash_rect: ColorRect
+func _screen_flash() -> void:
+	if flash_rect == null:
+		return
+	flash_rect.visible = true
+	flash_rect.modulate.a = 0.6
+	var tw := create_tween()
+	tw.tween_property(flash_rect, "modulate:a", 0.0, 0.35).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func(): flash_rect.visible = false)
+
 func speeding_fine(kmh: int, limit: int) -> void:
+	_screen_flash()
 	if twist == "snel":
 		Sfx.play(self, "flash", -3.0)     # hoort zo: alleen de flits, geen boete
 		return

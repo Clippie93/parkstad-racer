@@ -8,7 +8,7 @@ const KNOCK_BONUS := 5.0
 
 var race
 var limit := 50.0
-var flash: OmniLight3D
+var flash: StandardMaterial3D   # het flitsvenster: licht fel op bij een flits
 var flash_t := 0.0
 var pivot: Node3D          # alles wat omvalt
 var fall_t := -1.0
@@ -35,13 +35,17 @@ func setup(r, limit_kmh: float, reach: float) -> void:
     for y in [0.9, 1.6, 2.3]:
         Kit.box(pivot, "Reflective band", Vector3(0, y, 0), Vector3(0.47, 0.14, 0.47), Color("f2c230"))
     Kit.box(pivot, "Camera lens", Vector3(0, 3.55, 0.38), Vector3(0.36, 0.26, 0.03), Color("15171a"))
-    Kit.box(pivot, "Flash window", Vector3(0, 3.1, 0.38), Vector3(0.3, 0.16, 0.03), Color("e6ebee"))
-    flash = OmniLight3D.new()
-    flash.position = Vector3(0, 3.1, 0.8)
-    flash.omni_range = 26.0
-    flash.light_energy = 0.0
-    flash.light_color = Color("f4f6ff")
-    pivot.add_child(flash)
+    # Geen echte lamp meer: een lamp (ook uit) liet de browser vlak voor elke flitser, en
+    # opnieuw na het omrijden, een extra shader klaarzetten (100 tot 200 ms hapering, getest
+    # in Chrome met lege shadercache). Nu licht het flitsvenster op en flitst het scherm wit
+    # (race.gd speeding_fine). Emissie staat altijd aan, alleen de sterkte verandert.
+    flash = StandardMaterial3D.new()
+    flash.albedo_color = Color("e6ebee")
+    flash.roughness = 1.0
+    flash.emission_enabled = true
+    flash.emission = Color("f4f6ff")
+    flash.emission_energy_multiplier = 0.0
+    Kit.box(pivot, "Flash window", Vector3(0, 3.1, 0.38), Vector3(0.3, 0.16, 0.03), Color("e6ebee"), false, flash)
     # meetstrook dwars over de rijbaan, net voorbij de paal
     var area := _area(Vector3(reach, 4.0, 3.0), Vector3(-reach * 0.5, 2.0, -2.0))
     area.body_entered.connect(_on_measure)
@@ -98,20 +102,12 @@ func _fall(dir_world: Vector3) -> void:
     var dir: Vector3 = global_transform.basis.inverse() * Vector3(dir_world.x, 0, dir_world.z).normalized()
     fall_axis = Vector3.UP.cross(dir).normalized()
 
-# Na het laden, ná het voorbereiden van de shaders (ervoor helpt het niet, getest): het
-# bereik van de flitslamp opnieuw zetten. Anders
-# werkt Godot de lamp pas bij als je er voor het eerst dichtbij komt, en dat gaf een hapering
-# van zo'n 50 ms (op de iPhone meer) ongeveer 28 m voor elke flitser. Dit kost zelf niets.
-func wake_flash() -> void:
-    if flash != null:
-        flash.omni_range = flash.omni_range
-
 # Tijdrit opnieuw: weer overeind.
 func reset() -> void:
     down = false
     fall_t = -1.0
     flash_t = 0.0
-    flash.light_energy = 0.0
+    flash.emission_energy_multiplier = 0.0
     pivot.transform = Transform3D()
 
 # Een andere speler (of een tegenstander van de host) reed hem om: alleen omvallen.
@@ -126,7 +122,7 @@ func knock_remote(dir_world: Vector3) -> bool:
 func _process(delta: float) -> void:
     if flash_t > 0.0:
         flash_t -= delta
-        flash.light_energy = 9.0 if flash_t > 0.0 else 0.0
+        flash.emission_energy_multiplier = 8.0 if flash_t > 0.0 else 0.0
     if fall_t >= 0.0 and fall_t < 1.0:
         fall_t = minf(1.0, fall_t + delta * 4.0)
         # weggeslagen: meteen snel, op het eind afremmend tot plat op de grond (in een kwart
