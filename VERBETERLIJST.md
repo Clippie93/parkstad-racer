@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v2.4.2 (15-12)
+- Geen haperingen meer bij flitsers (vlak ervoor en na het omrijden, op de iPhone 100 tot 200 ms): de flitspaal heeft geen echte lamp meer. Bij een flits licht het flitsvenster op en flitst je scherm kort wit.
+- Daguitdaging gereden op een ander apparaat (zelfde account) telt nu ook hier: startscherm, reeks en record.
+- Spookauto rijdt soepeler (niet meer even stilstaan en vooruitspringen). Geldt voor nieuwe records; oude spookritten blijven zoals ze waren.
+
 ## v2.4.1 (11-12)
 - Geen hapering meer vlak voor een flitser (zo'n 28 m ervoor, bijv. in Landgraaf): het lampje van de flitser wordt nu tijdens het laden klaargezet.
 - Meldingen: de daguitdaging om 8:00 komt niet als je die dag al gereden hebt; de testmelding heet nu Testmelding.
