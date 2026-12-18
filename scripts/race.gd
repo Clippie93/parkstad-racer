@@ -3253,39 +3253,99 @@ func _show_panel(lines: Array, buttons: Array, extra: Control = null) -> void:
 	if extra != null:
 		panel_box.add_child(extra)
 	var first: Button = null
-	# vier of meer knoppen: twee naast elkaar, anders wordt het paneel te hoog voor een telefoon
-	var holder: Container = panel_box
-	if buttons.size() >= 4:
-		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 10)
-		grid.add_theme_constant_override("v_separation", 10)
-		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		panel_box.add_child(grid)
-		holder = grid
-	for b in buttons:
+	# Knoppen altijd in twee kolommen, en Opnieuw en Menu altijd op dezelfde plek: Opnieuw
+	# rechtsboven, Menu daaronder; de rest vult de vakjes links (en daarna de rijen eronder).
+	# Het paneel wordt zo neergezet dat de knoppen steeds op dezelfde hoogte beginnen (zie
+	# _place_panel). Zo zit Opnieuw tijdens de rit (pauze) en na de finish op dezelfde plek.
+	var cells: Array = _button_cells(buttons)
+	var grid := GridContainer.new()
+	grid.columns = 2 if cells.size() > 1 else 1
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel_box.add_child(grid)
+	var made: Array[Control] = []
+	for b in cells:
+		if b == null:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(250, 44)
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			grid.add_child(gap)
+			made.append(gap)
+			continue
 		var btn := Button.new()
 		btn.text = String(b[0])
-		btn.custom_minimum_size = Vector2(320 if holder == panel_box else 250, 44)
+		btn.custom_minimum_size = Vector2(250, 44)
 		btn.add_theme_font_size_override("font_size", 22)
 		btn.pressed.connect(b[1])
 		_panel_button_style(btn)
-		holder.add_child(btn)
-		if first == null:
-			first = btn
-	# alle knoppen in het rooster even breed (de breedste bepaalt), netjes in het midden
-	if holder != panel_box:
-		var w := 0.0
-		for c in holder.get_children():
-			w = maxf(w, (c as Control).get_combined_minimum_size().x)
-		for c in holder.get_children():
-			(c as Control).custom_minimum_size.x = w
+		grid.add_child(btn)
+		made.append(btn)
+		if b == buttons[0]:
+			first = btn   # focus (toetsenbord/controller) blijft op de eerste knop van de lijst
+	# alle vakjes even breed (de breedste knop bepaalt), netjes in het midden
+	var w := 0.0
+	for c in made:
+		w = maxf(w, c.get_combined_minimum_size().x)
+	for c in made:
+		c.custom_minimum_size.x = w
 	panel.visible = true
+	panel.modulate.a = 0.0 if cells.size() > 1 else 1.0
 	panel_box.reset_size()
 	panel.reset_size()
 	panel.call_deferred("reset_size")
+	if cells.size() > 1:
+		_place_panel(grid)
 	if first != null:
 		first.call_deferred("grab_focus")
+
+# Vaste vakjes: [links, rechts] per rij. Opnieuw rechts in rij 1, Menu rechts in rij 2.
+func _button_cells(buttons: Array) -> Array:
+	if buttons.size() <= 1:
+		return buttons.duplicate()
+	var retry: Variant = null
+	var menu: Variant = null
+	var rest: Array = []
+	for b in buttons:
+		var t := String(b[0])
+		if retry == null and t.begins_with("Opnieuw"):
+			retry = b
+		elif menu == null and t == "Menu":
+			menu = b
+		else:
+			rest.append(b)
+	var cells: Array = [null, retry, null, menu]
+	var i := 0
+	for slot in [0, 2]:
+		if i < rest.size():
+			cells[slot] = rest[i]
+			i += 1
+	while i < rest.size():
+		cells.append(rest[i])
+		i += 1
+	if cells.size() % 2 == 1:
+		cells.append(null)
+	# lege rij 2 (geen Menu en niets links): weg
+	if cells[2] == null and cells[3] == null and cells.size() == 4:
+		cells.resize(2)
+	return cells
+
+# Paneel zo neerzetten dat de bovenkant van de knoppen steeds op dezelfde hoogte staat
+# (BUTTONS_Y van de schermhoogte); de tekst erboven groeit omhoog. Past het niet, dan
+# schuift het paneel zo weinig mogelijk terug binnen beeld.
+const BUTTONS_Y := 0.56
+func _place_panel(grid: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(grid) or not grid.is_inside_tree() or not panel.visible:
+		panel.modulate.a = 1.0
+		return
+	panel.reset_size()
+	var parent_rect: Rect2 = (panel.get_parent() as Control).get_global_rect()
+	var gy: float = grid.global_position.y - panel.global_position.y
+	var want: float = parent_rect.size.y * BUTTONS_Y - gy
+	var top: float = clampf(want, 8.0, maxf(8.0, parent_rect.size.y - panel.size.y - 8.0))
+	panel.global_position.y = parent_rect.position.y + top
+	panel.modulate.a = 1.0
 
 func _label(value: String, at: Vector2, font_size: int, color: Color) -> Label:
 	var label := Label.new()
