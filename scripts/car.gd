@@ -431,6 +431,18 @@ const LAMP_BREAK_SPEED := 4.0   # m/s (~15 km/u): harder en de lantaarnpaal knak
 const LAMP_KEEP := 0.7          # zoveel snelheid hou je over als je er een omver rijdt
 const STEP_OUT_MAX := 0.4       # m
 const STEP_OUT_MEMORY := 12     # frames dat de laatste muur onthouden wordt
+# Schampen bij hoge snelheid: eerst kostte een schuine tik tegen de vangrail maar een paar
+# procent (alleen de snelheid de muur in) en draaide de rail de neus mee de bocht in. Vol
+# gas langs de rails was zo sneller dan netjes remmen (finale: 48,0 tegen 50,5 s; nu 49,5
+# tegen 49,7 s voor de voorzichtige computerrit, die nog niet ideaal is). Nu kost
+# elke nieuwe tik een vast stuk snelheid en kost doorschuren per seconde, oplopend van
+# SCRAPE_FAST_MIN tot SCRAPE_FAST_FULL; boven die snelheid stuurt de muur ook niet meer mee.
+const SCRAPE_FAST_MIN := 14.0   # m/s (~50 km/u): daaronder zoals vroeger
+const SCRAPE_FAST_FULL := 28.0  # m/s (~100 km/u): vanaf hier het volle verlies
+const SCRAPE_HIT_LOSS := 0.18   # deel van de snelheid per nieuwe tik
+const SCRAPE_GRIND_LOSS := 0.35 # deel van de snelheid per seconde doorschuren
+const SCRAPE_NEW_FRAMES := 15  # zoveel beeldjes los van de muur: daarna telt een tik als nieuw
+var _wall_free := 999           # beeldjes sinds het laatste muurcontact (schuren flikkert)
 var wall_n := Vector3.ZERO      # normaal en een punt van de muur waar je langs schuurt
 var wall_p := Vector3.ZERO
 var wall_age := 999
@@ -444,6 +456,9 @@ func _resolve_collisions(forward: Vector3) -> void:
     var step_out := 0.0
     var side_wall := false
     var lamp_hit := 0.0
+    var wall_contact := false
+    var speed_in: float = motion.length()
+    var fast: float = clampf((speed_in - SCRAPE_FAST_MIN) / (SCRAPE_FAST_FULL - SCRAPE_FAST_MIN), 0.0, 1.0)
     wall_age += 1
     for i in get_slide_collision_count():
         var hit := get_slide_collision(i)
@@ -561,9 +576,17 @@ func _resolve_collisions(forward: Vector3) -> void:
                 loss = minf(CAR_FRICTION * into, CAR_RUB * get_physics_process_delta_time())
             tang *= maxf(0.0, tl - loss) / tl
         motion = tang + n * nn
-        if not is_car and not turned and head_on < 0.7 and tang.length() > 3.0 and tang.dot(forward) > 0.0:
-            rotate_y(forward.signed_angle_to(tang.normalized(), Vector3.UP) * WALL_ALIGN)
+        if not is_car:
+            wall_contact = true
+        if not is_car and not turned and head_on < 0.7 and tang.length() > 3.0 and tang.dot(forward) > 0.0 and fast < 1.0:
+            rotate_y(forward.signed_angle_to(tang.normalized(), Vector3.UP) * WALL_ALIGN * (1.0 - fast))
             turned = true
+    if wall_contact and fast > 0.0:
+        var keep: float = 1.0 - SCRAPE_GRIND_LOSS * fast * get_physics_process_delta_time()
+        if _wall_free >= SCRAPE_NEW_FRAMES:
+            keep -= SCRAPE_HIT_LOSS * fast
+        motion *= maxf(keep, 0.0)
+    _wall_free = 0 if wall_contact else _wall_free + 1
     if step_out > 0.0:
         global_position += wall_n * step_out
         wall_p += wall_n * step_out
