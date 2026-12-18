@@ -69,12 +69,14 @@ var cam_hood := false
 # omlaag (per standpunt zoveel meter lager kijkpunt), zodat de auto erboven in beeld staat.
 var cam_raise := false
 var cam_raise_drop := 0.0
-const CAMERA_RAISE := {"normal": 1.0, "far": 0.0, "close": 1.6, "hood": 0.0}
+const CAMERA_RAISE := {"normal": 1.0, "far": 0.0, "close": 1.6, "hood": 0.0, "drone": 1.5}
 const CAMERA_PRESETS := {
     "normal": [Vector3(0.0, 4.5, 10.5), Vector3(0.0, 1.2, -9.0), 6.0],
     "far": [Vector3(0.0, 7.0, 15.5), Vector3(0.0, 1.0, -12.0), 5.0],
     "close": [Vector3(0.0, 3.0, 7.0), Vector3(0.0, 1.3, -8.0), 7.0],
     "hood": [Vector3(0.0, 1.45, -1.2), Vector3(0.0, 1.25, -20.0), 0.0],
+    # volgdrone: hoog en schuin achter de auto, draait rustig mee (zie je meer van de stad)
+    "drone": [Vector3(3.5, 11.0, 18.0), Vector3(0.0, 0.3, -16.0), 2.5],
 }
 
 func set_camera_view(v: String) -> void:

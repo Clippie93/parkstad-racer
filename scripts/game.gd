@@ -503,7 +503,7 @@ func apply_controls() -> void:
     Controls.apply(key_bindings())
 
 # Camerastandpunt in de race (Instellingen en pauzemenu).
-const CAMERA_VIEWS := [["normal", "Achter"], ["far", "Achter, hoger en verder"], ["close", "Achter, dichtbij"], ["hood", "Bumper (geen auto in beeld)"]]
+const CAMERA_VIEWS := [["normal", "Achter"], ["far", "Achter, hoger en verder"], ["drone", "Drone (hoog, schuin achter)"], ["close", "Achter, dichtbij"], ["hood", "Bumper (geen auto in beeld)"]]
 
 func camera_view() -> String:
     var v := String(_cfg.get_value("settings", "camera", "normal"))
