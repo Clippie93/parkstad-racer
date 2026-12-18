@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v2.4.4 (18-12)
+- Spel weer kleiner om te downloaden (5,7 MB in plaats van 18 MB): in 2.4.3 zaten per ongeluk promobeelden in de spelbestanden.
+
 ## v2.4.3 (18-12)
 - Nieuw camerastandpunt Drone: hoog en schuin achter de auto, je ziet meer van de stad (C of Y, pauzemenu en instellingen).
 - Knoppen in het pauzemenu en na de finish staan altijd op dezelfde plek: Opnieuw rechtsboven, Menu daaronder, op dezelfde hoogte.
