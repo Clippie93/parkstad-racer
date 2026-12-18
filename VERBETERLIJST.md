@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v2.4.3 (18-12)
+- Nieuw camerastandpunt Drone: hoog en schuin achter de auto, je ziet meer van de stad (C of Y, pauzemenu en instellingen).
+- Knoppen in het pauzemenu en na de finish staan altijd op dezelfde plek: Opnieuw rechtsboven, Menu daaronder, op dezelfde hoogte.
+
 ## v2.4.2 (15-12)
 - Geen haperingen meer bij flitsers (vlak ervoor en na het omrijden, op de iPhone 100 tot 200 ms): de flitspaal heeft geen echte lamp meer. Bij een flits licht het flitsvenster op en flitst je scherm kort wit.
 - Daguitdaging gereden op een ander apparaat (zelfde account) telt nu ook hier: startscherm, reeks en record.
