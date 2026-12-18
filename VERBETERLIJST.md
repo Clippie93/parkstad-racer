@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v2.4.5 (18-12)
+- Schampen langs een vangrail of muur kost bij hoge snelheid flink snelheid, en de muur stuurt de auto dan niet meer de bocht in. Vol gas langs de rails was sneller dan netjes rijden; nu loont netjes rijden weer.
+
 ## v2.4.4 (18-12)
 - Spel weer kleiner om te downloaden (5,7 MB in plaats van 18 MB): in 2.4.3 zaten per ongeluk promobeelden in de spelbestanden.
 
