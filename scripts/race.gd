@@ -3290,12 +3290,13 @@ func _show_panel(lines: Array, buttons: Array, extra: Control = null) -> void:
 	for c in made:
 		c.custom_minimum_size.x = w
 	panel.visible = true
-	panel.modulate.a = 0.0 if cells.size() > 1 else 1.0
+	panel.modulate.a = 0.0
 	panel_box.reset_size()
 	panel.reset_size()
 	panel.call_deferred("reset_size")
-	if cells.size() > 1:
-		_place_panel(grid)
+	# ook panelen met één knop (Doelen, Terug) opnieuw neerzetten: anders bleef de hoogte van
+	# het vorige paneel (pauzemenu) staan en hing een lang paneel onder het scherm uit
+	_place_panel(grid, cells.size() > 1)
 	if first != null:
 		first.call_deferred("grab_focus")
 
@@ -3334,7 +3335,7 @@ func _button_cells(buttons: Array) -> Array:
 # (BUTTONS_Y van de schermhoogte); de tekst erboven groeit omhoog. Past het niet, dan
 # schuift het paneel zo weinig mogelijk terug binnen beeld.
 const BUTTONS_Y := 0.56
-func _place_panel(grid: Control) -> void:
+func _place_panel(grid: Control, fixed_buttons := true) -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(grid) or not grid.is_inside_tree() or not panel.visible:
 		panel.modulate.a = 1.0
@@ -3343,8 +3344,12 @@ func _place_panel(grid: Control) -> void:
 	var parent_rect: Rect2 = (panel.get_parent() as Control).get_global_rect()
 	var gy: float = grid.global_position.y - panel.global_position.y
 	var want: float = parent_rect.size.y * BUTTONS_Y - gy
+	if not fixed_buttons:
+		want = (parent_rect.size.y - panel.size.y) * 0.5
 	var top: float = clampf(want, 8.0, maxf(8.0, parent_rect.size.y - panel.size.y - 8.0))
 	panel.global_position.y = parent_rect.position.y + top
+	# ook horizontaal in het midden (een breder paneel groeide anders alleen naar rechts)
+	panel.global_position.x = parent_rect.position.x + maxf(8.0, (parent_rect.size.x - panel.size.x) * 0.5)
 	panel.modulate.a = 1.0
 
 func _label(value: String, at: Vector2, font_size: int, color: Color) -> Label:
