@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v2.4.6 (19-12)
+- Doelenpaneel staat weer midden op het scherm. Sinds 2.4.3 hing het op de telefoon onder het scherm uit, waardoor Terug achter de thuisbalk viel.
+
 ## v2.4.5 (18-12)
 - Schampen langs een vangrail of muur kost bij hoge snelheid flink snelheid, en de muur stuurt de auto dan niet meer de bocht in. Vol gas langs de rails was sneller dan netjes rijden; nu loont netjes rijden weer.
 
