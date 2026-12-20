@@ -303,6 +303,10 @@ function dailyCycleTwist(date) {
 //   "2026-12-23": { twist: "regen" },
 //   "2026-12-24": { city: "heerlen", car: "gt" },
 const DAILY_OVERRIDES = {
+	// kerst (20-12): drie dagen sneeuw (de 25e had het rooster al). Op de 24e de Rolduc
+	// Classic in Kerkrade in plaats van de Buitenring R: sneeuw met de snelste auto's past niet.
+	"2026-12-24": { car: "rolduc", twist: "sneeuw" },
+	"2026-12-26": { twist: "sneeuw" },
 };
 
 // Vervanging van een dag; een tikfout (onbekende stad, auto of regel) wordt genegeerd.
