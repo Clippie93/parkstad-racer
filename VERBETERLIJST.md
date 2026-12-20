@@ -1,5 +1,12 @@
 # Verbeterlijst gebouwen
 
+## v2.5.0 (20-12)
+- Bezienswaardigheden in de echte volgorde (nagekeken met OpenStreetMap) in Kerkrade, Landgraaf, Simpelveld en Voerendaal. De wegen zelf zijn gelijk gebleven, dus tijden en spookauto's blijven geldig.
+  - Kerkrade: GaiaZOO tussen Rolduc en het stadion, Schacht Nulland vlak na het Discovery Museum.
+  - Landgraaf: Slot Schaesberg als laatste, na Strijthagen en de watertoren van Rimburg.
+  - Simpelveld: Sint-Remigiuskerk vlak voor het station, Huize Loreto op weg naar De Bongard.
+  - Voerendaal: station Klimmen-Ransdaal in het dorp, Kasteel Cortenbach op het laatste stuk.
+
 ## v2.4.6 (19-12)
 - Doelenpaneel staat weer midden op het scherm. Sinds 2.4.3 hing het op de telefoon onder het scherm uit, waardoor Terug achter de thuisbalk viel.
 
