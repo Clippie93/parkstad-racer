@@ -23,6 +23,8 @@ static func build(parent: Control, active: String, on_tab: Callable) -> Array:
 	parent.add_child(bg)
 	if Xmas.active():
 		parent.add_child(_snow())
+	if Xmas.newyear():
+		parent.add_child(load("res://scripts/menu_fireworks.gd").new())
 	var title := _label("PARKSTAD RACER", 44, YELLOW)
 	title.position = Vector2(60, 22)
 	parent.add_child(title)
