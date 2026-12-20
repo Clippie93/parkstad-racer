@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v2.6.1 (20-12)
+- Daguitdaging delen: knop Delen op het eindscherm. Op de telefoon opent het deelmenu met een tekst (datum, stad, auto, regel, je beste tijd van vandaag en je reeks) en een plaatje; op de computer gaat de tekst met de link naar het klembord.
+- Daguitdaging met kerst: sneeuw op 24, 25 en 26 december (op de 24e met de Rolduc Classic in Kerkrade).
+
 ## v2.6.0 (20-12)
 - Kerst! Van 6 december tot en met 6 januari gaat het spel vanzelf in kerstsfeer:
   - lichtsnoeren boven de straat in de bebouwde kom en bij elke checkpointpoort (ook mooi bij avond en nacht)
