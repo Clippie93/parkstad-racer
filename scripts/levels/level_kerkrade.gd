@@ -1,7 +1,9 @@
 extends "res://scripts/levels/level_base.gd"
 # Level 2: Kerkrade. Start op de Nieuwstraat / Neustraße, waar de grens met Duitsland
 # midden over de straat loopt, langs de poort van Abdij Rolduc, dan westwaarts naar de
-# finish bij het Parkstad Limburg Stadion. Het stratenplan is verzonnen en compact.
+# het Parkstad Limburg Stadion. Het stratenplan is verzonnen en compact, maar de volgorde
+# van de bezienswaardigheden volgt de echte ligging (OpenStreetMap, 20-12): GaiaZOO tussen
+# Rolduc en het stadion, Schacht Nulland vlak bij het Discovery Museum.
 # Nieuwstraat naar jouw Street View-foto's (20-11): gewone straat zonder middenberm, lage
 # heggen met bomen langs de stoep, links (Duitse kant) wit gestucte en donkere huizen,
 # de Lidl en de MediaMarkt, rechts (Nederlandse kant) rode bakstenen rijtjeshuizen met
@@ -36,11 +38,11 @@ func build() -> void:
     checkpoints = [
         {"at": Vector3(0, 0, 150), "name": "NIEUWSTRAAT / NEUSTRASSE"},
         {"at": Vector3(-255, 0, 0), "name": "ABDIJ ROLDUC"},
-        {"at": Vector3(-420, 0, -200), "name": "KERKRADE-WEST"},
+        {"at": Vector3(-420, 0, -200), "name": "GAIAZOO"},
         {"at": Vector3(-360, 0, -470), "name": "PARKSTAD LIMBURG STADION"},
-        {"at": Vector3(30, 0, -530), "name": "SCHACHT NULLAND"},
+        {"at": Vector3(30, 0, -530), "name": "KERKRADE-WEST"},
         {"at": Vector3(200, 0, -140), "name": "DISCOVERY MUSEUM"},
-        {"at": Vector3(200, 0, 330), "name": "GAIAZOO"},
+        {"at": Vector3(200, 0, 330), "name": "SCHACHT NULLAND"},
     ]
 
     place(LmRolduc.new(), ROLDUC_POS)
@@ -48,15 +50,14 @@ func build() -> void:
     place(PlsSite.new(), PLS_POS)
     exclusions.append(Rect2(PLS_POS.x - 100, PLS_POS.z - 75, 200, 190))
 
-    # na het stadion oostwaarts: Schacht Nulland, links van de weg (de ventilatortoren
-    # staat aan de achterkant)
-    place_beside(LmNulland.new(), route.closest_s(Vector3(-40, 0, -530)), -1.0, 22.0, Vector2(40, 22))
+    # na Rolduc zuidwaarts, links van de weg: de uitkijktoren van GaiaZOO
+    var gaia: Node3D = place_beside(LmGaia.new(), route.closest_s(Vector3(-420, 0, -170)), -1.0, 30.0, Vector2(32, 36))
+    exclude_local(gaia, Rect2(-100, -48, 66, 90))     # open zicht op de toren
     # terugweg naar het noorden, links van de weg: eerst het Discovery Museum (bij station
-    # Kerkrade-Centrum), verderop de uitkijktoren van GaiaZOO
+    # Kerkrade-Centrum), verderop Schacht Nulland (de ventilatortoren staat aan de achterkant)
     place_beside(LmDiscovery.new(), route.closest_s(Vector3(200, 0, -250)), -1.0, 28.0, Vector2(40, 86))
     exclusions.append(Rect2(188, -420, 90, 86))       # grasveld met de mijnrelikwieën ervoor
-    place_beside(LmGaia.new(), route.closest_s(Vector3(200, 0, 250)), -1.0, 30.0, Vector2(32, 36))
-    exclusions.append(Rect2(188, 150, 90, 66))        # open zicht op de toren
+    place_beside(LmNulland.new(), route.closest_s(Vector3(200, 0, 260)), -1.0, 22.0, Vector2(22, 40))
 
     # Nieuwstraat: eigen bebouwing, geen standaard flatblokken
     exclusions.append(Rect2(-48.0, BORDER_Z1 + 10.0, 32.0, BORDER_Z0 - BORDER_Z1 + 20.0))

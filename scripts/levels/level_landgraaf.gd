@@ -1,7 +1,9 @@
 extends "res://scripts/levels/level_base.gd"
 # Level 3: Landgraaf. Van Schaesberg langs Megaland, het Pinkpop-terrein, met de
-# Wilhelminaberg en SnowWorld steeds in zicht; finish voor de ingang van SnowWorld.
-# Het stratenplan is verzonnen en compact.
+# Wilhelminaberg en SnowWorld steeds in zicht, dan langs Strijthagen en de watertoren van
+# Rimburg en als laatste de ruïne van Slot Schaesberg. Het stratenplan is verzonnen en
+# compact, maar de volgorde van de bezienswaardigheden volgt de echte ligging (OpenStreetMap,
+# 20-12): Slot Schaesberg ligt helemaal in het westen, tegen Heerlen aan.
 const LmSnow = preload("res://scripts/landmarks/landmark_snowworld.gd")
 const LmPinkpop = preload("res://scripts/landmarks/landmark_pinkpop.gd")
 const LmSchaesberg = preload("res://scripts/landmarks/landmark_schaesberg.gd")
@@ -30,9 +32,9 @@ func build() -> void:
         {"at": Vector3(-195, 0, -100), "name": "MEGALAND / PINKPOP"},
         {"at": Vector3(-350, 0, -300), "name": "WILHELMINABERG"},
         {"at": Vector3(-350, 0, -400), "name": "SNOWWORLD"},
-        {"at": Vector3(0, 0, -455), "name": "SLOT SCHAESBERG"},
-        {"at": Vector3(150, 0, -60), "name": "KASTEEL STRIJTHAGEN"},
-        {"at": Vector3(150, 0, 370), "name": "WATERTOREN RIMBURG"},
+        {"at": Vector3(0, 0, -455), "name": "KASTEEL STRIJTHAGEN"},
+        {"at": Vector3(150, 0, -60), "name": "WATERTOREN RIMBURG"},
+        {"at": Vector3(150, 0, 370), "name": "SLOT SCHAESBERG"},
     ]
 
     # Pinkpop-terrein links van de weg, podium met de rug naar het noorden
@@ -45,14 +47,15 @@ func build() -> void:
     for x in range(-50, 51, 6):
         Kit.box(self, "Parking bay", Vector3(SNOW_POS.x + float(x), 0.12, SNOW_POS.z + 52), Vector3(0.15, 0.02, 10), LINE)
 
-    # terugweg: oostwaarts links (zuidkant) de ruïne van Slot Schaesberg in de vijver;
-    # daarna noordwaarts links Kasteel Strijthagen in de gracht en verderop in de velden de
-    # Watertoren Rimburg
-    place_beside(LmSchaesberg.new(), route.closest_s(Vector3(-60, 0, -455)), -1.0, 48.0, Vector2(48, 36))
-    place_beside(LmStrijthagen.new(), route.closest_s(Vector3(150, 0, -150)), -1.0, 50.0, Vector2(46, 46))
-    exclusions.append(Rect2(150, -262, 100, 70))      # open zicht op Strijthagen
-    place_beside(LmRimburg.new(), route.closest_s(Vector3(150, 0, 300)), -1.0, 40.0, Vector2(40, 36))
-    exclusions.append(Rect2(150, 200, 100, 66))       # weiland voor de watertoren
+    # terugweg: oostwaarts links (zuidkant) Kasteel Strijthagen in de gracht; daarna
+    # noordwaarts links in de velden de Watertoren Rimburg en verderop de ruïne van Slot
+    # Schaesberg in de vijver
+    var strijt: Node3D = place_beside(LmStrijthagen.new(), route.closest_s(Vector3(-60, 0, -455)), -1.0, 50.0, Vector2(46, 46))
+    exclude_local(strijt, Rect2(-112, -50, 70, 100))  # open zicht op Strijthagen
+    var rimburg: Node3D = place_beside(LmRimburg.new(), route.closest_s(Vector3(150, 0, -150)), -1.0, 40.0, Vector2(40, 36))
+    exclude_local(rimburg, Rect2(-100, -60, 66, 100)) # weiland voor de watertoren
+    var slot: Node3D = place_beside(LmSchaesberg.new(), route.closest_s(Vector3(150, 0, 300)), -1.0, 48.0, Vector2(36, 48))
+    exclude_local(slot, Rect2(-120, -90, 72, 130))    # open zicht op de vijver en de ruïne
 
     finish_line(3)
     build_road()

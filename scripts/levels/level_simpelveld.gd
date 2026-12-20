@@ -1,7 +1,9 @@
 extends "res://scripts/levels/level_base.gd"
 # Level 5: Simpelveld. Over het heuvelland naast de Miljoenenlijn, in een race tegen de
-# stoomtrein van de ZLSM. Door het dorp langs Huize Loreto, finish bij station Simpelveld,
-# waar de trein ook naartoe rijdt. Het stratenplan is verzonnen en compact.
+# stoomtrein van de ZLSM. Door het dorp langs de Sint-Remigiuskerk naar station Simpelveld,
+# waar de trein ook naartoe rijdt. Het stratenplan is verzonnen en compact, maar de volgorde
+# van de bezienswaardigheden volgt de echte ligging (OpenStreetMap, 20-12): de kerk ligt
+# vlak bij het station, Huize Loreto aan de oostkant op weg naar De Bongard.
 const LmStation = preload("res://scripts/landmarks/landmark_station_simpelveld.gd")
 const LmLoreto = preload("res://scripts/landmarks/landmark_loreto.gd")
 const SteamTrain = preload("res://scripts/landmarks/steam_train.gd")
@@ -16,11 +18,12 @@ const TRACK_Z1 := -460.0
 const LOOP_R := 60.0            # bochten van de spoorlus; het westspoor ligt op TRACK_X - 2 * LOOP_R
 const STATION_Z := -330.0
 const VILLAGE_Z := 330.0        # ten noorden hiervan: velden en heuvels
-const LORETO_POS := Vector3(140, 0, 60)
 const TEAPOT_POS := Vector3(19.0, 0, -262.0)   # Stationsstraat, rechts vlak voor het station
-# terugweg (x = 260, naar het noorden): eerst de Sint-Remigiuskerk links in het dorp, dan
-# buiten het dorp Kasteel De Bongard rechts in de wei
-const REMIGIUS_Z := -300.0
+# heenweg (x = 110, door het dorp): de Sint-Remigiuskerk rechts. Terugweg (x = 260, naar
+# het noorden): eerst Huize Loreto links in het dorp, dan buiten het dorp Kasteel De Bongard
+# rechts in de wei
+const REMIGIUS_ROAD := Vector3(110, 0, 60)
+const LORETO_Z := -300.0
 const BONGARD_Z := 300.0
 # monumentale carréboerderij (van jouw oudtante), vlak voor de bebouwde kom en vlak voor
 # start/finish: op het laatste stuk (z = 760, naar het westen), links van de weg
@@ -43,9 +46,9 @@ func build() -> void:
     ], [60.0, 60.0, 60.0, 60.0, 60.0, 80.0, 80.0, 60.0], true)
     checkpoints = [
         {"at": Vector3(0, 0, 480), "name": "MILJOENENLIJN"},
-        {"at": Vector3(110, 0, 40), "name": "HUIZE LORETO"},
+        {"at": Vector3(110, 0, 40), "name": "SINT-REMIGIUSKERK"},
         {"at": Vector3(0, 0, STATION_Z), "name": "STATION SIMPELVELD"},
-        {"at": Vector3(260, 0, REMIGIUS_Z), "name": "SINT-REMIGIUSKERK"},
+        {"at": Vector3(260, 0, LORETO_Z), "name": "HUIZE LORETO"},
         {"at": Vector3(260, 0, BONGARD_Z), "name": "KASTEEL DE BONGARD"},
         {"at": FARM_ROAD, "name": "CARREBOERDERIJ"},
     ]
@@ -59,11 +62,11 @@ func build() -> void:
     exclusions.append(Rect2(TRACK_X - 10, STATION_Z - 70, 40, 140))
     place(TeapotHouse.new(), TEAPOT_POS, -90.0)
     exclusions.append(Rect2(TEAPOT_POS.x - 7, TEAPOT_POS.z - 16, 20, 28))
-    place(LmLoreto.new(), LORETO_POS, -90.0)
-    exclusions.append(Rect2(LORETO_POS.x - 30, LORETO_POS.z - 42, 82, 84))
     # Sint-Remigiuskerk: toren naar de weg, de kerk loopt van de weg af
-    var kerk: Node3D = place_beside(LmRemigius.new(), route.closest_s(Vector3(260, 0, REMIGIUS_Z)), -1.0, 15.0, Vector2(1, 1))
+    var kerk: Node3D = place_beside(LmRemigius.new(), route.closest_s(REMIGIUS_ROAD), 1.0, 15.0, Vector2(1, 1))
     exclude_local(kerk, Rect2(-16, -52, 32, 57))
+    var loreto: Node3D = place_beside(LmLoreto.new(), route.closest_s(Vector3(260, 0, LORETO_Z - 20.0)), -1.0, 30.0, Vector2(1, 1))
+    exclude_local(loreto, Rect2(-42, -52, 84, 82))
     var bongard: Node3D = place_beside(LmBongard.new(), route.closest_s(Vector3(260, 0, BONGARD_Z)), 1.0, 33.0, Vector2(1, 1))
     exclude_local(bongard, Rect2(-28, -24, 56, 45))
     var farm: Node3D = place_beside(LmFarm.new(), route.closest_s(FARM_ROAD), 1.0, 17.0, Vector2(1, 1))
