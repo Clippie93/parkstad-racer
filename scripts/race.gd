@@ -2113,10 +2113,18 @@ func _finish_daily() -> void:
 	var streak: int = Game.daily_streak_all(date)
 	if streak >= 2:
 		lines.append(["%d dagen op rij gereden!" % streak, 18, Color("f3df68")])
-	_show_panel(lines, [["Opnieuw", _retry], ["Ranglijst", func():
+	_show_panel(lines, [["Opnieuw", _retry], ["Delen", func(): pass], ["Ranglijst", func():
 		Game.board_daily = true
 		Game.menu_tab = "board"
 		Game.go_menu()], ["Menu", Game.go_menu]])
+	# delen: je beste tijd van vandaag (deze rit of een eerdere), met stad, auto, regel en reeks
+	var best_ms: int = roundi(elapsed * 1000.0) if record or old.is_empty() else int(old[0])
+	for b in panel_box.find_children("*", "Button", true, false):
+		if (b as Button).text == "Delen":
+			var sh := Share.new()
+			add_child(sh)
+			sh.setup_daily(b, {"date": date, "city": String(daily["city"]), "car": String(daily["car"]),
+				"twist": twist, "ms": best_ms, "streak": streak})
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loading:

@@ -1,6 +1,8 @@
 extends Node
 # Deelkaartje: "Versla mijn tijd!" met een plaatje (stad, tijdrit, tijd) en een link die in het
 # spel een uitdaging opent (zie Game.challenge). Hangt aan een knop van het spel.
+# Ook voor de uitdaging van de dag (setup_daily): je beste tijd van vandaag met stad, auto en
+# regel, je reeks, en een link naar het spel (de uitdaging van de dag is voor iedereen dezelfde).
 #
 # Web: over die knop ligt een onzichtbare knop van de browser zelf. Alleen bij een echte tik
 # mag de browser het deelmenu openen (iPhone: WhatsApp, Berichten...); een tik die eerst door
@@ -8,6 +10,8 @@ extends Node
 # klembord. Buiten de browser: tekst en link naar het klembord.
 
 signal done(message: String)
+
+const Catalog = preload("res://scripts/cars_catalog.gd")
 
 const SITE := "https://cliffwings.nl/parkstad-racer/"
 const CARD := Vector2i(1200, 630)
@@ -121,12 +125,66 @@ func setup(btn: Button, id: String) -> void:
 	if _web:
 		JavaScriptBridge.eval("window.parkstadShare.set(%s, %s, %s)" % [JSON.stringify(_png), JSON.stringify(text), JSON.stringify(query)], true)
 
+const MONTHS := ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+
+# "2026-12-20" -> "20 december"
+static func nice_date(date: String) -> String:
+	var p := date.split("-")
+	if p.size() != 3:
+		return date
+	return "%d %s" % [int(p[2]), MONTHS[clampi(int(p[1]) - 1, 0, 11)]]
+
+# Tekst voor de uitdaging van de dag (ook los te gebruiken, bijv. in tests).
+static func daily_text(d: Dictionary) -> String:
+	var city := String(d["city"])
+	for lv in Game.LEVELS:
+		if String(lv["id"]) == city:
+			city = String(lv["name"])
+	var car := String(Catalog.car(String(d["car"]))["name"])
+	var rule := String(Game.DAILY_TWISTS.get(String(d["twist"]), [""])[0])
+	var lines := ["Uitdaging van de dag in Parkstad Racer (%s)" % nice_date(String(d["date"])),
+		"%s met de %s: %s" % [city, car, rule.to_lower()],
+		"Mijn tijd: %s" % Game.format_time(float(d["ms"]) / 1000.0)]
+	if int(d.get("streak", 0)) >= 2:
+		lines.append("%d dagen op rij gereden" % int(d["streak"]))
+	lines.append("Rijd jij sneller?")
+	return "\n".join(lines)
+
+# Delen van de uitdaging van de dag: d = {date, city, car, twist, ms, streak}. Geen deelcode
+# nodig (iedereen rijdt vandaag dezelfde), dus de knop werkt meteen.
+func setup_daily(btn: Button, d: Dictionary) -> void:
+	button = btn
+	if btn != null and not btn.pressed.is_connected(_pressed):
+		btn.pressed.connect(_pressed)
+	_gen += 1
+	var gen := _gen
+	text = daily_text(d)
+	query = ""
+	if _web:
+		JavaScriptBridge.eval(SHARE_JS, true)
+		JavaScriptBridge.eval("window.parkstadShare.set('', %s, %s)" % [JSON.stringify(text), JSON.stringify(query)], true)
+	var rule := String(Game.DAILY_TWISTS.get(String(d["twist"]), [""])[0])
+	var city := String(d["city"])
+	for lv in Game.LEVELS:
+		if String(lv["id"]) == city:
+			city = String(lv["name"])
+	var foot := String(Catalog.car(String(d["car"]))["name"])
+	if int(d.get("streak", 0)) >= 2:
+		foot += "   ·   %d dagen op rij" % int(d["streak"])
+	var img: Image = await _card("UITDAGING VAN DE DAG  ·  " + nice_date(String(d["date"])).to_upper(),
+		"%s  ·  %s" % [city.to_upper(), rule.to_upper()], float(d["ms"]) / 1000.0, "Rijd jij sneller?", foot)
+	if gen != _gen or img == null:
+		return
+	_png = Marshalls.raw_to_base64(img.save_png_to_buffer())
+	if _web:
+		JavaScriptBridge.eval("window.parkstadShare.set(%s, %s, %s)" % [JSON.stringify(_png), JSON.stringify(text), JSON.stringify(query)], true)
+
 # Zonder browser (of als de knop van de browser er niet ligt): naar het klembord.
 func _pressed() -> void:
 	if _web and _placed.begins_with("1"):
 		return                    # de browser handelt de tik af
 	DisplayServer.clipboard_set(text + "\n" + SITE + query)
-	_say("Gekopieerd!", "Uitdaging gekopieerd: plak hem in een berichtje")
+	_say("Gekopieerd!", "Gekopieerd: plak het in een berichtje")
 
 func _process(_delta: float) -> void:
 	if not _web:
@@ -147,9 +205,9 @@ func _process(_delta: float) -> void:
 		JavaScriptBridge.eval("window.parkstadShare.result = ''", true)
 		match String(r):
 			"copied":
-				_say("Gekopieerd!", "Uitdaging gekopieerd: plak hem in een berichtje")
+				_say("Gekopieerd!", "Gekopieerd: plak het in een berichtje")
 			"shared":
-				_say("Verstuurd!", "Uitdaging verstuurd!")
+				_say("Verstuurd!", "Verstuurd!")
 			"fail":
 				_say("Lukte niet", "Delen lukte niet")
 
@@ -172,6 +230,10 @@ func _exit_tree() -> void:
 
 # Het plaatje: 1200 x 630 (zo laten WhatsApp en co. het netjes zien).
 func card(city: String, time: float, who: String, num: int) -> Image:
+	return await _card("TIJDRIT  ·  " + city.to_upper(), "", time, "Versla mijn tijd!", ("#%d  %s" % [num, who]).strip_edges())
+
+# Kaartje: kop (onder de titel), eventueel een tweede regel, grote tijd, oproep en voetregel.
+func _card(head: String, sub: String, time: float, call: String, foot: String) -> Image:
 	var vp := SubViewport.new()
 	vp.size = CARD
 	vp.transparent_bg = false
@@ -199,10 +261,14 @@ func card(city: String, time: float, who: String, num: int) -> Image:
 	bar.size = Vector2(CARD.x - 4 * sq, 12)
 	root.add_child(bar)
 	_text(root, "PARKSTAD RACER", 46, Color("f3df68"), Vector2(70, 52))
-	_text(root, "TIJDRIT  ·  " + city.to_upper(), 40, Color("cfd3d6"), Vector2(70, 150))
-	_text(root, Game.format_time(time), 150, Color.WHITE, Vector2(62, 205))
-	_text(root, "Versla mijn tijd!", 64, Color("7be07b"), Vector2(70, 400))
-	_text(root, ("#%d  %s" % [num, who]).strip_edges(), 32, Color("cfd3d6"), Vector2(70, 520))
+	if sub == "":
+		_text(root, head, 40, Color("cfd3d6"), Vector2(70, 150))
+	else:
+		_text(root, head, 34, Color("cfd3d6"), Vector2(70, 130))
+		_text(root, sub, 34, Color("f3df68"), Vector2(70, 178))
+	_text(root, Game.format_time(time), 150, Color.WHITE, Vector2(62, 215))
+	_text(root, call, 64, Color("7be07b"), Vector2(70, 410))
+	_text(root, foot, 32, Color("cfd3d6"), Vector2(70, 520))
 	_text(root, "cliffwings.nl/parkstad-racer", 26, Color("8d96a0"), Vector2(70, 566))
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
