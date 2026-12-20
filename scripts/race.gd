@@ -6,6 +6,7 @@ extends Node3D
 const ScreenFit = preload("res://scripts/screen_fit.gd")
 const Kit = preload("res://scripts/build_kit.gd")
 const Xmas = preload("res://scripts/xmas.gd")
+const Fireworks = preload("res://scripts/fireworks.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const MotoRider = preload("res://scripts/moto_rider.gd")
 const Share = preload("res://scripts/share.gd")
@@ -228,6 +229,11 @@ func _ready() -> void:
 	_checkpoints()
 	if Xmas.active():
 		Xmas.decorate(level, cp_s)
+	if Xmas.newyear():
+		var fw := Fireworks.new()
+		fw.name = "Vuurwerk"
+		world.add_child(fw)
+		fw.setup(self)
 	if level.has_method("solid_trees"):
 		level.solid_trees()
 	if level.get("lamps") != null:
@@ -641,6 +647,18 @@ func _prewarm() -> void:
 		var sm: CPUParticles3D = car.smoke_sample()
 		sm.scale = Vector3.ONE * 0.001
 		hold.add_child(sm)
+	# oud en nieuw: de vonkjes van het vuurwerk (en de knal)
+	if Xmas.newyear():
+		var fws: CPUParticles3D = Fireworks.sample(twist in ["avond", "nacht"])
+		fws.scale = Vector3.ONE * 0.001
+		hold.add_child(fws)
+		var fwp := AudioStreamPlayer.new()
+		fwp.stream = Sfx.get_stream("vuurwerk")
+		fwp.volume_db = -80.0
+		fwp.bus = "SFX"
+		add_child(fwp)
+		fwp.play()
+		nodes.append(fwp)
 	# 's nachts: ook een spotlamp (zoals de koplampen), anders zet de browser die pas onderweg klaar
 	if twist == "nacht":
 		var spot := SpotLight3D.new()

@@ -49,6 +49,7 @@ static func _make(sound: String) -> AudioStreamWAV:
 		"siren": return _make_siren()
 		"radio_open": return _make_radio_open()
 		"radio_close": return _make_radio_close()
+		"vuurwerk": return _make_firework()
 	return _make_click()
 
 # ---------------------------------------------------------------- bouwstenen
@@ -170,6 +171,30 @@ static func _make_bump() -> AudioStreamWAV:
 		peak = maxf(peak, absf(v))
 	for i in b.size():
 		b[i] *= 0.8 / peak
+	return _wav(b)
+
+# Vuurwerk (oud en nieuw, fireworks.gd): een doffe knal en daarna geknetter.
+static func _make_firework() -> AudioStreamWAV:
+	var b := _buf(1.6)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2027
+	var y := 0.0
+	for i in int(0.35 * RATE):
+		var t: float = float(i) / RATE
+		y += (rng.randf_range(-1.0, 1.0) - y) * 0.08       # dof: alleen de lage tonen
+		b[i] += (y * 3.0 + sin(TAU * 55.0 * t) * 0.5) * exp(-11.0 * t)
+	for k in 70:
+		var at: float = 0.25 + rng.randf() * 1.15
+		var i0: int = int(at * RATE)
+		var amp: float = 0.25 * (1.0 - (at - 0.25) / 1.3)
+		for j in int(0.012 * RATE):
+			if i0 + j < b.size():
+				b[i0 + j] += rng.randf_range(-1.0, 1.0) * amp * exp(-float(j) / (0.003 * RATE))
+	var peak := 0.001
+	for v in b:
+		peak = maxf(peak, absf(v))
+	for i in b.size():
+		b[i] *= 0.85 / peak
 	return _wav(b)
 
 static func _make_crash() -> AudioStreamWAV:

@@ -30,7 +30,7 @@ static func build(parent: Control, active: String, on_tab: Callable) -> Array:
 	ver.position = Vector2(60 + title.get_combined_minimum_size().x + 12.0, 46)
 	parent.add_child(ver)
 	if Xmas.active():
-		var fest := _label("Fijne feestdagen!", 18, Color("ff6b6b"))
+		var fest := _label(Xmas.greeting(), 18, Color("ff6b6b"))
 		fest.position = Vector2(ver.position.x + ver.get_combined_minimum_size().x + 18.0, 44)
 		parent.add_child(fest)
 	var cash := _label(Game.format_money(Game.money()), 30, Color("7be07b"))

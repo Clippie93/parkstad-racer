@@ -20,9 +20,26 @@ const BULB_STEP := 1.25         # m tussen de lampjes
 static func active() -> bool:
 	var o := OS.get_environment("PARKSTAD_HOLIDAY")   # alleen voor tests: "kerst" of "geen"
 	if o != "":
-		return o == "kerst"
+		return o == "kerst" or o == "oudnieuw"
 	var d: Dictionary = Time.get_date_dict_from_system()
 	return (int(d["month"]) == 12 and int(d["day"]) >= 6) or (int(d["month"]) == 1 and int(d["day"]) <= 6)
+
+# Oud en nieuw (31 december en 1 januari): vuurwerk tijdens het rijden (fireworks.gd) en
+# een andere groet in het menu. Test met PARKSTAD_HOLIDAY=oudnieuw.
+static func newyear() -> bool:
+	var o := OS.get_environment("PARKSTAD_HOLIDAY")
+	if o != "":
+		return o == "oudnieuw"
+	var d: Dictionary = Time.get_date_dict_from_system()
+	return (int(d["month"]) == 12 and int(d["day"]) == 31) or (int(d["month"]) == 1 and int(d["day"]) == 1)
+
+static func greeting() -> String:
+	if newyear():
+		var d: Dictionary = Time.get_date_dict_from_system()
+		if OS.get_environment("PARKSTAD_HOLIDAY") == "" and int(d["month"]) == 12:
+			return "Fijne jaarwisseling!"
+		return "Gelukkig nieuwjaar!"
+	return "Fijne feestdagen!"
 
 # Versiering in het level (na de checkpoints, vóór het samenvoegen en de botsvormen van
 # de bomen). cp_s: afstanden van de checkpointpoorten langs de route.
