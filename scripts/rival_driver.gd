@@ -245,18 +245,29 @@ func _traffic_limit(v: float) -> float:
         lane_target = float(lanes[0])
     return limit
 
+# Plek van p ten opzichte van strook l, langs de weg gemeten: [vooruit, opzij]. Eerst
+# langs de raaklijn, dan op dat stuk weg opnieuw (twee keer), zodat een tegenligger verderop
+# in een bocht ook in de strook staat. Eerst keken ze recht vooruit: in bochten zagen ze een
+# tegenligger dan te laat en botsten ze frontaal.
+func _road_rel(p: Vector3, l: float) -> Vector2:
+    var ahead: float = (p - route.pos_at(s)).dot(route.dir_at(s))
+    for k in 2:
+        var at: float = s + ahead
+        var c: Vector3 = route.pos_at(at) + route.right_at(at) * l
+        ahead += (p - c).dot(route.dir_at(at))
+    var at2: float = s + ahead
+    var side: float = (p - route.pos_at(at2)).dot(route.right_at(at2)) - l
+    return Vector2(ahead, side)
+
 # Komt er in strook l binnen de inhaalafstand een tegenligger aan?
 func _oncoming_in(l: float, v: float) -> bool:
-    var center: Vector3 = route.pos_at(s) + route.right_at(s) * l
-    var fwd: Vector3 = route.dir_at(s)
-    var right: Vector3 = route.right_at(s)
     for o in race.obstacles():
         if o == car or _aside(o) or not (o.has_method("setup") and o.get("oncoming") == true):
             continue
-        var rel: Vector3 = o.global_position - center
-        if absf(rel.dot(right)) > 2.6:
+        var rr: Vector2 = _road_rel(o.global_position, l)
+        if absf(rr.y) > 2.6:
             continue
-        var ahead: float = rel.dot(fwd)
+        var ahead: float = rr.x
         if ahead > -5.0 and ahead < ONCOMING_GAP * 0.6 + v * ONCOMING_T:
             return true
     return false
@@ -278,16 +289,12 @@ func _lane_clear(l: float, v: float) -> bool:
     # linkerstrook op een gewone weg = tegenrijbaan: alleen waar inhalen mag
     if l < 0.0 and not race.level.can_overtake(s):
         return false
-    var center: Vector3 = route.pos_at(s) + route.right_at(s) * l
-    var fwd: Vector3 = route.dir_at(s)
-    var right: Vector3 = route.right_at(s)
     for o in race.obstacles():
         if o == car or _aside(o):
             continue
-        var rel: Vector3 = o.global_position - center
-        var ahead: float = rel.dot(fwd)
-        var side: float = rel.dot(right)
-        if absf(side) > 2.6:
+        var rr: Vector2 = _road_rel(o.global_position, l)
+        var ahead: float = rr.x
+        if absf(rr.y) > 2.6:
             continue
         # tegenliggers op de inhaalstrook: ruim vooruit kijken
         var oncoming: bool = o.has_method("setup") and o.get("oncoming") == true
@@ -301,16 +308,13 @@ func _lane_clear(l: float, v: float) -> bool:
 func _lane_speed(l: float, v: float) -> float:
     if l < 0.0 and not race.level.can_overtake(s):
         return -1.0
-    var center: Vector3 = route.pos_at(s) + route.right_at(s) * l
-    var fwd: Vector3 = route.dir_at(s)
-    var right: Vector3 = route.right_at(s)
     var best: float = 99.0
     for o in race.obstacles():
         if o == car or _aside(o):
             continue
-        var rel: Vector3 = o.global_position - center
-        var ahead: float = rel.dot(fwd)
-        if absf(rel.dot(right)) > 2.6:
+        var rr: Vector2 = _road_rel(o.global_position, l)
+        var ahead: float = rr.x
+        if absf(rr.y) > 2.6:
             continue
         var oncoming: bool = o.has_method("setup") and o.get("oncoming") == true
         if oncoming:
