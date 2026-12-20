@@ -1,5 +1,13 @@
 # Verbeterlijst gebouwen
 
+## v2.6.0 (20-12)
+- Kerst! Van 6 december tot en met 6 januari gaat het spel vanzelf in kerstsfeer:
+  - lichtsnoeren boven de straat in de bebouwde kom en bij elke checkpointpoort (ook mooi bij avond en nacht)
+  - kerstbomen met ballen en een ster bij elke checkpoint, een grote boom bij de finish
+  - een kerstmuts op elke racer
+  - sneeuw en "Fijne feestdagen!" in het menu, en Jingle Bells als menumuziek
+- Kost op de telefoon weinig extra (2-5% meer tekenwerk).
+
 ## v2.5.0 (20-12)
 - Bezienswaardigheden in de echte volgorde (nagekeken met OpenStreetMap) in Kerkrade, Landgraaf, Simpelveld en Voerendaal. De wegen zelf zijn gelijk gebleven, dus tijden en spookauto's blijven geldig.
   - Kerkrade: GaiaZOO tussen Rolduc en het stadion, Schacht Nulland vlak na het Discovery Museum.
@@ -301,7 +309,7 @@ Uit jouw eigen testritten.
 
 ## Later: daguitdaging uitbreiden (jouw ideeën, 9-12)
 - **Omgekeerd rijden:** de route andersom. Meer werk: start, finish, checkpoints en bordjes staan in één richting.
-- **Thema's op feestdagen:** kerst, Sinterklaas, Pasen, Halloween enzovoort: versiering langs de route (bijv. kerstbomen en lichtjes, pompoenen), passende muziek, en de daguitdaging die dag in thema (kerst met sneeuw).
+- **Thema's op feestdagen:** ~~kerst~~ (gebouwd in v2.6.0; nog open: sneeuw in de daguitdaging met kerst, via de server), Sinterklaas, Pasen, Halloween enzovoort: versiering langs de route (bijv. kerstbomen en lichtjes, pompoenen), passende muziek, en de daguitdaging die dag in thema (kerst met sneeuw).
 - **Door rood** als regel laten we weg: te willekeurig (of het licht rood is, hangt van het moment af).
 - **Avond met lantaarnpalen die branden** en koplampen: nu is avond alleen een ondergaande zon.
 
