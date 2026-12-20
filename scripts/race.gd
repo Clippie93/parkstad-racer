@@ -5,6 +5,7 @@ extends Node3D
 # klok of geld. De HUD toont de eerstvolgende bezienswaardigheid.
 const ScreenFit = preload("res://scripts/screen_fit.gd")
 const Kit = preload("res://scripts/build_kit.gd")
+const Xmas = preload("res://scripts/xmas.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const MotoRider = preload("res://scripts/moto_rider.gd")
 const Share = preload("res://scripts/share.gd")
@@ -225,6 +226,8 @@ func _ready() -> void:
 	_ev_mark("wacht2")
 	_car()
 	_checkpoints()
+	if Xmas.active():
+		Xmas.decorate(level, cp_s)
 	if level.has_method("solid_trees"):
 		level.solid_trees()
 	if level.get("lamps") != null:

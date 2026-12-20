@@ -9,6 +9,7 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 const RACE_SCENE := "res://scenes/race.tscn"
 const GARAGE_SCENE := "res://scenes/garage.tscn"
 const Catalog = preload("res://scripts/cars_catalog.gd")
+const Xmas = preload("res://scripts/xmas.gd")
 
 # Eén level per gemeente, met de Buitenring als finale. Levels zonder script zijn nog niet gebouwd.
 const LEVELS := [
@@ -402,6 +403,7 @@ func _set_tab_icon() -> void:
 const AUDIO_BUSES := {"Master": "Hoofdvolume", "Music": "Muziek", "SFX": "Effecten", "Motor": "Motor en banden"}
 const AUDIO_DEFAULTS := {"Master": 1.0, "Music": 0.6, "SFX": 0.8, "Motor": 0.6}
 const MENU_MUSIC := "res://assets/menu_music.wav"
+const XMAS_MUSIC := "res://assets/xmas_music.wav"   # Jingle Bells, zie tools/xmas_music.py en xmas.gd
 var music: AudioStreamPlayer
 
 func _setup_audio() -> void:
@@ -415,7 +417,7 @@ func _setup_audio() -> void:
     music = AudioStreamPlayer.new()
     music.bus = "Music"
     music.process_mode = Node.PROCESS_MODE_ALWAYS
-    music.stream = load(MENU_MUSIC)   # loopt via de importinstelling (edit/loop_mode)
+    music.stream = load(XMAS_MUSIC if Xmas.active() else MENU_MUSIC)   # loopt via de importinstelling (edit/loop_mode)
     add_child(music)
 
 func volume(bus: String) -> float:

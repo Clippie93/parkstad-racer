@@ -2,6 +2,7 @@ extends RefCounted
 # Gedeelde kop van het menu en de garage: titel, geld en een rij tabbladen.
 # Alle tabs horen bij het menu, behalve "garage": dat is een eigen scène.
 const Sfx = preload("res://scripts/sfx.gd")
+const Xmas = preload("res://scripts/xmas.gd")
 
 const TABS := [["race", "Racen"], ["board", "Ranglijst"], ["together", "Multiplayer"], ["garage", "Garage"], ["profile", "Profiel"], ["help", "Uitleg"], ["settings", "Instellingen"]]
 const BAR_Y := 92.0
@@ -20,12 +21,18 @@ static func build(parent: Control, active: String, on_tab: Callable) -> Array:
 	for side in [SIDE_RIGHT, SIDE_BOTTOM]:
 		bg.set_offset(side, 3000.0)
 	parent.add_child(bg)
+	if Xmas.active():
+		parent.add_child(_snow())
 	var title := _label("PARKSTAD RACER", 44, YELLOW)
 	title.position = Vector2(60, 22)
 	parent.add_child(title)
 	var ver := _label("v" + Game.version(), 16, Color("8d96a0"))
 	ver.position = Vector2(60 + title.get_combined_minimum_size().x + 12.0, 46)
 	parent.add_child(ver)
+	if Xmas.active():
+		var fest := _label("Fijne feestdagen!", 18, Color("ff6b6b"))
+		fest.position = Vector2(ver.position.x + ver.get_combined_minimum_size().x + 18.0, 44)
+		parent.add_child(fest)
 	var cash := _label(Game.format_money(Game.money()), 30, Color("7be07b"))
 	cash.name = "Cash"
 	cash.position = Vector2(860, 30)
@@ -113,3 +120,34 @@ static func _label(text: String, size: int, color: Color) -> Label:
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+# Kerst: zachte sneeuwvlokjes die achter het menu naar beneden dwarrelen (zie xmas.gd).
+static func _snow() -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.name = "Snow"
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.95))
+	g.set_color(1, Color(1, 1, 1, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 16
+	tex.height = 16
+	p.texture = tex
+	p.amount = 80
+	p.lifetime = 22.0
+	p.preprocess = 22.0
+	p.position = Vector2(640, -20)
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(900, 10)
+	p.direction = Vector2(0, 1)
+	p.spread = 15.0
+	p.gravity = Vector2(4, 6)
+	p.initial_velocity_min = 22.0
+	p.initial_velocity_max = 40.0
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 0.9
+	p.color = Color(1, 1, 1, 0.55)
+	return p

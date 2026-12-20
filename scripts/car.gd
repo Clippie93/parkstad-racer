@@ -1,6 +1,7 @@
 extends CharacterBody3D
 class_name ArcadeCar
 const CarLook = preload("res://scripts/car_look.gd")
+const Xmas = preload("res://scripts/xmas.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const NetGhostCar = preload("res://scripts/net_ghost_car.gd")
 const SfxNote = preload("res://scripts/sfx.gd")
@@ -734,6 +735,10 @@ func _make_visuals() -> void:
     collider.position.y = 0.6
     add_child(collider)
     CarLook.build(self, body_color, stripe_color, car_style, race_number)
+    if Xmas.active():
+        # kerstmuts midden op het dak (het dak = de twee bovenste punten van de cabine)
+        var cab: Array = CarLook.STYLES.get(car_style, CarLook.STYLES["hatch"])["cabin"]
+        Xmas.hat(self, Vector3(0, minf(cab[1].y, cab[2].y), (cab[1].x + cab[2].x) * 0.5))
     # alle onderdelen van de auto in één knooppunt dat met de helling meekantelt (het
     # botsblok blijft rechtop: zo blijft het rijden en botsen hetzelfde)
     tilt = Node3D.new()
