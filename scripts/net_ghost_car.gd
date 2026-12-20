@@ -22,6 +22,8 @@ var _have_last := false
 var _apart := Vector3.ZERO       # zo ver moet het beeld opzij om niet in jouw auto te zitten
 var _apart_frame := -10
 var _shown_apart := Vector3.ZERO
+var car_style := "hatch"
+var smoke: Array = []             # bandenrook, pas gemaakt bij de eerste slip
 
 func _init() -> void:
 	sync_to_physics = false
@@ -107,6 +109,25 @@ func jumped() -> void:
 	_solid_from = Time.get_ticks_msec() + 1000
 	_have_last = false
 	shown_vel = Vector3.ZERO
+
+# Bandenrook: deze auto rijdt niet echt op dit scherm, dus rekenen we het slippen uit
+# de doorgestuurde snelheid en draaiing (net_ghosts.gd _place): hoe hard hij dwars schuift.
+# Zelfde drempel als car.gd; net als de tegenstanders alleen dichtbij de camera.
+func set_slide(vel: Vector3, yaw: float) -> void:
+	var flat := Vector3(vel.x, 0.0, vel.z)
+	var right := Basis(Vector3.UP, yaw).x
+	var sk: float = clampf((absf(flat.dot(right)) - 2.5) / 6.0, 0.0, 1.0)
+	var on: bool = visible and sk > 0.35 and flat.length() > 5.0
+	if on:
+		var cam := get_viewport().get_camera_3d()
+		on = cam != null and cam.global_position.distance_squared_to(global_position) < 3600.0
+	if smoke.is_empty():
+		if not on:
+			return
+		smoke = load("res://scripts/car.gd").make_smoke(self, car_style, 6)
+	for p in smoke:
+		if p.emitting != on:
+			p.emitting = on
 
 func set_solid(on: bool) -> void:
 	solid = on and visible and Time.get_ticks_msec() >= _solid_from

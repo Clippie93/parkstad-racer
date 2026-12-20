@@ -777,49 +777,56 @@ func _smoke(on: bool) -> void:
     if smoke.is_empty():
         if not on:
             return
-        var st: Dictionary = CarLook.STYLES.get(car_style, CarLook.STYLES["hatch"])
-        var rz: float = float(st["wheel_z"][1])
-        var mat := ShaderMaterial.new()
-        mat.shader = load("res://scripts/tyre_smoke.gdshader")
-        var quad := QuadMesh.new()
-        quad.size = Vector2(1.6, 1.6)
-        quad.material = mat
-        var ramp := Gradient.new()
-        ramp.set_color(0, Color(1, 1, 1, 0.5))
-        ramp.set_color(1, Color(1, 1, 1, 0.0))
-        ramp.add_point(0.55, Color(1, 1, 1, 0.18))
-        var grow := Curve.new()
-        grow.add_point(Vector2(0, 0.5))
-        grow.add_point(Vector2(1, 2.4))
-        for x in [-0.84, 0.84]:
-            var p := CPUParticles3D.new()
-            p.name = "Tyre smoke"
-            p.mesh = quad
-            p.amount = 6 if ai else (10 if Game.low_graphics() else 18)
-            p.lifetime = 0.85
-            p.local_coords = false
-            p.emitting = false
-            p.position = Vector3(x, 0.5, rz + 0.25)
-            # rook werpt geen schaduw (anders donkere halve cirkels op het asfalt)
-            p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-            p.direction = Vector3(0, 1, 0.4)
-            p.spread = 35.0
-            p.initial_velocity_min = 1.2
-            p.initial_velocity_max = 2.4
-            p.gravity = Vector3(0, 2.2, 0)
-            p.damping_min = 0.8
-            p.damping_max = 1.4
-            p.scale_amount_min = 0.9
-            p.scale_amount_max = 1.4
-            p.scale_amount_curve = grow
-            p.color_ramp = ramp
-            add_child(p)
-            smoke.append(p)
+        smoke = make_smoke(self, car_style, 6 if ai else (10 if Game.low_graphics() else 18))
     if on and not ai and not smoke[0].emitting:
         SfxNote.note("bandenrook")   # voor het haperlogboek (race.gd _hitch)
     for p in smoke:
         if p.emitting != on:
             p.emitting = on
+
+# Twee rookwolkjes-bronnen achter de achterwielen (ook voor de auto's van andere spelers,
+# net_ghost_car.gd).
+static func make_smoke(parent: Node3D, style: String, amount: int) -> Array[CPUParticles3D]:
+    var out: Array[CPUParticles3D] = []
+    var st: Dictionary = CarLook.STYLES.get(style, CarLook.STYLES["hatch"])
+    var rz: float = float(st["wheel_z"][1])
+    var mat := ShaderMaterial.new()
+    mat.shader = load("res://scripts/tyre_smoke.gdshader")
+    var quad := QuadMesh.new()
+    quad.size = Vector2(1.6, 1.6)
+    quad.material = mat
+    var ramp := Gradient.new()
+    ramp.set_color(0, Color(1, 1, 1, 0.5))
+    ramp.set_color(1, Color(1, 1, 1, 0.0))
+    ramp.add_point(0.55, Color(1, 1, 1, 0.18))
+    var grow := Curve.new()
+    grow.add_point(Vector2(0, 0.5))
+    grow.add_point(Vector2(1, 2.4))
+    for x in [-0.84, 0.84]:
+        var p := CPUParticles3D.new()
+        p.name = "Tyre smoke"
+        p.mesh = quad
+        p.amount = amount
+        p.lifetime = 0.85
+        p.local_coords = false
+        p.emitting = false
+        p.position = Vector3(x, 0.5, rz + 0.25)
+        # rook werpt geen schaduw (anders donkere halve cirkels op het asfalt)
+        p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        p.direction = Vector3(0, 1, 0.4)
+        p.spread = 35.0
+        p.initial_velocity_min = 1.2
+        p.initial_velocity_max = 2.4
+        p.gravity = Vector3(0, 2.2, 0)
+        p.damping_min = 0.8
+        p.damping_max = 1.4
+        p.scale_amount_min = 0.9
+        p.scale_amount_max = 1.4
+        p.scale_amount_curve = grow
+        p.color_ramp = ramp
+        parent.add_child(p)
+        out.append(p)
+    return out
 
 # Een losse kopie van de rook, om tijdens het laden één keer te tekenen (race.gd _prewarm):
 # de rook heeft een eigen shader, en die zette de browser anders pas klaar bij de eerste

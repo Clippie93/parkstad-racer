@@ -392,6 +392,7 @@ func _make_car(style: String, color: Color, stripe: Color, number: int, label: S
 	Sfx.note("spookauto " + label)   # voor het haperlogboek
 	var root := GhostCar.new()
 	root.name = "Ghost"
+	root.car_style = style
 	var tilt := Node3D.new()
 	tilt.name = "Tilt"
 	root.add_child(tilt)
@@ -455,6 +456,7 @@ func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
 	if not n.visible:
 		n.speed = 0.0
 		n.set_solid(false)
+		n.set_slide(Vector3.ZERO, 0.0)
 		return
 	var ahead: float = clampf((now - float(g["t"])) / 1000.0, 0.0, PREDICT_MAX)
 	var target: Vector3 = g["p"] + g["v"] * ahead
@@ -468,6 +470,7 @@ func _place(g: Dictionary, racing: bool, now: float, k: float) -> void:
 		n.rotation.y = lerp_angle(n.rotation.y, g["yaw"], k)
 	n.speed = (g["v"] as Vector3).length()
 	n.set_solid(bool(Game.mp.get("bump", false)))
+	n.set_slide(g["v"], g["yaw"])
 	var tilt: Node3D = n.get_node("Tilt")
 	tilt.rotation.x = lerpf(tilt.rotation.x, g["rx"], k)
 	tilt.rotation.z = lerpf(tilt.rotation.z, g["rz"], k)
