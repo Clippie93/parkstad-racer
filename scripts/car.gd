@@ -347,10 +347,15 @@ func _physics_process(delta: float) -> void:
         sk *= 0.3
     skid = sk
     donut_now = donut
+    # alleen rook als de auto echt beweegt (anders blijven er wolkjes bij de wielen hangen)
+    var moving: float = Vector2(velocity.x, velocity.z).length()
+    var smoky: bool = sk > 0.35 and moving > 5.0 and not off_road
     if not ai:
-        # alleen rook als de auto echt beweegt (anders blijven er wolkjes bij de wielen hangen)
-        var moving: float = Vector2(velocity.x, velocity.z).length()
-        _smoke(sk > 0.35 and moving > 5.0 and not off_road)
+        _smoke(smoky)
+    elif smoky or not smoke.is_empty():
+        # tegenstanders: alleen dichtbij de camera (verder weg zie je het toch niet)
+        var cam := get_viewport().get_camera_3d()
+        _smoke(smoky and cam != null and cam.global_position.distance_squared_to(global_position) < AI_SMOKE_DIST * AI_SMOKE_DIST)
 
     nudge *= exp(-NUDGE_DAMP * delta)
     if nudge.length_squared() < 0.0025:
@@ -765,8 +770,9 @@ func _mat(color: Color) -> StandardMaterial3D:
     m.roughness = 1.0
     return m
 
-# Bandenrook achter de achterwielen (alleen bij jouw auto): wit-grijze wolkjes die in de
-# wereld blijven hangen, groter worden en vervagen.
+# Bandenrook achter de achterwielen: wit-grijze wolkjes die in de wereld blijven hangen,
+# groter worden en vervagen. Tegenstanders ook, maar minder wolkjes en alleen dichtbij.
+const AI_SMOKE_DIST := 60.0
 func _smoke(on: bool) -> void:
     if smoke.is_empty():
         if not on:
@@ -789,7 +795,7 @@ func _smoke(on: bool) -> void:
             var p := CPUParticles3D.new()
             p.name = "Tyre smoke"
             p.mesh = quad
-            p.amount = 10 if Game.low_graphics() else 18
+            p.amount = 6 if ai else (10 if Game.low_graphics() else 18)
             p.lifetime = 0.85
             p.local_coords = false
             p.emitting = false
@@ -809,7 +815,7 @@ func _smoke(on: bool) -> void:
             p.color_ramp = ramp
             add_child(p)
             smoke.append(p)
-    if on and not smoke[0].emitting:
+    if on and not ai and not smoke[0].emitting:
         SfxNote.note("bandenrook")   # voor het haperlogboek (race.gd _hitch)
     for p in smoke:
         if p.emitting != on:

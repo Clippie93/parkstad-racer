@@ -12,6 +12,7 @@ const Kit = preload("res://scripts/build_kit.gd")
 
 const BULB_COLORS := [Color("ff3b30"), Color("ffd23f"), Color("3fa9ff"), Color("ffffff"), Color("3fdc6a")]
 const GARLAND_EVERY := 90.0     # m tussen de lichtsnoeren boven de straat
+const POLE_W := 0.14             # dikte van de palen van de lichtsnoeren
 const GARLAND_Y := 7.4          # hoogte van de ophangpunten (vrachtwagens passen eronder)
 const GARLAND_SAG := 0.9        # zoveel hangt het snoer in het midden door
 const BULB_STEP := 1.25         # m tussen de lampjes
@@ -128,6 +129,10 @@ static func garland(acc: Dictionary, at: Vector3, right: Vector3, half: float, s
 		prev = p
 		if k > 0 and k < n:
 			acc["bulbs"].append([p + Vector3(0, -0.14, 0), 0.11, BULB_COLORS[(k + seed_i) % BULB_COLORS.size()]])
+	# aan elke kant een dunne paal waar het snoer aan hangt (anders zweeft het)
+	for x in [-half, half]:
+		var foot: Vector3 = at + right * x
+		acc["wires"].append([foot, foot + Vector3(0, GARLAND_Y + 0.35, 0), POLE_W])
 
 # Alle lampjes en ballen (bol met eigen kleur), sterren (goud) en draadjes (donker) als
 # MultiMeshes, per vak van CELL m: wat buiten beeld of verder dan FAR m weg is, wordt niet
@@ -168,10 +173,12 @@ static func _flush(root: Node3D, acc: Dictionary) -> void:
 			for i in range(wires.size()):
 				var a: Vector3 = wires[i][0]
 				var b: Vector3 = wires[i][1]
+				var w: float = float(wires[i][2]) if (wires[i] as Array).size() > 2 else 0.04
 				var z: Vector3 = (b - a).normalized()
-				var x: Vector3 = z.cross(Vector3.UP).normalized()
+				var side: Vector3 = Vector3.RIGHT if absf(z.y) > 0.99 else Vector3.UP
+				var x: Vector3 = z.cross(side).normalized()
 				var y: Vector3 = x.cross(z)
-				mw.set_instance_transform(i, Transform3D(Basis(x * 0.04, y * 0.04, z * a.distance_to(b)), (a + b) * 0.5))
+				mw.set_instance_transform(i, Transform3D(Basis(x * w, y * w, z * a.distance_to(b)), (a + b) * 0.5))
 
 static func _cell(cells: Dictionary, p: Vector3) -> Dictionary:
 	var k := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
