@@ -442,16 +442,19 @@ func _environment() -> void:
 		sun.directional_shadow_max_distance = 90.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		var w: float = float(DisplayServer.window_get_size().x)
-		get_viewport().scaling_3d_scale = clampf(1300.0 / maxf(w, 1.0), 0.5, 1.0)
+		# Android: nog een stap lager (zie Game.weak_device)
+		var px: float = 1000.0 if Game.weak_device() else 1300.0
+		get_viewport().scaling_3d_scale = clampf(px / maxf(w, 1.0), 0.42 if Game.weak_device() else 0.5, 1.0)
 		# kleinere schaduwkaart (standaard 4096x4096): op 90 m schaduwafstand zie je het
 		# verschil niet, en het scheelt de telefoon elk beeldje veel tekenwerk
 		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	else:
 		get_viewport().scaling_3d_scale = 1.0
 		RenderingServer.directional_shadow_atlas_set_size(4096, true)
-	if Game.battery_saver() or twist == "nacht":
+	if Game.battery_saver() or twist == "nacht" or Game.weak_device():
 		# Batterij sparen: geen zonschaduwen (scheelt een hele extra tekenronde per beeldje).
-		# 's Nachts zie je ze toch niet.
+		# 's Nachts zie je ze toch niet. Op Android ook niet: daar kost elke tekenopdracht
+		# extra (de browser vertaalt alles via ANGLE), en schaduwen tekenen de stad twee keer.
 		sun.shadow_enabled = false
 	world.add_child(sun)
 
@@ -534,7 +537,7 @@ func _weather() -> void:
 # eerder ze wegvallen; heel kleine dingen werpen ook geen schaduw. Bewegende dingen in de
 # groep "keep_far" (zoals de AWACS) blijven altijd zichtbaar.
 func _cull_details(root: Node) -> void:
-	var f: float = 0.7 if Game.low_graphics() else 1.0
+	var f: float = (0.55 if Game.weak_device() else 0.7) if Game.low_graphics() else 1.0
 	for g in root.find_children("*", "GeometryInstance3D", true, false):
 		if g is MultiMeshInstance3D or g.visibility_range_end > 0.0 or _keep_far(g):
 			continue

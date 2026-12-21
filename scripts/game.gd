@@ -473,6 +473,15 @@ func low_graphics() -> bool:
         "high": return false
     return OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
 
+# Android-telefoon met grafische kwaliteit op automatisch: nog lichter dan een iPhone. Uit de
+# statistieken (21-12): op Android (Mali-chips) 17-27 beeldjes per seconde en tot de helft
+# haperende beeldjes, tegen 30 op de iPhone. Zie race.gd _sun en _cull_details.
+# PARKSTAD_WEAK=1 alleen voor tests.
+func weak_device() -> bool:
+    if OS.get_environment("PARKSTAD_WEAK") == "1":
+        return true
+    return graphics_mode() == "auto" and OS.has_feature("web_android")
+
 # Politie (Instellingen): aan of uit. Op Makkelijk komt er nooit politie.
 func police_enabled() -> bool:
     return bool(_cfg.get_value("settings", "police", true))
