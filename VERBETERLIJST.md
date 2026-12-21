@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v3.0.2 (21-12)
+- Portofoon: alle opnames door jou beluisterd (luisterpagina); 14 opnieuw ingesproken en door jou gekozen. "O.C." klinkt nu als "oh see" bij staken en motorrijder, roze goed uitgesproken, geen brabbelstaartjes meer, de oproep met echte pauzes. Teksten: geen "over" na de oproep, "wij pakken 'm opnieuw op", "wij zitten ervoor en geven een stopteken", "daar is hij weer" weg. Fietser en scooter op de Buitenring weg (komen daar niet voor).
+- Beeld Automatisch: kiest niet meer op Android of iPhone, maar meet na elke race hoe soepel het liep. Haperde het, dan een stap lager (Mooi, Gemiddeld, Snel); na drie soepele races weer een stap hoger. De uitleg bij Instellingen noemt niet meer wat Automatisch precies doet.
+- Kerstmuts: de voorkant zweeft niet meer boven de witte rand (zichtbaar in de garage).
+
 ## v3.0.1 (21-12)
 - Heerlen: een kantoorgebouw schuin tegenover het Mijnmuseum, naar de echte plattegrond (vijf vleugels rond een binnenhof met een glazen dak). Gevelbanden als golvende aardlagen, verwijzend naar het mijnverleden, verdiepingen die op schuine palen zweven, en berken op het gras. Zonder naam: herkennen moet je het zelf.
 
