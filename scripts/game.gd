@@ -452,7 +452,8 @@ func set_difficulty(d: int) -> void:
     _cfg.set_value("settings", "difficulty", clampi(d, 0, 2))
     _cfg.save(save_path)
 
-# Grafische kwaliteit (Instellingen): "auto" (lager op telefoons en tablets), "high" of "low".
+# Grafische kwaliteit (Instellingen): "auto" (lager op telefoons en tablets), "high" (Mooi),
+# "low" (Gemiddeld) of "fast" (Snel: ook zonder schaduwen, zie weak_device).
 func graphics_mode() -> String:
     return String(_cfg.get_value("settings", "graphics", "auto"))
 
@@ -469,16 +470,18 @@ func handheld() -> bool:
 
 func low_graphics() -> bool:
     match graphics_mode():
-        "low": return true
+        "low", "fast": return true
         "high": return false
     return OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
 
-# Android-telefoon met grafische kwaliteit op automatisch: nog lichter dan een iPhone. Uit de
+# Beeld op Snel, of een Android-telefoon met beeld op automatisch: nog lichter dan een iPhone. Uit de
 # statistieken (21-12): op Android (Mali-chips) 17-27 beeldjes per seconde en tot de helft
 # haperende beeldjes, tegen 30 op de iPhone. Zie race.gd _sun en _cull_details.
 # PARKSTAD_WEAK=1 alleen voor tests.
 func weak_device() -> bool:
     if OS.get_environment("PARKSTAD_WEAK") == "1":
+        return true
+    if graphics_mode() == "fast":
         return true
     return graphics_mode() == "auto" and OS.has_feature("web_android")
 

@@ -2031,14 +2031,14 @@ func _settings_page() -> Control:
     opt4.position = Vector2(860, Header.CONTENT_Y + 50.0)
     opt4.custom_minimum_size = Vector2(360, 40)
     opt4.add_theme_font_size_override("font_size", 18)
-    var gfx := [["auto", "Automatisch"], ["high", "Mooi"], ["low", "Snel"]]
+    var gfx := [["auto", "Automatisch"], ["high", "Mooi"], ["low", "Gemiddeld"], ["fast", "Snel"]]
     for m in gfx:
         opt4.add_item(String(m[1]))
         if m[0] == Game.graphics_mode():
             opt4.select(opt4.item_count - 1)
     opt4.item_selected.connect(func(idx: int): Game.set_graphics_mode(String(gfx[idx][0])))
     page.add_child(opt4)
-    var gt := _label("Snel: lagere resolutie, minder schaduw\nen detail in de verte. Automatisch kiest\nSnel op telefoon en tablet.", 16, Color("9aa3ab"))
+    var gt := _label("Snel: soepeler op een eenvoudige telefoon,\nzonder schaduwen. Automatisch kiest Snel\nop Android, Gemiddeld op een iPhone.", 15, Color("9aa3ab"))
     gt.position = Vector2(860, Header.CONTENT_Y + 100.0)
     page.add_child(gt)
     # camerastandpunt (ook te wisselen in het pauzemenu)
