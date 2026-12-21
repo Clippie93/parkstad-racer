@@ -307,6 +307,8 @@ const DAILY_OVERRIDES = {
 	// Classic in Kerkrade in plaats van de Buitenring R: sneeuw met de snelste auto's past niet.
 	"2026-12-24": { car: "rolduc", twist: "sneeuw" },
 	"2026-12-26": { twist: "sneeuw" },
+	// oud en nieuw (21-12): oudejaarsdag 's nachts, dan is het vuurwerk (v2.7.0) op zijn mooist
+	"2026-12-31": { twist: "nacht" },
 };
 
 // Vervanging van een dag; een tikfout (onbekende stad, auto of regel) wordt genegeerd.
