@@ -208,7 +208,7 @@
 - Portofoon: "Het betreft een ... personenauto" (signalement werd verkeerd uitgesproken).
 
 ## v1.2.2 (1-12)
-- Camera wisselen tijdens het rijden (C), achteruitkijken op B; controller (RT gas, LT rem, stick sturen, A handrem, X achteruit, Y camera, Start pauze); toetsen en controllerknoppen zelf instellen (pc/Mac), op telefoon alleen de controller als er een gekoppeld is. Nog testen met een echte controller.
+- Camera wisselen tijdens het rijden (C), achteruitkijken op B; controller (RT gas, LT rem, stick sturen, A handrem, X achteruit, Y camera, Start pauze); toetsen en controllerknoppen zelf instellen (pc/Mac), op telefoon alleen de controller als er een gekoppeld is. **Getest met een echte controller: werkt (jouw oordeel, 21-12).**
 
 ## v1.2.1 (1-12)
 - Haperingen opsporen: elke hanger boven 0,1 s komt met plek en aanleiding in de log en de statistiek (jouw 2-3 korte hangers in Heerlen op de iPhone, 1-12).
@@ -470,7 +470,7 @@ Uit jouw eigen testritten.
 - **Mini-leaderboard (24-11, jouw wens):** rechtsboven de coureur voor je, jijzelf (geel, met je plaats van het totaal) en de coureur achter je, met het verschil in seconden: oranje + = hoeveel hij voor ligt, groen - = hoeveel jij voor ligt. Ben je eerste of laatste, dan zie je twee achter of twee voor je. Het verschil wordt gemeten (per 5 m onthoudt het spel wanneer elke coureur daar was), dus het klopt ook in bochten en bij verschillende snelheden. De oude x / 8 rechtsboven is weg. Linksboven staan titel, tijd, racetijd en ronde/checkpoint nu samen in één half doorzichtig blokje. Bij vrij rijden geen leaderboard. **24-11 (jouw test, de verschillen sprongen heen en weer):** het spel onthoudt nu per 2 m precies wanneer elke coureur daar was (tussen twee beeldjes in berekend) en rekent tussen die punten door; het verschil staat in duizendsten zoals in de racerij (+1.234) en wordt vier keer per seconde ververst. In een test liep het vloeiend op en af.
 - **Snelheidsmeter (24-11, jouw wens):** streepjes korter en dunner, en streepjes en getallen schalen nu mee met de maat van de meter. Op de telefoon (kleinere meter) staan de getallen daardoor niet meer tegen de streepjes aan.
 - ~~**Snelheidsmeter:** PARKSTAD stond tussen de getallen 80 en 100~~ **opgelost 18-11**: PARKSTAD, de digitale snelheid en km/u staan nu gecentreerd onderin de meter, in het vrije stuk onder de naald.
-- Mobiele besturing: Joystick + knoppen is sinds 20-11 de standaard (jouw keuze); Pijltjes en Kantelen blijven te kiezen in Instellingen. Later opnieuw bekijken (gevoeligheid, plek en grootte van de vlakken, eventueel keuze in het pauzemenu). Kantelen werkt (door jou getest op de telefoon, 20-11). Joystick bevalt jou (24-11); Pijltjes en Kantelen zijn door anderen nog niet uitgebreid getest.
+- Mobiele besturing: Joystick + knoppen is sinds 20-11 de standaard (jouw keuze); Pijltjes en Kantelen blijven te kiezen in Instellingen. **Prima zo (jouw oordeel, 21-12).** Eerder gepland: later opnieuw bekijken (gevoeligheid, plek en grootte van de vlakken, eventueel keuze in het pauzemenu). Kantelen werkt (door jou getest op de telefoon, 20-11). Joystick bevalt jou (24-11); Pijltjes en Kantelen zijn door anderen nog niet uitgebreid getest.
 
 ## Camera (24-11, jouw wens)
 - **24-11 (jouw test):** op de telefoon verdween de auto bij Achter en Dichtbij achter de snelheidsmeter (die staat daar onderin het midden). Nu kijkt de camera op de telefoon iets meer omlaag, zodat de auto boven de teller staat.
