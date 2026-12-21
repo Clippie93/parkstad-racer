@@ -1732,8 +1732,7 @@ func _finish() -> void:
 		["%s   %s%s" % [level.level_title, Game.format_time(elapsed), ("   " + Game.MEDAL_NAMES[medal]) if medal > 0 else ""], 26, Game.MEDAL_COLORS[medal] if medal > 0 else Color.WHITE],
 		["%s   -   %s" % [Game.DIFFICULTIES[Game.difficulty()].to_upper(), "NIEUW RECORD!" if record else "record %s" % Game.format_time(Game.best_time(id))], 18, Color("7be07b") if record else Color("cfd3d6")],
 	]
-	if pos > 3:
-		lines.append(["Eindig in de top 3 om het volgende level vrij te spelen.", 16, Color("ef5a4f")])
+	lines.append_array(_finale_note(pos == 1 and not is_final, false))
 	lines.append_array(_payout(pos))
 	var buttons := [["Opnieuw", _retry]]
 	var nxt: int = Game.next_playable(Game.current_index)
@@ -2072,6 +2071,16 @@ func _finish_trial() -> void:
 		lines.append(["NIEUW RECORD!", 20, Color("7be07b")])
 	else:
 		lines.append(["record %s   (%s langzamer)" % [Game.format_time(old), _secs(elapsed - old)], 18, Color("cfd3d6")])
+	# tijdritmedaille (zie Game.trial_medal) en hoe snel je voor de volgende moet
+	var tm: int = Game.trial_medal(id, elapsed)
+	var line := ""
+	if tm > 0:
+		line = Game.MEDAL_NAMES[tm]
+	if tm < 3:
+		line += ("   " if line != "" else "") + "%s: %s" % [Game.MEDAL_NAMES[tm + 1].capitalize(), Game.format_time(Game.trial_medal_time(id, tm + 1))]
+	lines.append([line, 20, Game.MEDAL_COLORS[tm] if tm > 0 else Color("cfd3d6")])
+	var gold_before: bool = old > 0.0 and Game.trial_medal(id, old) >= 3
+	lines.append_array(_finale_note(tm >= 3 and not gold_before and Game.current_index < Game.LEVELS.size() - 1, true))
 	if chase_name != "" and chase_name != "je record":
 		var d: float = elapsed - chase_time
 		lines.append(["%s voorbij!   (%.2f s sneller)" % [chase_name, -d] if d < 0.0 else "%s was %.2f s sneller" % [chase_name, d], 18, Color("7be07b") if d < 0.0 else Color("ef5a4f")])
@@ -2090,6 +2099,19 @@ func _finish_trial() -> void:
 			var sh := Share.new()
 			add_child(sh)
 			sh.setup(b, id)
+
+# Na een gewonnen race of een nieuwe gouden tijdrit: hoe ver je bent met de finale (die
+# open gaat bij Game.FINALE_NEED overwinningen of gouden tijdritten), of dat hij nu open is.
+func _finale_note(counts: bool, by_trial: bool) -> Array:
+	if not counts:
+		return []
+	var before: bool = bool(Game._cfg.get_value(Game._sec("profile"), "finale_open", false))
+	if Game.finale_open() and not before:
+		return [["FINALE VRIJGESPEELD!  Rij de Buitenring in het menu.", 20, Color("f3df68")]]
+	if before:
+		return []
+	var n: int = Game.finale_golds() if by_trial else Game.finale_wins()
+	return [["%d van %d %s voor de finale" % [n, Game.FINALE_NEED, "gouden tijdritten" if by_trial else "steden gewonnen"], 16, Color("f3df68")]]
 
 # Uitdaging van de dag gefinisht: je tijd (met strafseconden), je beste van vandaag en je plek.
 func _finish_daily() -> void:

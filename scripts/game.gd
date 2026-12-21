@@ -750,11 +750,69 @@ func set_test_mode(on: bool) -> void:
     _cfg.set_value(_sec("settings"), "test_mode", on)
     _save()
 
+# Vrijspelen (21-12, jouw idee): alle steden meteen open, zodat je direct in je eigen stad
+# kunt rijden. Alleen de finale verdien je: win in FINALE_NEED verschillende steden, of rij
+# in FINALE_NEED steden een gouden tijdrit. Eerst moest je in elke stad in de top 3 eindigen
+# om de volgende te openen; wie de finale zo al open had, houdt hem.
+const FINALE_NEED := 4
 func is_unlocked(i: int) -> bool:
-    if i == 0 or test_mode():
+    if i < LEVELS.size() - 1 or test_mode():
         return true
-    # vrijspelen: in het vorige level in de top 3 eindigen (een medaille)
-    return best_medal_any(String(LEVELS[i - 1]["id"])) > 0
+    return finale_open()
+
+func finale_open() -> bool:
+    var sec := _sec("profile")
+    if bool(_cfg.get_value(sec, "finale_open", false)):
+        return true
+    # eenmalig: open volgens de oude regel (top 3 in Beekdaelen)? Dan blijft hij open.
+    if not bool(_cfg.get_value(sec, "finale_rule2", false)):
+        _cfg.set_value(sec, "finale_rule2", true)
+        if best_medal_any(String(LEVELS[LEVELS.size() - 2]["id"])) > 0:
+            _cfg.set_value(sec, "finale_open", true)
+        _save()
+        if bool(_cfg.get_value(sec, "finale_open", false)):
+            return true
+    if finale_wins() >= FINALE_NEED or finale_golds() >= FINALE_NEED:
+        _cfg.set_value(sec, "finale_open", true)
+        _save()
+        return true
+    return false
+
+# In hoeveel steden (zonder de finale) je een race gewonnen hebt (goud = eerste plaats).
+func finale_wins() -> int:
+    var n := 0
+    for i in LEVELS.size() - 1:
+        if best_medal_any(String(LEVELS[i]["id"])) >= 3:
+            n += 1
+    return n
+
+# In hoeveel steden (zonder de finale) je een gouden tijdrit hebt.
+func finale_golds() -> int:
+    var n := 0
+    for i in LEVELS.size() - 1:
+        if trial_medal(String(LEVELS[i]["id"])) >= 3:
+            n += 1
+    return n
+
+# Tijdritmedailles (21-12): ten opzichte van de ideale rit met de tijdritauto (John Hatchback
+# zonder upgrades; race.gd profile_for). Goede spelers rijden 2-5% sneller dan die ideale rit
+# (ze snijden bochten aan), dus goud = binnen 1%, zilver 8%, brons 18%. De ideale tijden zijn
+# één keer uitgerekend; verandert een route, dan hier opnieuw (zie race.gd trial_ideal).
+const TRIAL_IDEAL := {"heerlen": 93.2, "kerkrade": 83.1, "landgraaf": 69.7, "brunssum": 61.1,
+    "simpelveld": 74.6, "voerendaal": 60.3, "beekdaelen": 60.2, "finale": 55.7}
+const TRIAL_MEDAL_F := [0.0, 1.18, 1.08, 1.01]
+func trial_medal_time(id: String, medal: int) -> float:
+    return snappedf(float(TRIAL_IDEAL.get(id, 0.0)) * TRIAL_MEDAL_F[medal], 0.1)
+
+func trial_medal(id: String, time: float = -1.0) -> int:
+    if time < 0.0:
+        time = best_trial(id)
+    if time <= 0.0 or not TRIAL_IDEAL.has(id):
+        return 0
+    for m in [3, 2, 1]:
+        if time <= trial_medal_time(id, m):
+            return m
+    return 0
 
 # Tijden en medailles worden per moeilijkheid bewaard (sleutel "stad@0/1/2"). Resultaten
 # van vóór die tijd (sleutel zonder @) tellen als Makkelijk: op welke moeilijkheid ze

@@ -230,7 +230,7 @@ func _race_page() -> Control:
             first_level = btn
     var below: float = Header.CONTENT_Y + 2.0 * (SIGN_H + SIGN_GAP)
     page.add_child(_daily_banner(Vector2(LIST_X, below + 2.0)))
-    var hint := _label("Tik op een stad om te racen, een tijdrit te rijden of vrij te rijden. Haal de top 3 om de volgende stad vrij te spelen.", 16, Color("8d96a0"))
+    var hint := _label("Tik op een stad om te racen, een tijdrit te rijden of vrij te rijden. De finale speel je vrij met 4 overwinningen of 4 gouden tijdritten.", 16, Color("8d96a0"))
     hint.position = Vector2(LIST_X + 4, below + DAILY_H + 6.0)
     page.add_child(hint)
     if Game.test_mode():
@@ -855,7 +855,9 @@ func _sign_status(i: int, at: Vector2) -> Control:
     if not Game.is_built(i):
         text = "binnenkort"
     elif not Game.is_unlocked(i):
-        text = "haal eerst %s" % Game.LEVELS[i - 1]["name"]
+        # finale: win in 4 steden of rij er 4 gouden tijdritten (Game.FINALE_NEED)
+        text = "win %d steden (%d/%d)\nof %dx tijdritgoud (%d/%d)" % [Game.FINALE_NEED, Game.finale_wins(), Game.FINALE_NEED,
+            Game.FINALE_NEED, Game.finale_golds(), Game.FINALE_NEED]
     else:
         open = true
         var id := String(Game.LEVELS[i]["id"])
@@ -865,7 +867,7 @@ func _sign_status(i: int, at: Vector2) -> Control:
             text = "%s   %s" % [Game.format_time(best), Game.MEDAL_NAMES[medal]]
             color = Game.MEDAL_COLORS[medal]
         # nog geen tijd op dit niveau: geen tekst, de rij met niveaus eronder zegt genoeg
-    var l := _label(text, 20, color)
+    var l := _label(text, 15 if "\n" in text else 20, color)
     l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     l.custom_minimum_size = Vector2(SIGN_W, 0)
     box.add_child(l)
@@ -2138,7 +2140,7 @@ func _help_page() -> Control:
     page.mouse_filter = Control.MOUSE_FILTER_IGNORE
     # (de besturing staat bij Instellingen > Toetsen en controller / Besturing)
     var cols := [
-        ["De race", "Top 3 = medaille en de volgende stad vrij.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders, met 7 doelen per stad (lijst in het pauzemenu). Alles gehaald: een gouden ster en een speciale lakkleur.\n\nUitdaging van de dag (onder de borden): elke dag een andere stad, auto en draai, met een eigen ranglijst.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
+        ["De race", "Top 3 = medaille. Finale vrij: win 4 steden of rij 4x tijdritgoud.\n\nDe klok loopt af: elk checkpoint geeft extra tijd. Ze staan vlak voor de bezienswaardigheden.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders, met 7 doelen per stad (lijst in het pauzemenu). Alles gehaald: een gouden ster en een speciale lakkleur.\n\nUitdaging van de dag (onder de borden): elke dag een andere stad, auto en draai, met een eigen ranglijst.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden, boete en tijdverlies.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
         ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: één ronde, alleen jij tegen de klok, zonder tegenstanders, verkeer, fietsers of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
         ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: extra tijd en geld. Door rood: kleine bonus.\n\nFietser, scooter of motorrijder geraakt: -8 s.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
