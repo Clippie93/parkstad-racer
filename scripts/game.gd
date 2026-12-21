@@ -452,7 +452,7 @@ func set_difficulty(d: int) -> void:
     _cfg.set_value("settings", "difficulty", clampi(d, 0, 2))
     _cfg.save(save_path)
 
-# Grafische kwaliteit (Instellingen): "auto" (lager op telefoons en tablets), "high" (Mooi),
+# Grafische kwaliteit (Instellingen): "auto" (gemeten, zie gfx_level), "high" (Mooi),
 # "low" (Gemiddeld) of "fast" (Snel: ook zonder schaduwen, zie weak_device).
 func graphics_mode() -> String:
     return String(_cfg.get_value("settings", "graphics", "auto"))
@@ -469,21 +469,63 @@ func handheld() -> bool:
     return OS.has_feature("web") and DisplayServer.is_touchscreen_available()
 
 func low_graphics() -> bool:
-    match graphics_mode():
-        "low", "fast": return true
-        "high": return false
-    return OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
+    return gfx_level() != "high"
 
-# Beeld op Snel, of een Android-telefoon met beeld op automatisch: nog lichter dan een iPhone. Uit de
-# statistieken (21-12): op Android (Mali-chips) 17-27 beeldjes per seconde en tot de helft
-# haperende beeldjes, tegen 30 op de iPhone. Zie race.gd _sun en _cull_details.
-# PARKSTAD_WEAK=1 alleen voor tests.
-func weak_device() -> bool:
+# Wat er echt gebruikt wordt: de keuze bij Instellingen, of bij Automatisch het niveau dat bij
+# dit apparaat past. Automatisch meet na elke race hoe soepel het liep (auto_gfx_feedback):
+# haperde het, dan een stap lager (Mooi > Gemiddeld > Snel); liep het drie races op rij
+# soepel, dan weer een stap hoger, tot Gemiddeld op een telefoon of tablet en Mooi op een
+# computer. De eerste gok: computer Mooi, telefoon Gemiddeld, een zwakke grafische chip
+# (Mali, PowerVR) meteen Snel. Uit de statistieken (21-12): zo'n chip haalt 17-27 beeldjes
+# per seconde met tot de helft haperende beeldjes. PARKSTAD_WEAK=1 alleen voor tests.
+const GFX_STEPS := ["fast", "low", "high"]
+func gfx_level() -> String:
     if OS.get_environment("PARKSTAD_WEAK") == "1":
-        return true
-    if graphics_mode() == "fast":
-        return true
-    return graphics_mode() == "auto" and OS.has_feature("web_android")
+        return "fast"
+    var m := graphics_mode()
+    if m != "auto":
+        return m
+    return String(_cfg.get_value("settings", "auto_gfx", _auto_gfx_guess()))
+
+func _auto_gfx_ceiling() -> String:
+    return "low" if handheld() else "high"
+
+func _auto_gfx_guess() -> String:
+    if not handheld():
+        return "high"
+    var gpu := RenderingServer.get_video_adapter_name().to_lower()
+    if gpu.contains("mali") or gpu.contains("powervr"):
+        return "fast"
+    return "low"
+
+# Na een race: slow = procent beeldjes trager dan 50 ms. Hangt niet af van 30 of 60
+# beeldjes per seconde (Batterij sparen), alleen van echt haperen.
+const AUTO_GFX_BAD := 3.0
+const AUTO_GFX_GOOD := 0.3
+func auto_gfx_feedback(frames: int, slow: float) -> void:
+    if graphics_mode() != "auto" or frames < 300 or OS.get_environment("PARKSTAD_WEAK") == "1":
+        return
+    var lv := gfx_level()
+    var i: int = GFX_STEPS.find(lv)
+    var good: int = int(_cfg.get_value("settings", "auto_gfx_good", 0))
+    if slow > AUTO_GFX_BAD:
+        if i > 0:
+            lv = GFX_STEPS[i - 1]
+        good = 0
+    elif slow < AUTO_GFX_GOOD:
+        good += 1
+        if good >= 3 and i < GFX_STEPS.find(_auto_gfx_ceiling()):
+            lv = GFX_STEPS[i + 1]
+            good = 0
+    else:
+        good = 0
+    _cfg.set_value("settings", "auto_gfx", lv)
+    _cfg.set_value("settings", "auto_gfx_good", good)
+    _cfg.save(save_path)
+
+# Snel: ook zonder schaduwen en met minder details (race.gd _sun en _cull_details).
+func weak_device() -> bool:
+    return gfx_level() == "fast"
 
 # Politie (Instellingen): aan of uit. Op Makkelijk komt er nooit politie.
 func police_enabled() -> bool:

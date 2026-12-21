@@ -2040,7 +2040,7 @@ func _settings_page() -> Control:
             opt4.select(opt4.item_count - 1)
     opt4.item_selected.connect(func(idx: int): Game.set_graphics_mode(String(gfx[idx][0])))
     page.add_child(opt4)
-    var gt := _label("Snel: soepeler op een eenvoudige telefoon,\nzonder schaduwen. Automatisch kiest Snel\nop Android, Gemiddeld op een iPhone.", 15, Color("9aa3ab"))
+    var gt := _label("Snel: soepeler op een eenvoudige telefoon,\nzonder schaduwen.", 15, Color("9aa3ab"))
     gt.position = Vector2(860, Header.CONTENT_Y + 100.0)
     page.add_child(gt)
     # camerastandpunt (ook te wisselen in het pauzemenu)

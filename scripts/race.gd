@@ -992,12 +992,13 @@ func _race_event_start() -> void:
 		"diff": Game.difficulty(), "car": "john" if (Game.mp_active() and String(Game.mp.get("rule", "")) == "equal") else Game.selected_car(),
 		"n": 1 + rivals.size() + (net_ghosts.rows().size() if net_ghosts != null else 0),
 		"load_ms": _ev_load_ms, "prewarm_ms": _ev_prewarm_ms, "steps": _ev_steps, "nth": _ev_nth, "gpu": RenderingServer.get_video_adapter_name().substr(0, 60),
-		"gfx": Game.graphics_mode()})
+		"gfx": Game.graphics_mode() + ("" if Game.graphics_mode() != "auto" else ":" + Game.gfx_level())})
 
 func _race_event(res: String, pos: int) -> void:
 	if not _ev_started or _ev_ended:
 		return
 	_ev_ended = true
+	Game.auto_gfx_feedback(_ev_frames, 100.0 * _ev_slow / maxf(1.0, float(_ev_frames)))
 	Game.web_event("race_end", {"lvl": String(Game.current_level()["id"]), "mode": _ev_mode(), "diff": Game.difficulty(),
 		"res": res, "pos": pos, "secs": snappedf(elapsed, 0.01), "cp": next_cp + (lap - 1) * cp_s.size(),
 		"fps": snappedf(_ev_frames / _ev_frame_time, 0.1) if _ev_frame_time > 1.0 else 0.0,
