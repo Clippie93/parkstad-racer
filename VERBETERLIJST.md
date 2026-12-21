@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v3.0.1 (21-12)
+- Heerlen: een kantoorgebouw schuin tegenover het Mijnmuseum, naar de echte plattegrond (vijf vleugels rond een binnenhof met een glazen dak). Gevelbanden als golvende aardlagen, verwijzend naar het mijnverleden, verdiepingen die op schuine palen zweven, en berken op het gras. Zonder naam: herkennen moet je het zelf.
+
 ## v3.0.0 (21-12)
 - Alle steden meteen open: racen, tijdrit en vrij rijden in elke stad, dus je kunt direct in je eigen stad rijden. Alleen de finale (Buitenring) speel je nog vrij: win in 4 steden of rij er 4 gouden tijdritten. Onder het finalebord zie je hoe ver je bent. Wie de finale al open had, houdt hem.
 - Tijdritmedailles: goud binnen 1% van de ideale rit, zilver binnen 8%, brons binnen 18%. Na een tijdrit zie je je medaille en de tijd voor de volgende. Je bestaande records tellen mee.
