@@ -60,6 +60,15 @@ for sub, who in (("v", "Voertuig"), ("d", "Verdachte")):
     unit[f"u_uitzicht_{sub}"] = f"O.C., {RN}. {who} raakt uit zicht. Over."
     for w in ("personenauto", "bestelbus", "fietser", "scooter", "motorrijder"):
         unit[f"u_aanr_{w}_{sub}"] = f"O.C., {RN}. {who} veroorzaakt een aanrijding met een {w}. Over."
+# Na jouw luisterronde (21-12): bij deze twee klonk "O.C." als "oh sie"; "O-C" geeft "oh see".
+for k in ("oc_staken", "u_aanr_motorrijder_v"):
+    for g in (oc, unit):
+        if k in g:
+            g[k] = g[k].replace("O.C.", "O-C")
+# Gekozen opnames met een andere seed dan 1 (21-12, door jou gekozen uit varianten).
+SEEDS = {"oc_fiets_beekdaelen": 13, "oc_fiets_landgraaf": 11, "oc_motor_finale": 12, "oc_scooter_brunssum": 11,
+         "oc_sig_gele": 13, "u_lamp_v": 13, "u_opnieuw": 13, "u_stop": 13, "oc_sig_roze": 11, "oc_staken": 11,
+         "u_aanr_motorrijder_v": 11}
 dev = "mps" if torch.backends.mps.is_available() else "cpu"
 m = ChatterboxMultilingualTTS.from_pretrained(device=dev)
 only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
@@ -67,7 +76,7 @@ for group, voice in ((oc, None), (unit, ref)):
     for k, t in group.items():
         if only and k not in only:
             continue
-        torch.manual_seed(int(os.environ.get("SEED", "1")))
+        torch.manual_seed(int(os.environ.get("SEED", SEEDS.get(k, 1))))
         w = m.generate(t, language_id="nl", audio_prompt_path=voice, exaggeration=0.45, cfg_weight=0.5)
         w = ta.functional.resample(w, m.sr, 22050)
         ta.save(f"{out}/{k}.wav", w, 22050, encoding="PCM_S", bits_per_sample=16)
