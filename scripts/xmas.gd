@@ -233,10 +233,12 @@ static func hat(car: Node3D, roof: Vector3) -> void:
 	h.position = roof
 	car.add_child(h)
 	var red := Color("d62828")
-	Kit.cyl(h, "Hat rim", Vector3(0, 0.07, 0), 0.4, 0.4, 0.14, Color("f4f4f4"), 12)
+	Kit.cyl(h, "Hat rim", Vector3(0, 0.09, 0), 0.4, 0.4, 0.18, Color("f4f4f4"), 12)
+	# punt naar achteren, zoals hij in de wind wappert. Het kantelpunt ligt laag: zo komt de
+	# voorkant van de muts niet boven de witte rand uit (de achterkant zakt in het dak)
 	var cone := Node3D.new()
-	cone.position = Vector3(0, 0.12, 0)
-	cone.rotation_degrees.x = 28.0        # punt naar achteren, zoals hij in de wind wappert
+	cone.position = Vector3(0, 0.02, 0)
+	cone.rotation_degrees.x = 24.0
 	h.add_child(cone)
 	Kit.cyl(cone, "Hat", Vector3(0, 0.36, 0), 0.36, 0.05, 0.72, red, 12)
 	var ball := MeshInstance3D.new()
