@@ -615,8 +615,12 @@ export class Stats extends DurableObject {
 				}).sort((a, b) => b.n - a.n);
 			};
 			const opens = q(`SELECT dev, gpu, boot_ms FROM ev WHERE day >= ? AND e = 'open'`, since);
-			const loads = q(`SELECT dev, gpu, lvl, load_ms, prewarm_ms FROM ev WHERE day >= ? AND e = 'race_start'`, since);
-			const runs = q(`SELECT dev, gpu, lvl, fps, slow FROM ev WHERE day >= ? AND e = 'race_end' AND secs > 20`, since);
+			const loads = q(`SELECT dev, gpu, lvl, gfx, load_ms, prewarm_ms FROM ev WHERE day >= ? AND e = 'race_start'`, since);
+			// de beeldstand staat alleen bij de start van de race: die van de laatste start ervoor
+			const runs = q(`SELECT dev, gpu, lvl, fps, slow, (SELECT s.gfx FROM ev s WHERE s.vid = ev.vid AND s.e = 'race_start'
+				AND s.t <= ev.t ORDER BY s.t DESC LIMIT 1) AS gfx FROM ev WHERE day >= ? AND e = 'race_end' AND secs > 20`, since);
+			// per apparaat en beeldstand (Instellingen > Beeld), bv. "iphone|fast" (21-12)
+			const dg = (r) => Object.assign({}, r, { dg: (r.dev || "?") + "|" + (r.gfx || "?") });
 			const merge = (a, b) => {
 				const m = {};
 				a.concat(b).forEach((r) => { m[r.k] = Object.assign(m[r.k] || { k: r.k }, r, { n: Math.max((m[r.k] || {}).n || 0, r.n) }); });
@@ -628,6 +632,7 @@ export class Stats extends DurableObject {
 				fps: { med: pct(runs.map((r) => r.fps), 0.5), p10: pct(runs.map((r) => r.fps), 0.1) },
 				devices: merge(merge(group(opens, "dev", ["boot_ms"]), group(loads, "dev", ["load_ms", "prewarm_ms"])), group(runs, "dev", ["fps", "slow"])),
 				levels: merge(group(loads, "lvl", ["load_ms", "prewarm_ms"]), group(runs, "lvl", ["fps", "slow"])),
+				gfx: merge(group(loads.map(dg), "dg", ["load_ms", "prewarm_ms"]), group(runs.map(dg), "dg", ["fps", "slow"])),
 				gpus: merge(group(loads, "gpu", ["load_ms"]), group(runs, "gpu", ["fps", "slow"])).filter((r) => r.k !== "?").slice(0, 12),
 				// de traagste laadbeurten, met de tijd per stap (nth 1 = eerste race na openen)
 				slow_loads: q(`SELECT t, dev, br, gpu, lvl, load_ms, prewarm_ms, steps, nth FROM ev

@@ -95,6 +95,7 @@ th:first-child, td:first-child { text-align: left; }
 	var ORDER = Object.keys(LEVELS);
 	var CARS = { john: 'John Hatchback', estate: 'Parkstad Estate', gt: 'Kirchroa GT', rolduc: 'Rolduc Classic', rally: 'Heuvelland Rally', ranger: 'Heuvelland Ranger', koempel: 'Koempel Express', 'super': 'Wilhelmina Super', special: 'Parkstad Special', buitenring: 'Buitenring R' };
 	var DEV = { iphone: 'iPhone', ipad: 'iPad', android: 'Android', computer: 'Computer' };
+	var GFX = { auto: 'Automatisch', high: 'Mooi', low: 'Gemiddeld', fast: 'Snel' };
 	var DIFF = ['Makkelijk', 'Normaal', 'Moeilijk'];
 	var MODE = { race: 'Race', free: 'Vrij rijden', mp: 'Samen' };
 	var KINDS = { laden_traag: 'Laden duurt lang', laden_afgebroken: 'Laden opgegeven', webgl_weg: 'Grafische verbinding weg', scriptfout: 'Scriptfout', handmatig: 'Gemeld door speler', test: 'Test' };
@@ -319,6 +320,11 @@ th:first-child, td:first-child { text-align: left; }
 				['Waarvan shaders', function (r) { return secs(r.prewarm_ms_med, 8000); }],
 				['Beeldjes/s', function (r) { return fpsTxt(r.fps_med); }],
 				['Haperingen', function (r) { return slowTxt(r.slow_med); }]])
+			+ (p.gfx && p.gfx.length ? '<h3>Per beeldstand</h3><div class="sub">Instellingen &gt; Beeld. Automatisch = Snel op Android (vanaf v2.7.1), Gemiddeld op iPhone, Mooi op de computer</div>' + perfTable(p.gfx, ['Apparaat en beeld', function (k) { var x = String(k).split('|'); return dev(x[0]) + ' · ' + (GFX[x[1]] || x[1]); }], [
+				['Level laden', function (r) { return secs(r.load_ms_med, 20000) + ' <span class="muted">(' + secs(r.load_ms_p90) + ')</span>'; }],
+				['Waarvan shaders', function (r) { return secs(r.prewarm_ms_med, 8000); }],
+				['Beeldjes/s', function (r) { return fpsTxt(r.fps_med); }],
+				['Haperingen', function (r) { return slowTxt(r.slow_med); }]]) : '')
 			+ '<h3>Per level</h3>' + perfTable(p.levels, ['Level', function (k) { return LEVELS[k] || k; }], [
 				['Laden', function (r) { return secs(r.load_ms_med, 20000) + ' <span class="muted">(' + secs(r.load_ms_p90) + ')</span>'; }],
 				['Waarvan shaders', function (r) { return secs(r.prewarm_ms_med, 8000); }],
