@@ -46,8 +46,11 @@ func setup(r, limit_kmh: float, reach: float) -> void:
     flash.emission = Color("f4f6ff")
     flash.emission_energy_multiplier = 0.0
     Kit.box(pivot, "Flash window", Vector3(0, 3.1, 0.38), Vector3(0.3, 0.16, 0.03), Color("e6ebee"), false, flash)
-    # meetstrook dwars over de rijbaan, net voorbij de paal
-    var area := _area(Vector3(reach, 4.0, 3.0), Vector3(-reach * 0.5, 2.0, -2.0))
+    # meetstrook dwars over de rijbaan; je komt van +z (de lens kijkt je aan). Er wordt
+    # gemeten als je neus de strook raakt, 1 m vóór de paal: is je neus de paal voorbij, dan
+    # mag je weer gas geven. Eerst lag de strook net voorbij de paal, en wie bij de paal
+    # weer gas gaf, werd alsnog geflitst (jouw melding, 21-12).
+    var area := _area(Vector3(reach, 4.0, 3.0), Vector3(-reach * 0.5, 2.0, -0.5))
     area.body_entered.connect(_on_measure)
     # botsstrook rond de paal: omrijden
     var hit := _area(Vector3(1.6, 3.0, 1.6), Vector3(0, 1.5, 0))
