@@ -44,9 +44,7 @@ func _ready() -> void:
 	var ribbon := StandardMaterial3D.new()
 	ribbon.albedo_texture = load("res://assets/cbs_ribbon.png")
 	ribbon.roughness = 0.2
-	ribbon.emission_enabled = true
-	ribbon.emission_texture = ribbon.albedo_texture
-	ribbon.emission_energy_multiplier = 0.08
+	# geen eigen gloed: dat zou een extra shader zijn (langer laden) voor één gebouw
 	var bands := _st()
 	var glass := _st()
 	for i in range(FLOORS + 1):

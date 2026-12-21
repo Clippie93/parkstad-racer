@@ -215,7 +215,8 @@ static func _multi(root: Node3D, n: String, mesh: Mesh, count: int, colors: bool
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = color
-		mat.vertex_color_use_as_albedo = colors
+		# ook zonder kleuren per lampje: zelfde shader als de lampjes (geen kleuren = wit)
+		mat.vertex_color_use_as_albedo = true
 		_mats[key] = mat
 	var mi := MultiMeshInstance3D.new()
 	mi.name = n

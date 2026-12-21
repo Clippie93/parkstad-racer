@@ -792,7 +792,7 @@ func _bike_markings() -> void:
     var mmi := MultiMeshInstance3D.new()
     mmi.name = "Bike path symbols"
     mmi.multimesh = mm
-    mmi.material_override = Kit.two_sided_mat(lv.LINE)
+    mmi.material_override = Kit.mat(lv.LINE)
     mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     lv.add_child(mmi)
 
@@ -845,10 +845,19 @@ func _bike_symbol_mesh() -> ArrayMesh:
     var k := 0.85
     var w := 0.1
     var to3 := func(v: Vector2) -> Vector3: return Vector3(v.x * k, 0.0, -v.y * k)
-    var quad := func(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
-        for v in [a, b, c, a, c, d]:
+    # alle driehoeken met de voorkant naar boven (Godot: met de klok mee = voorkant), zodat
+    # het materiaal enkelzijdig kan: dat scheelt een eigen shader (sneller laden)
+    var tri := func(a: Vector3, b: Vector3, c: Vector3) -> void:
+        if (b - a).cross(c - a).y > 0.0:
+            var t := b
+            b = c
+            c = t
+        for v in [a, b, c]:
             st.set_normal(Vector3.UP)
-            st.add_vertex(to3.call(v))
+            st.add_vertex(v)
+    var quad := func(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
+        tri.call(to3.call(a), to3.call(b), to3.call(c))
+        tri.call(to3.call(a), to3.call(c), to3.call(d))
     var stick := func(a: Vector2, b: Vector2) -> void:
         var n: Vector2 = (b - a).normalized().orthogonal() * w * 0.5
         var e: Vector2 = (b - a).normalized() * w * 0.3
