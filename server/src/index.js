@@ -572,6 +572,34 @@ export class Stats extends DurableObject {
 				hours: q(`SELECT hour AS k, COUNT(*) AS n FROM ev WHERE day >= ? AND e = 'race_start' GROUP BY hour ORDER BY hour`, since),
 				versions: q(`SELECT v AS k, COUNT(DISTINCT vid) AS n FROM ev WHERE day >= ? GROUP BY v ORDER BY v DESC`, since),
 			};
+			// spelers (21-12): komen ze terug en hoe ver komen ze? Per apparaat (vid), zonder de
+			// vid zelf: eerste en laatste dag, op hoeveel dagen gespeeld, races, en welke steden.
+			const LEVEL_ORDER = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
+			const per = q(`SELECT vid, MIN(day) AS first, MAX(day) AS last, COUNT(DISTINCT day) AS days,
+				SUM(e = 'race_start') AS starts, SUM(e = 'race_end' AND res = 'finish') AS finishes,
+				SUM(e = 'race_start' AND mode = 'race') AS races, SUM(e = 'race_start' AND mode = 'trial') AS trials,
+				MAX(app) AS app, MAX(dev) AS dev,
+				GROUP_CONCAT(DISTINCT CASE WHEN e = 'race_start' AND mode = 'race' THEN lvl END) AS lvls
+				FROM ev WHERE day >= ? AND vid != '' GROUP BY vid`, since);
+			const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+			out.players = per.map((r) => {
+				const lv = (r.lvls || "").split(",").filter(Boolean);
+				const furthest = lv.reduce((m, l) => Math.max(m, LEVEL_ORDER.indexOf(l)), -1);
+				return { first: r.first, last: r.last, days: r.days, span: daysBetween(r.first, r.last), starts: r.starts || 0,
+					finishes: r.finishes || 0, races: r.races || 0, trials: r.trials || 0, app: r.app, dev: r.dev,
+					furthest: furthest >= 0 ? LEVEL_ORDER[furthest] : "" };
+			}).sort((a, b) => (b.last > a.last ? 1 : b.last < a.last ? -1 : b.starts - a.starts));
+			const cnt = (f) => out.players.filter(f).length;
+			out.funnel = {
+				opened: out.players.length,
+				started: cnt((p) => p.starts > 0),
+				finished: cnt((p) => p.finishes > 0),
+				past_heerlen: cnt((p) => p.furthest !== "" && p.furthest !== "heerlen"),
+				days_2: cnt((p) => p.days >= 2),
+				days_5: cnt((p) => p.days >= 5),
+				back_after_7: cnt((p) => p.span >= 7),
+				active_7: cnt((p) => p.last >= dayAgo(6)),
+			};
 			// prestaties: mediaan en de traagste 10% (p90), per apparaat, level en grafische chip
 			const pct = (arr, p) => {
 				const v = arr.filter((x) => x != null && x > 0).sort((a, b) => a - b);

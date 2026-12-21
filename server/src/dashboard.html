@@ -239,6 +239,22 @@ th:first-child, td:first-child { text-align: left; }
 			}).join('') + '</table></div>';
 	}
 
+	/* spelers (21-12): hoe ver komen ze en komen ze terug? */
+	function funnel(f) {
+		if (!f || !f.opened) return '<div class="empty">Nog geen gegevens</div>';
+		var rows = [['opened', 'Spel geopend'], ['started', 'Race gestart'], ['finished', 'Race uitgereden'], ['past_heerlen', 'Verder dan Heerlen'],
+			['days_2', 'Op 2+ dagen gespeeld'], ['days_5', 'Op 5+ dagen gespeeld'], ['back_after_7', 'Na een week nog terug'], ['active_7', 'Deze week gespeeld']];
+		return hbars(rows.map(function (r) { return { k: r[1], n: f[r[0]] || 0 }; }), 'var(--s1)', function (k) { return k; }, 'spelers');
+	}
+	function playerTable(list) {
+		if (!list || !list.length) return '<div class="empty">Nog geen spelers</div>';
+		return '<div class="tablewrap"><table><tr><th>Apparaat</th><th>Eerste dag</th><th>Laatste dag</th><th>Dagen</th><th>Races</th><th>Tijdritten</th><th>Uitgereden</th><th>Verste stad</th><th>Beginscherm</th></tr>'
+			+ list.slice(0, 40).map(function (r) {
+				return '<tr><td>' + esc(DEV[r.dev] || r.dev || '?') + '</td><td>' + shortDay(r.first) + '</td><td>' + shortDay(r.last) + '</td><td>' + fmt(r.days)
+					+ '</td><td>' + fmt(r.races) + '</td><td>' + fmt(r.trials) + '</td><td>' + fmt(r.finishes) + '</td><td>' + esc(LEVELS[r.furthest] || '-') + '</td><td>' + (r.app ? 'ja' : '') + '</td></tr>';
+			}).join('') + '</table></div>';
+	}
+
 	/* uren: staande balkjes 0-23 */
 	function hours(rows) {
 		var by = {}; rows.forEach(function (r) { by[r.k] = r.n; });
@@ -363,6 +379,8 @@ th:first-child, td:first-child { text-align: left; }
 			+ '<div class="card w12"><h2>Per dag</h2><div class="sub">Spelers (verschillende apparaten) en gestarte races</div>'
 			+ '<div class="legend"><span><i style="background:var(--s1)"></i>Spelers</span><span><i style="background:var(--s2)"></i>Races</span></div>'
 			+ lineChart(st.daily, st.since, st.today, [{ k: 'players', n: 'Spelers', c: 'var(--s1)' }, { k: 'starts', n: 'Races', c: 'var(--s2)' }]) + '</div>'
+			+ '<div class="card w4"><h2>Komen ze terug?</h2><div class="sub">Spelers (apparaten) in deze periode</div>' + funnel(st.funnel) + '</div>'
+			+ '<div class="card w8"><h2>Per speler</h2><div class="sub">Elk apparaat apart, laatst gespeeld bovenaan (jouw eigen apparaten staan er ook tussen)</div>' + playerTable(st.players) + '</div>'
 			+ perf(st.perf)
 			+ '<div class="card w12"><h2>Levels</h2><div class="sub">Hoe races aflopen (race en samen, zonder vrij rijden)</div>' + levelBars(st.levels) + levelTable(st.levels) + '</div>'
 			+ '<div class="card w4"><h2>Apparaten</h2><div class="sub">Spelers per soort apparaat</div>' + hbars(st.devices, 'var(--s1)', function (k) { return DEV[k] || k || '?'; }, 'spelers') + '</div>'
