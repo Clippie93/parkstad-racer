@@ -2383,17 +2383,19 @@ func _hud() -> void:
 		speed_gauge.offset_bottom = -5.0
 		touch_ui = TouchControls.new()
 		add_child(touch_ui)
+		# pauzeknop rechtsboven: het klassement schuift er links naast
+		board.offset_right = -110.0
 		# de auto boven die teller in beeld houden (camera kijkt iets meer omlaag)
 		car.cam_raise = true
 	if Game.rear_mirror():
-		# achteruitkijkspiegel bovenin het midden (met aanraakknoppen onder de pauzeknop)
+		# achteruitkijkspiegel bovenin het midden (de pauzeknop staat rechtsboven)
 		mirror = RearMirror.new()
 		mirror.setup(car)
 		hud.add_child(mirror)
 		mirror.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		mirror.offset_left = -float(RearMirror.W + 8) * 0.5 + 50.0   # iets rechts: links staat de tijd
 		mirror.offset_right = float(RearMirror.W + 8) * 0.5 + 50.0
-		mirror.offset_top = 96.0 if touch_ui != null else 10.0
+		mirror.offset_top = 10.0
 		mirror.offset_bottom = mirror.offset_top + float(RearMirror.H + 8)
 	radio_label = _label("", Vector2(22, 168), 19, Color("9fd0ff"))
 	radio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

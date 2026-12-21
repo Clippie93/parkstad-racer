@@ -9,7 +9,7 @@ extends CanvasLayer
 #  - "tilt":  automatisch gas; kantel de telefoon om te sturen; links vasthouden = remmen,
 #             rechts vasthouden = handrem (zoals Asphalt en Real Racing).
 #  - "stick": zwevende joystick links, gas/rem/handrem-knoppen rechts.
-# Altijd: pauze (boven midden), terug naar checkpoint (rechtsboven) en links, aan de
+# Altijd: pauze (rechtsboven, 21-12: niet meer boven de spiegel), terug naar checkpoint (daaronder) en links, aan de
 # stuurkant, achteruitkijken (vasthouden).
 
 const LOOK_BACK_AT := Vector2(62, 372)
@@ -57,7 +57,7 @@ func _ready() -> void:
 	for c in get_children():
 		if "skip" in c:
 			c.skip = [[LOOK_BACK_AT, LOOK_BACK_R + 10.0]]
-	_button("ui_cancel", Vector2(640, 46), 36.0, "", "II")
+	_button("ui_cancel", Vector2(1215, 54), 36.0, "", "II")
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 
@@ -80,7 +80,7 @@ func _layout() -> void:
 		var c: Vector2 = e[1]
 		var r: float = e[2]
 		if c.y < 300.0:
-			c.x += d.x * (0.5 if c.x == 640.0 else 1.0)   # bovenin: pauze midden, R rechts
+			c.x += d.x   # bovenin rechts: pauze en R
 		else:
 			c += Vector2(d.x if c.x >= 640.0 else 0.0, d.y)
 		e[0].position = c - Vector2(r, r)
