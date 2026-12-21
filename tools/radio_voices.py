@@ -68,7 +68,12 @@ for k in ("oc_staken", "u_aanr_motorrijder_v"):
 # Gekozen opnames met een andere seed dan 1 (21-12, door jou gekozen uit varianten).
 SEEDS = {"oc_fiets_beekdaelen": 13, "oc_fiets_landgraaf": 11, "oc_motor_finale": 12, "oc_scooter_brunssum": 11,
          "oc_sig_gele": 13, "u_lamp_v": 13, "u_opnieuw": 13, "u_stop": 13, "oc_sig_roze": 11, "oc_staken": 11,
-         "u_aanr_motorrijder_v": 11}
+         "u_aanr_motorrijder_v": 11, "oc_motor_simpelveld": 11, "u_aanr_personenauto_d": 16}
+# Met de hand afgemaakt (21-12):
+# - oc_call: los ingesproken "Eenentwintig twaalf, O-C." (seed 13) en "Spoedmelding met toestemming."
+#   (seed 11), elk tot de eerste stilte, met 0,35 s stilte ertussen; als één zin sloeg de stem
+#   de komma en de punt over.
+# - oc_motor_simpelveld: na "rijdt door." afgeknipt (er kwam nog een brabbelwoord achteraan).
 dev = "mps" if torch.backends.mps.is_available() else "cpu"
 m = ChatterboxMultilingualTTS.from_pretrained(device=dev)
 only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
