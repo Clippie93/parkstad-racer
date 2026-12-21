@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v3.1.0 (21-12)
+- Sneller laden bij de eerste race na het openen van het spel: terwijl je in het menu een stad kiest, bereidt het spel alle shadersoorten van de races alvast voor (in een klein verborgen beeld met dezelfde zon, mist en schaduw). Mac, eerste race Heerlen: 2,6 -> 1,9 s. Op de iPhone kostte dit bij de eerste race ruim 6 s; daar verwachten we de grootste winst (na te kijken in de statistieken).
+- Minder verschillende shaders: fietssymbolen enkelzijdig, kerstversiering één shader, CBS-lintramen zonder eigen gloed (Heerlen 17 -> 14 soorten).
+- Publiceren maakt de lijst met shadersoorten vanzelf opnieuw (tools/bake_prewarm.gd).
+
 ## v3.0.2 (21-12)
 - Portofoon: alle opnames door jou beluisterd (luisterpagina); 14 opnieuw ingesproken en door jou gekozen. "O.C." klinkt nu als "oh see" bij staken en motorrijder, roze goed uitgesproken, geen brabbelstaartjes meer, de oproep met echte pauzes. Teksten: geen "over" na de oproep, "wij pakken 'm opnieuw op", "wij zitten ervoor en geven een stopteken", "daar is hij weer" weg. Fietser en scooter op de Buitenring weg (komen daar niet voor).
 - Beeld Automatisch: kiest niet meer op Android of iPhone, maar meet na elke race hoe soepel het liep. Haperde het, dan een stap lager (Mooi, Gemiddeld, Snel); na drie soepele races weer een stap hoger. De uitleg bij Instellingen noemt niet meer wat Automatisch precies doet.
