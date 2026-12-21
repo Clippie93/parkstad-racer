@@ -186,7 +186,8 @@ func _birches() -> void:
 	var grown: PackedVector2Array = Geometry2D.offset_polygon(outer, 3.5)[0]
 	while spots.size() < 46 and tries < 2000:
 		tries += 1
-		var p := Vector2(rng.randf_range(-56.0, 56.0), rng.randf_range(-52.0, 46.0))
+		# voorkant niet verder dan 36 m: daar ligt de weg (in Heerlen 54 m voor het midden)
+		var p := Vector2(rng.randf_range(-56.0, 56.0), rng.randf_range(-36.0, 46.0))
 		if Geometry2D.is_point_in_polygon(p, outer):
 			continue
 		# niet te dicht op de gevel en niet op de oprit naar de ingang
