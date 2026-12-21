@@ -9,6 +9,12 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-/Users/cliff/Downloads/Godot.app/Contents/MacOS/Godot}"
 SITE="${SITE:-$HOME/Documents/SourceCode/portfolio-website-cliffwings/public/parkstad-racer}"
 mkdir -p build/web
+# lijst met shadersoorten voor het voorbereiden in het menu (zie scripts/shader_warm.gd); de
+# save gaat naar een kladbestand, niet naar je echte voortgang
+BAKE_SAVE="$(mktemp -t parkstad_bake)"
+PARKSTAD_SAVE="$BAKE_SAVE" "$GODOT" --headless --path . -s tools/bake_prewarm.gd 2>&1 | grep "PREWARM" || true
+rm -f "$BAKE_SAVE"
+grep -q '"multi"' data/prewarm.json
 "$GODOT" --headless --path . --export-release "Web" build/web/index.html
 gzip -9 -n -k -f build/web/index.wasm
 # Over het hele scherm, ook langs de Dynamic Island van de iPhone (anders zwarte balken

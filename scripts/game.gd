@@ -50,6 +50,18 @@ const AccountSync = preload("res://scripts/account_sync.gd")
 var account: Node = null
 var races_opened := 0   # races geladen sinds het spel open is (statistiek: eerste keer laden is koud)
 
+# Shaders al in het menu voorbereiden (zie shader_warm.gd). Eén keer per keer dat het spel
+# opent; blijft daarna bestaan (houdt de vertaalde shaders vast). PARKSTAD_NOWARM=1 voor tests.
+var shader_warm: Node = null
+func warm_shaders() -> void:
+    if shader_warm != null or OS.get_environment("PARKSTAD_NOWARM") == "1":
+        return
+    shader_warm = ShaderWarm.new()
+    shader_warm.name = "ShaderWarm"
+    shader_warm.low = low_graphics()
+    shader_warm.no_shadow = battery_saver() or weak_device()
+    add_child(shader_warm)
+
 func _ready() -> void:
     _cfg.load(save_path)
     _migrate_slots()

@@ -52,6 +52,8 @@ func _ready() -> void:
     Fit.center(self)
     MenuScroll.attach(self)
     Game.web_stage("menu")
+    # shaders voor de eerste race alvast voorbereiden, zodra het menu een keer getekend is
+    get_tree().create_timer(0.6).timeout.connect(Game.warm_shaders)
     if OS.has_feature("web"):
         _push = PushNotify.new()
         add_child(_push)

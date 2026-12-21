@@ -1,0 +1,28 @@
+extends SceneTree
+# Maakt data/prewarm.json: alle shadersoorten die de races voorbereiden (alle levels, met
+# kerstversiering), voor ShaderWarm in het menu. Draaien vóór het publiceren:
+#   $G --headless --path . -s tools/bake_prewarm.gd   (met PARKSTAD_SAVE naar een kladbestand)
+func _initialize():
+	OS.set_environment("PARKSTAD_HOLIDAY", "kerst")
+	OS.set_environment("PARKSTAD_NOWARM", "1")
+	ShaderWarm.logging = true
+	var g = root.get_node("Game")
+	g.go_menu()
+	await create_timer(0.5).timeout
+	for i in range(g.LEVELS.size()):
+		g.start_level(i)
+		await create_timer(0.3).timeout
+		while current_scene == null or current_scene.get("loading") != false:
+			await process_frame
+		g.go_menu()
+		await create_timer(0.3).timeout
+	# bandenrook (CPUParticles: getekend als veelvoud)
+	for multi in [false, true]:
+		var e := {"m": {"shader": "res://scripts/tyre_smoke.gdshader"}, "multi": multi}
+		if not ShaderWarm.logged.has(e):
+			ShaderWarm.logged.append(e)
+	var f := FileAccess.open("res://data/prewarm.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(ShaderWarm.logged, "\t"))
+	f.close()
+	print("PREWARM ", ShaderWarm.logged.size(), " soorten")
+	quit()
