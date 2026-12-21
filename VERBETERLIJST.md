@@ -1,5 +1,12 @@
 # Verbeterlijst gebouwen
 
+## v3.0.0 (21-12)
+- Alle steden meteen open: racen, tijdrit en vrij rijden in elke stad, dus je kunt direct in je eigen stad rijden. Alleen de finale (Buitenring) speel je nog vrij: win in 4 steden of rij er 4 gouden tijdritten. Onder het finalebord zie je hoe ver je bent. Wie de finale al open had, houdt hem.
+- Tijdritmedailles: goud binnen 1% van de ideale rit, zilver binnen 8%, brons binnen 18%. Na een tijdrit zie je je medaille en de tijd voor de volgende. Je bestaande records tellen mee.
+- Telefoon: de pauzeknop staat rechtsboven (boven R) in plaats van boven de spiegel; de spiegel staat weer helemaal bovenin en zit minder in je zicht.
+- Statistieken (dashboard): prestaties per beeldstand.
+- Sinds 2.0: daguitdaging met reeks en delen, kerst en oud en nieuw, bezienswaardigheden in de echte volgorde, sneller laden en de beeldstand Snel voor eenvoudige telefoons.
+
 ## v2.7.1 (21-12)
 - Sneller laden: de straatinrichting (plantenbakken, containers, borden) zoekt lege plekken veel sneller; in Heerlen 0,74 → 0,21 s op de Mac, op Android naar schatting 2-3 s minder. Alles staat op precies dezelfde plek.
 - Instellingen > Beeld: Automatisch, Mooi, Gemiddeld (de oude telefoonstand) en Snel (zonder schaduwen, lagere resolutie, minder detail in de verte; in Heerlen 40% minder tekenwerk). Automatisch kiest Snel op Android: daar liep het spel met 17-27 beeldjes per seconde.
