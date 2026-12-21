@@ -15,15 +15,16 @@ places = {"heerlen": "in Heerlen", "kerkrade": "in Kerkrade", "landgraaf": "in L
 colours = ["zwarte", "witte", "grijze", "donkerrode", "rode", "bruine", "oranje", "gele", "donkergroene", "groene",
            "lichtblauwe", "donkerblauwe", "blauwe", "paarse", "roze"]
 oc = {
-    "oc_call": f"{RN}, O.C., over. Spoedmelding met toestemming.",
+    "oc_call": f"{RN}, O.C. Spoedmelding met toestemming.",
     "oc_koppel": "Ik koppel je aan de melding. Over.",
     "oc_ack": f"{RN}, O.C., begrepen. Over.",
     "oc_ack_sig": f"{RN}, O.C., begrepen. Ik geef het signalement door aan de andere eenheden. Over.",
 }
 for k, p in places.items():
     oc[f"oc_flits_{k}"] = f"Voertuig geflitst met extreem hoge snelheid {p}."
-    oc[f"oc_fiets_{k}"] = f"Aanrijding met een fietser {p}, voertuig rijdt door."
-    oc[f"oc_scooter_{k}"] = f"Aanrijding met een scooter {p}, voertuig rijdt door."
+    if k != "finale":  # op de Buitenring rijden geen fietsers en scooters
+        oc[f"oc_fiets_{k}"] = f"Aanrijding met een fietser {p}, voertuig rijdt door."
+        oc[f"oc_scooter_{k}"] = f"Aanrijding met een scooter {p}, voertuig rijdt door."
     oc[f"oc_motor_{k}"] = f"Aanrijding met een motorrijder {p}, voertuig rijdt door."
     # tweede of volgende achtervolging in dezelfde race
     oc[f"oc_wederom_{k}"] = f"Voertuig wederom geflitst met extreem hoge snelheid {p}."
@@ -40,11 +41,10 @@ oc["oc_eerder_staande"] = "Bestuurder is eerder vandaag al staande gehouden."
 oc["oc_eerder_weer"] = "Het betreft wederom hetzelfde voertuig."
 oc["oc_koppel_opnieuw"] = "Ik koppel je opnieuw aan de melding. Over."
 unit = {
-    "u_opnieuw": f"O.C., {RN}, begrepen. Wij pakken hem opnieuw op. Over.",
-    "u_daar_weer": f"O.C., {RN}, begrepen. Daar is hij weer, wij gaan kijken. Over.",
+    "u_opnieuw": f"O.C., {RN}, begrepen. Wij pakken 'm opnieuw op. Over.",
     "u_kijken": f"O.C., {RN}, begrepen. Wij gaan kijken. Over.",
     "u_zicht": f"O.C., {RN}. Verdachte in zicht, wij zetten de achtervolging in. Over.",
-    "u_stop": f"O.C., {RN}. Wij zitten ervoor, geven een stopteken. Over.",
+    "u_stop": f"O.C., {RN}. Wij zitten ervoor en geven een stopteken. Over.",
     "u_roekeloos": f"O.C., {RN}. Voertuig blijft doorrijden en vertoont roekeloos rijgedrag. Over.",
     "u_staande": f"O.C., {RN}. Voertuig staat stil, bestuurder staande gehouden. Wij gaan over tot aanhouding. Over.",
     "u_kwijt": f"O.C., {RN}. Voertuig uit zicht, wij zijn hem kwijt. Achtervolging gestaakt. Over.",

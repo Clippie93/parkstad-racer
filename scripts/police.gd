@@ -215,7 +215,7 @@ func _physics_process(delta: float) -> void:
 				if not said_block:
 					said_block = true
 					# alleen als hij er bij het uitspreken nog steeds voor zit
-					race.police_radio("OC, %s. Wij zitten ervoor, geven een stopteken." % race.UNIT, "", ["u_stop"], [],
+					race.police_radio("OC, %s. Wij zitten ervoor en geven een stopteken." % race.UNIT, "", ["u_stop"], [],
 						func(): return race.chasing() and mode == Mode.BLOCK)
 			if gap > 170.0:
 				race.police_report("uitzicht")

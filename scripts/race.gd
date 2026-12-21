@@ -2835,7 +2835,7 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 	var lid: String = String(Game.current_level()["id"])
 	chase_count += 1
 	if chase_count == 1:
-		police_radio("%s, OC, over. Spoedmelding met toestemming. %s Het betreft %s. Ik koppel je aan de melding." % [UNIT, what, _betreft()],
+		police_radio("%s, OC. Spoedmelding met toestemming. %s Het betreft %s. Ik koppel je aan de melding." % [UNIT, what, _betreft()],
 			"OC, %s, begrepen. Wij gaan kijken." % UNIT,
 			["oc_call", "oc_%s_%s" % [voice_kind, lid], "oc_sig_" + _color_key(), "oc_koppel"], ["u_kijken"])
 		return
@@ -2847,9 +2847,9 @@ func spawn_police(kmh: int, message := "", always := false, voice_kind := "flits
 		what_clip = "oc_wederom_" + lid
 	var before: Array = PREVIOUS_CHASE.get(last_chase if chase_count == 2 else "", PREVIOUS_CHASE[""])
 	var back: bool = last_chase == "kwijt" and chase_count == 2
-	police_radio("%s, OC, over. Spoedmelding met toestemming. %s %s Ik koppel je opnieuw aan de melding." % [UNIT, what, before[0]],
-		"OC, %s, begrepen. Daar is hij weer, wij gaan kijken." % UNIT if back else "OC, %s, begrepen. Wij pakken hem opnieuw op." % UNIT,
-		["oc_call", what_clip, before[1], "oc_koppel_opnieuw"], ["u_daar_weer" if back else "u_opnieuw"])
+	police_radio("%s, OC. Spoedmelding met toestemming. %s %s Ik koppel je opnieuw aan de melding." % [UNIT, what, before[0]],
+		"OC, %s, begrepen. Wij gaan kijken." % UNIT if back else "OC, %s, begrepen. Wij pakken 'm opnieuw op." % UNIT,
+		["oc_call", what_clip, before[1], "oc_koppel_opnieuw"], ["u_kijken" if back else "u_opnieuw"])
 
 # Hoe de vorige achtervolging in deze race afliep (voor de vervolgoproep); "" = vanaf de
 # derde keer of als die niet afliep.
@@ -2964,7 +2964,7 @@ func _radio_preload() -> void:
 			"oc_flits_" + lid, "oc_fiets_" + lid, "oc_scooter_" + lid, "oc_motor_" + lid,
 			"u_kijken", "u_zicht", "u_stop", "u_roekeloos", "u_staande", "u_kwijt", "oc_staken", "u_staken", "oc_veiligheid",
 			"oc_wederom_" + lid, "oc_koppel_opnieuw", "oc_eerder_kwijt", "oc_eerder_gestaakt", "oc_eerder_staande",
-			"oc_eerder_weer", "u_opnieuw", "u_daar_weer"]:
+			"oc_eerder_weer", "u_opnieuw"]:
 		_radio_clip(n)
 	for sub in ["v", "d"]:
 		for k in ["rood", "lamp", "snel", "berm", "spook", "uitzicht"]:
