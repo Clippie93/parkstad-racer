@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## v2.7.1 (21-12)
+- Sneller laden: de straatinrichting (plantenbakken, containers, borden) zoekt lege plekken veel sneller; in Heerlen 0,74 → 0,21 s op de Mac, op Android naar schatting 2-3 s minder. Alles staat op precies dezelfde plek.
+- Instellingen > Beeld: Automatisch, Mooi, Gemiddeld (de oude telefoonstand) en Snel (zonder schaduwen, lagere resolutie, minder detail in de verte; in Heerlen 40% minder tekenwerk). Automatisch kiest Snel op Android: daar liep het spel met 17-27 beeldjes per seconde.
+- Daguitdaging op 31 december: nacht (met vuurwerk).
+- Statistieken (dashboard): per speler hoeveel dagen en races en de verste stad, en of spelers terugkomen.
+
 ## v2.7.0 (21-12)
 - Oud en nieuw (31 december en 1 januari): vuurwerk boven de stad tijdens het rijden (bij avond en nacht vaker en oplichtend), met een knal die later aankomt naarmate het verder weg is, en een salvo na de finish. In het menu "Fijne jaarwisseling!" of "Gelukkig nieuwjaar!" met stil vuurwerk achter de knoppen.
 - Bandenrook ook bij de tegenstanders (dichtbij, minder wolkjes) en bij samen racen ook bij de auto's van de andere spelers.
