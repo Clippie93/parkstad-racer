@@ -6,6 +6,7 @@ const LmOn = preload("res://scripts/landmarks/landmark_on.gd")
 const Plein = preload("res://scripts/places/pancratiusplein.gd")
 const LmHoensbroek = preload("res://scripts/landmarks/landmark_hoensbroek.gd")
 const LmMaan = preload("res://scripts/landmarks/landmark_maankwartier.gd")
+const LmCbs = preload("res://scripts/landmarks/landmark_cbs.gd")
 
 const ON_POS := Vector3(-80, 0, -476)
 const PLEIN := Vector3(-480, 0, -800)
@@ -44,6 +45,11 @@ func build() -> void:
     # Mijnmuseum: schachtgebouw met de voorkant naar de weg.
     place(LmOn.new(), ON_POS)
     exclude_box(ON_POS, Vector3(-23, 0, -11), Vector3(53, 0, 21))
+    # Tegenover het museum het CBS-kantoor (in het echt er vlak naast), met de ingang naar de weg.
+    var cbs := Vector3(-112, 0, -386)
+    place(LmCbs.new(), cbs)
+    hard_exclusions.append(Rect2(cbs.x - 52, cbs.z - 48, 104, 90))
+    exclusions.append(Rect2(cbs.x - 52, cbs.z - 48, 104, 90))
     # Pancratiusplein met kerk en Glaspaleis.
     place(Plein.new(), PLEIN)
     exclusions.append(Rect2(PLEIN.x - 60, PLEIN.z - 70, 125, 115))
