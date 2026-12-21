@@ -358,8 +358,29 @@ func _clear_plots_at(p: Vector3, margin: float) -> void:
 
 # Ligt p op een perceel (huis of voortuin, binnen margin meter)? Alleen zolang de huizen
 # nog als plot bestaan, dus vóór finish_streetscape(): daar plaatst DutchStreets zijn spul.
+# Snel overslaan (21-12): eerst kijken of het huis überhaupt in de buurt staat, pas dan de
+# dure omrekening naar het huis. Scheelde bij het laden ~0,5 s op de Mac en een paar seconden
+# op Android (de straatinrichting vraagt dit duizenden keren). Uitkomst is precies gelijk.
+var _plot_r := -1.0
+var _plot_r_n := -1
+func _plot_reach() -> float:
+    if _plot_r_n != plots.size():
+        _plot_r_n = plots.size()
+        _plot_r = 0.0
+        for pl in plots:
+            var inf: Dictionary = Houses.info(String(pl[1]))
+            var w: float = float(inf["w"]) * 0.5
+            var z: float = maxf(float(inf["d"]), float(inf["front"]))
+            _plot_r = maxf(_plot_r, sqrt(w * w + z * z))
+    return _plot_r
+
 func on_plot(p: Vector3, margin: float) -> bool:
+    var reach: float = _plot_reach() + margin * 1.5 + 0.01   # ruim genoeg: marge op beide assen
+    var reach2: float = reach * reach
     for pl in plots:
+        var o: Vector3 = (pl[2] as Transform3D).origin
+        if (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) > reach2:
+            continue
         var body: Node = pl[0]
         if not is_instance_valid(body) or body.is_queued_for_deletion():
             continue

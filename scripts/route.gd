@@ -85,6 +85,38 @@ func closest_s(p: Vector3) -> float:
             best_s = dist[i] + c.distance_to(points[i])
     return best_s
 
+# Ligt p op minder dan d meter van de route? Snel via een raster van de stukjes route
+# (21-12: de straatinrichting vroeg dit duizenden keren, en distance_to loopt elk stukje af).
+const GRID := 16.0
+var _grid := {}
+func _cell_key(x: int, z: int) -> int:
+    return x * 100003 + z
+
+func _build_grid() -> void:
+    for i in range(points.size() - 1):
+        var a: Vector3 = points[i]
+        var b: Vector3 = points[i + 1]
+        for cx in range(floori(minf(a.x, b.x) / GRID), floori(maxf(a.x, b.x) / GRID) + 1):
+            for cz in range(floori(minf(a.z, b.z) / GRID), floori(maxf(a.z, b.z) / GRID) + 1):
+                var k := _cell_key(cx, cz)
+                if not _grid.has(k):
+                    _grid[k] = PackedInt32Array()
+                (_grid[k] as PackedInt32Array).append(i)
+
+func within(p: Vector3, d: float) -> bool:
+    if _grid.is_empty():
+        _build_grid()
+    for cx in range(floori((p.x - d) / GRID), floori((p.x + d) / GRID) + 1):
+        for cz in range(floori((p.z - d) / GRID), floori((p.z + d) / GRID) + 1):
+            var k := _cell_key(cx, cz)
+            if not _grid.has(k):
+                continue
+            for i in (_grid[k] as PackedInt32Array):
+                var c: Vector3 = Geometry3D.get_closest_point_to_segment(p, points[i], points[i + 1])
+                if c.distance_to(p) < d:
+                    return true
+    return false
+
 func distance_to(p: Vector3) -> float:
     var best := INF
     for i in range(points.size() - 1):

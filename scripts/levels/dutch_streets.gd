@@ -79,7 +79,7 @@ func _walk_offset() -> float:
 
 func _ok_place(s: float, side: float, offset: float) -> bool:
     var p: Vector3 = r.pos_at(s) + r.right_at(s) * side * offset
-    return not lv.in_landmark(p) and r.distance_to(p) > offset - 1.5 and not lv.near_lamp(p, 1.2) and not lv.on_plot(p, 0.3)
+    return not lv.in_landmark(p) and not r.within(p, offset - 1.5) and not lv.near_lamp(p, 1.2) and not lv.on_plot(p, 0.3)
 
 # Is een strook naast de weg (along meter voor en achter s, van offset o0 tot o1) vrij van
 # huizen en voortuinen? Voor alles wat groter is dan een paal: bushokje, containers.
@@ -100,7 +100,7 @@ func _clear_of_houses(s: float, side: float, along: float, o0: float, o1: float,
 # Als _ok_place, maar huizen tellen niet mee (die kunnen nog plaatsmaken).
 func _spot_ok(s: float, side: float, off: float) -> bool:
     var p: Vector3 = r.pos_at(s) + r.right_at(s) * side * off
-    return lv.is_town(s) and _free(s, 12.0) and not lv.in_landmark(p) and r.distance_to(p) > off - 1.5 and not lv.near_lamp(p, 1.2)
+    return lv.is_town(s) and _free(s, 12.0) and not lv.in_landmark(p) and not r.within(p, off - 1.5) and not lv.near_lamp(p, 1.2)
 
 # Maak een strook vrij: huizen waarvan perceel of voortuin erin ligt vervallen (zoals bij
 # de plaatsnaamborden). Alleen buiten landmarks.
