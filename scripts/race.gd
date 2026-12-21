@@ -2724,7 +2724,10 @@ func _invalid_run(what: String) -> void:
 		why = "Vandaag moet je bij elke flitser minstens de aangegeven snelheid rijden, en er recht langs. Kom vol gas uit de bocht ervoor."
 	_show_panel([["RIT ONGELDIG", 42, Color("ef5a4f")], [what, 24, Color.WHITE],
 		[why, 18, Color("cfd3d6")]],
-		[["Opnieuw", _retry], ["Menu", Game.go_menu]])
+		[["Opnieuw", _retry], ["Menu", Game.go_menu]] if testing else [["Opnieuw", _retry], ["Ranglijst", func():
+			Game.board_daily = true
+			Game.menu_tab = "board"
+			Game.go_menu()], ["Menu", Game.go_menu]])
 
 # Geflitst: geen boete, maar de politie komt eraan (zie spawn_police).
 var flash_rect: ColorRect
@@ -3266,6 +3269,7 @@ func _big(text: String, hold: float, color: Color, big := false, important := fa
 	big_label.add_theme_color_override("font_color", color)
 	big_timer = hold if hold > 0.0 else 0.0
 
+const PANEL_TEXT_W := 620.0
 func _show_panel(lines: Array, buttons: Array, extra: Control = null) -> void:
 	# oude inhoud meteen uit het paneel halen (queue_free alleen gebeurt pas later, en dan
 	# telt die nog mee bij de grootte: het paneel werd dan soms twee keer zo lang)
@@ -3278,6 +3282,11 @@ func _show_panel(lines: Array, buttons: Array, extra: Control = null) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_font_size_override("font_size", int(ln[1]))
 		l.add_theme_color_override("font_color", ln[2])
+		# lange zinnen over meer regels, zodat het paneel niet het hele scherm breed wordt
+		# (dan stonden de knoppen er verloren in)
+		if l.get_combined_minimum_size().x > PANEL_TEXT_W:
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size.x = PANEL_TEXT_W
 		panel_box.add_child(l)
 	if extra != null:
 		panel_box.add_child(extra)
