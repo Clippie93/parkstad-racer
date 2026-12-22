@@ -1,5 +1,13 @@
 # Verbeterlijst gebouwen
 
+## v3.2.0 (22-12)
+- Race zonder tijdslimiet: in de statistiek vielen 8 van de 13 spelers in hun eerste races af met TIJD OP, bijna altijd al voor het eerste checkpoint (na 30-38 s); 3 kwamen daarna niet meer terug. De checkpoints blijven en moeten op volgorde (afsnijden kan niet).
+- Strafseconden op je eindtijd, zoals in de Formule 1: fietser, scooter of motorrijder de eerste keer +5 s, daarna elke keer +10 s (ook per ongeluk); aangehouden +5 s plus de boete. In beeld "+5 s STRAF", onder je racetijd "STRAF +15 s". De eindstand gaat op tijd met straf; wie nog rijdt krijgt een geschatte eindtijd. Eindscherm: "Over de finish als 3e, met 10 s straf 6e". Samen racen: straf zit in de tijd die je doorgeeft.
+- Bonus Netjes gereden (+EUR 200): niemand geraakt en niet aangehouden. Flitspaal omver: alleen nog geld.
+- Normaal: tegenstanders krijgen 75% van het voordeel van jouw auto (was 50%); met de Buitenring R won je in Heerlen met 30 s voorsprong. In de startauto verandert niets.
+- Uitleg en Instellingen: teksten over tijd aangepast.
+- Testrace 3.1.3 / daguitdaging Brunssum (iPhone): derde race na openen in 1,0 s, geen haperingen.
+
 ## v3.1.3 (22-12)
 - Statistiek: het shaderdeel van het laden uitgesplitst (klaarzetten, eerste beeldje met vlakjes, de drie daarna, rondvlucht en het traagste beeld daarvan). Mac op Gemiddeld: het eerste beeldje kost ~0,4 s ondanks voorbereiden in het menu, vooral letters tekenen (~0,2 s) en de spiegel (~0,1 s). Eerst de iPhone-cijfers bekijken, dan eventueel de letters ook in het menu voorbereiden.
 - Testrace 3.1.2 (iPhone, eerste race Heerlen): 4,1 s (was 4,7-5,1), geen haperingen.
