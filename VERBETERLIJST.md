@@ -379,6 +379,16 @@ Uit jouw eigen testritten.
 - Sync bij het opstarten en na elke opslag (na een race, in de garage); zonder internet speel je gewoon door.
 - Later: online ranglijsten per circuit (tijden controleren met de racegegevens tegen valsspelen).
 
+## Januari: iets voor wie alles al heeft (22-12)
+Aanleiding: de dochter van een collega haalde in één dag alle doelen in alle gebieden.
+- **Politiedienst:** je rijdt zelf de politieauto. Vrij te spelen met alle doelen in alle acht de gebieden; dan staat de politieauto in de garage en komt er een knop Politiedienst in het menu.
+  - De meldkamer roept je op via de portofoon: een automobilist is veel te hard geflitst. Jij zet de achtervolging in, met zwaailicht en sirene, en houdt hem aan door hem in te halen en af te remmen.
+  - Elke volgende melding is lastiger: snellere auto, meer verkeer, regen of nacht. Score = aantal aanhoudingen in één dienst, met een eigen ranglijst.
+  - Is er al: politieauto, portofoon, flitsers, zelfrijdende tegenstanders. Nieuw: vluchtgedrag, het aanhouden, nieuwe portofoonteksten.
+  - **Eerst een proefrit in Heerlen:** één vluchter, één aanhouding. Pas verder bouwen als dat leuk is.
+- **Gouden ster naast je naam** op de ranglijsten als je alles hebt gehaald (klein).
+- Alles omgekeerd rijden: zie hieronder bij de daguitdaging.
+
 ## Later: daguitdaging uitbreiden (jouw ideeën, 9-12)
 - **Omgekeerd rijden:** de route andersom. Meer werk: start, finish, checkpoints en bordjes staan in één richting.
 - **Thema's op feestdagen:** ~~kerst~~ (gebouwd in v2.6.0, sneeuw in de daguitdaging op 24-26 december in v2.6.1), ~~oud en nieuw~~ (vuurwerk op 31 december en 1 januari, gebouwd 21-12), Sinterklaas, Pasen, Halloween enzovoort: versiering langs de route (bijv. kerstbomen en lichtjes, pompoenen), passende muziek, en de daguitdaging die dag in thema (kerst met sneeuw).
