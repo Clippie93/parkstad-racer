@@ -17,6 +17,11 @@ rm -f "$BAKE_SAVE"
 grep -q '"multi"' data/prewarm.json
 "$GODOT" --headless --path . --export-release "Web" build/web/index.html
 gzip -9 -n -k -f build/web/index.wasm
+# Geheugen (22-12, Safari herlaadde de pagina): Godot maakt bij elk afspelen, en bij elke
+# herhaling van een lus, een volledige kopie van het geluid. Safari ruimt die traag op: zo'n
+# 12 MB erbij per rit. Afspelen leest alleen, dus alle spelers mogen dezelfde opname delen.
+sed -i '' 's/getAudioBuffer(){return this._duplicateAudioBuffer()}/getAudioBuffer(){return this._audioBuffer}/' build/web/index.js
+grep -q 'getAudioBuffer(){return this._audioBuffer}' build/web/index.js
 # Over het hele scherm, ook langs de Dynamic Island van de iPhone (anders zwarte balken
 # links en rechts); het spel houdt de knoppen zelf binnen het veilige gebied.
 sed -i '' 's/initial-scale=1\.0">/initial-scale=1.0, viewport-fit=cover">/' build/web/index.html

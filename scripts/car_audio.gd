@@ -32,12 +32,12 @@ func _ready() -> void:
 	player = not car.ai
 	var stream: AudioStream = Sfx.get_stream("engine")
 	if ResourceLoader.exists(ENGINE_SAMPLE):
-		stream = load(ENGINE_SAMPLE)
+		stream = Sfx.keep(ENGINE_SAMPLE)
 		pitch_base = 0.9
 		pitch_range = 1.8
 	engine = _player_node(stream, ENGINE_DB if player else RIVAL_DB)
 	if stream != Sfx.get_stream("engine") and ResourceLoader.exists(LIMIT_SAMPLE):
-		engine_hi = _player_node(load(LIMIT_SAMPLE), -80.0)
+		engine_hi = _player_node(Sfx.keep(LIMIT_SAMPLE), -80.0)
 		engine_hi.play()
 	screech = _player_node(Sfx.get_stream("screech"), -80.0)
 	engine.play()

@@ -26,6 +26,18 @@ static func play(parent: Node, sound: String, volume_db: float = 0.0, pitch: flo
 	p.finished.connect(p.queue_free)
 	p.play()
 
+# Geluidsbestand dat geladen blijft. In de browser houdt Godot elke geladen opname vast, ook
+# als het spel hem loslaat; opnieuw laden per rit gaf er steeds een bij (22-12, geheugen).
+static var _files := {}
+static func keep(path: String) -> AudioStream:
+	if not _files.has(path):
+		_files[path] = load(path)
+	return _files[path]
+
+static func hold(s: AudioStream) -> void:
+	if s != null and s.resource_path != "":
+		_files[s.resource_path] = s
+
 static func get_stream(sound: String) -> AudioStreamWAV:
 	if not _cache.has(sound):
 		note("nieuw geluid " + sound)

@@ -3,6 +3,7 @@ extends Node3D
 # met rode biezen en wielen, tender en drie crème-rode rijtuigen. Rijdt over een recht
 # spoor langs -Z en remt af voor het station.
 # setup(start_z, stop_z, speed): begint bij start_z, staat stil bij stop_z.
+const Sfx = preload("res://scripts/sfx.gd")
 const Kit = preload("res://scripts/build_kit.gd")
 
 var stop_z := 0.0
@@ -104,7 +105,7 @@ func _ready() -> void:
 
 func _sound() -> void:
     steam = AudioStreamPlayer3D.new()
-    steam.stream = load("res://assets/steam_train_loop.wav")
+    steam.stream = Sfx.keep("res://assets/steam_train_loop.wav")
     # een stoomtrein hoor je van ver: zacht afnemend en tot ruim een kilometer
     steam.unit_size = 55.0
     steam.max_distance = 1200.0
@@ -119,7 +120,7 @@ func _sound() -> void:
     toots.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
     toots.random_pitch = 1.0
     for i in range(5):
-        toots.add_stream(i, load("res://assets/steam_whistle_%d.wav" % (i + 1)))
+        toots.add_stream(i, Sfx.keep("res://assets/steam_whistle_%d.wav" % (i + 1)))
     whistle.stream = toots
     whistle.unit_size = 70.0
     whistle.max_distance = 1500.0

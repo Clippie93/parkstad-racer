@@ -10,6 +10,7 @@ extends Node3D
 #   witte rand, onderkant zwart
 # - in de landing: landingsgestel uit, landingslichten aan, licht neus omhoog
 # Opschriften en emblemen laten we weg. Hij vliegt in een rechte, licht dalende lijn.
+const Sfx = preload("res://scripts/sfx.gd")
 const Kit = preload("res://scripts/build_kit.gd")
 
 const WHITE := Color("dfe2e3")
@@ -43,7 +44,7 @@ func _ready() -> void:
 	_rotodome()
 	_gear()
 	jet = AudioStreamPlayer3D.new()
-	jet.stream = load("res://assets/awacs_loop.wav")
+	jet.stream = Sfx.keep("res://assets/awacs_loop.wav")
 	jet.unit_size = 60.0
 	jet.max_distance = 2200.0
 	jet.max_db = 6.0

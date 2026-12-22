@@ -2922,6 +2922,7 @@ func _radio_step() -> void:
 	if _radio_seq.is_empty():
 		return
 	_radio_player.stream = _radio_seq.pop_front()
+	Sfx.hold(_radio_player.stream)     # afgespeeld = blijft geladen (zie Sfx.keep)
 	_radio_player.play()
 
 func _radio_clip(n: String) -> AudioStream:
