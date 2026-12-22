@@ -595,17 +595,24 @@ func _prewarm() -> void:
 			t.modulate = Color(1, 1, 1, 0.01)
 			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			text_layer.add_child(t)
+	# statistiek: het voorbereiden in stukjes (klaarzetten = alles hierboven, vlak1 = het eerste
+	# beeldje met alle vlakjes, letters en geluiden, vlak2-4, dan de rondvlucht)
+	_ev_mark("klaarzetten")
 	# de spiegel tekent met een eigen camera: die laat ik ook even naar alles kijken
 	if mirror != null:
 		mirror.prewarm_view = hold
 	for i in 4:
 		await get_tree().process_frame
+		if i == 0:
+			_ev_mark("vlak1")
+	_ev_mark("vlak2-4")
 	if mirror != null:
 		mirror.prewarm_view = null
 	for n in nodes:
 		if is_instance_valid(n):
 			n.queue_free()
 	await _prewarm_flyover(cam)
+	_ev_mark("vlucht")
 
 # Rondvlucht tijdens het laden: een losse camera springt in stappen over de route en tekent
 # elke plek één keer, met de spiegel mee. Zo komt alles wat je onderweg ziet (met de echte
@@ -632,6 +639,8 @@ func _prewarm_flyover(back_to: Camera3D) -> void:
 		mirror.prewarm_view = fly
 	var step: float = maxf(FLYOVER_MIN_STEP, r.length / float(FLYOVER_MAX_FRAMES))
 	var s := 0.0
+	var worst := 0
+	var last := Time.get_ticks_msec()
 	while s < r.length:
 		var p: Vector3 = r.pos_at(s) + Vector3(0, 2.6, 0)
 		var ahead: Vector3 = r.pos_at(fposmod(s + 60.0, r.length) if r.closed else minf(s + 60.0, r.length)) + Vector3(0, 1.5, 0)
@@ -640,7 +649,13 @@ func _prewarm_flyover(back_to: Camera3D) -> void:
 		# het volgende beeldje wordt vanaf deze plek getekend (frame_post_draw komt zonder
 		# scherm of met de pagina op de achtergrond nooit, dan zou het laden blijven hangen)
 		await get_tree().process_frame
+		var now := Time.get_ticks_msec()
+		worst = maxi(worst, now - last)
+		last = now
 		s += step
+	# statistiek: het traagste beeldje van de rondvlucht (veel trager dan gemiddeld = daar werd
+	# nog iets klaargezet). Geen aparte stap: zit al in "vlucht".
+	_ev_steps += ", traagste beeld %d" % worst
 	if mirror != null:
 		mirror.prewarm_view = null
 	back_to.current = true
