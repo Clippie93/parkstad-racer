@@ -1091,6 +1091,13 @@ func goals_count(city: String, i: int = -1) -> int:
 func city_starred(city: String, i: int = -1) -> bool:
     return goals_count(city, i) == FREE_GOALS.size()
 
+# Alle doelen in alle steden: ster achter je naam op de ranglijsten.
+func all_starred(i: int = -1) -> bool:
+    for lv in LEVELS:
+        if String(lv["script"]) != "" and not city_starred(String(lv["id"]), i):
+            return false
+    return true
+
 # Speciale lak: vrijgespeeld met alle doelen van die stad.
 func special_paint_unlocked(city: String) -> bool:
     return city_starred(city) or test_mode()

@@ -246,6 +246,7 @@ func _send_scores(deleted: Array) -> void:
 		var p := pid(i)
 		var name := board_name(i)
 		var num: int = game.race_number(i)
+		var star: bool = game.all_starred(i)   # alleen dan in de sleutel, zodat niet iedereen alles opnieuw stuurt
 		for lv in game.LEVELS:
 			if String(lv["script"]) == "":
 				continue
@@ -257,11 +258,11 @@ func _send_scores(deleted: Array) -> void:
 			# [ranglijst, sleutel in sent, ms, info, tussentijden]
 			for b in [[BOARD, p + "/" + id, best_ms(i, id), "", splits], [RACE_BOARD, "r:" + p + "/" + id, int(race[0]), String(race[1]), []]]:
 				var ms: int = b[2]
-				var key := "%d|%s|%d|%s" % [ms, name, num, b[3]]
+				var key := "%d|%s|%d|%s" % [ms, name, num, b[3]] + ("|ster" if star else "")
 				if ms <= 0 or String(sent.get(b[1], "")) == key:
 					continue
 				var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + String(b[0]),
-					{"pid": p, "level": id, "ms": ms, "name": name, "num": num, "info": b[3], "splits": b[4]})
+					{"pid": p, "level": id, "ms": ms, "name": name, "num": num, "star": star, "info": b[3], "splits": b[4]})
 				if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
 					break                      # later opnieuw
 				sent[b[1]] = key               # ook bij 400/404: zinloos om steeds opnieuw te sturen
@@ -292,15 +293,16 @@ func _send_scores(deleted: Array) -> void:
 		var p := pid(i)
 		var name := board_name(i)
 		var num: int = game.race_number(i)
+		var star: bool = game.all_starred(i)   # alleen dan in de sleutel, zodat niet iedereen alles opnieuw stuurt
 		for run in game.daily_runs(i):
 			var k: String = "d:" + p + "/" + String(run[0])
-			var key := "%d|%s|%d" % [int(run[1]), name, num]
+			var key := "%d|%s|%d" % [int(run[1]), name, num] + ("|ster" if star else "")
 			if String(sent.get(k, "")) != key:
 				var splits: Array = []
 				for t in run[2]:
 					splits.append(roundi(float(t) * 1000.0))
 				var r: Dictionary = await _call(HTTPClient.METHOD_POST, "/score/" + DAILY_BOARD,
-					{"pid": p, "level": String(run[0]), "ms": int(run[1]), "name": name, "num": num, "splits": splits})
+					{"pid": p, "level": String(run[0]), "ms": int(run[1]), "name": name, "num": num, "star": star, "splits": splits})
 				if r["status"] == 0 or r["status"] == 429 or r["status"] >= 500:
 					break
 				sent[k] = key                  # ook als de dag al voorbij is (404)

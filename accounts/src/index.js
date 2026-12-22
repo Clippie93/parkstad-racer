@@ -36,7 +36,7 @@
 // Met token: header "Authorization: Bearer <token>".
 //
 // Ranglijsten (per spel en level, één regel per profiel):
-//   POST /score/<spel>          <- {"pid","level","ms","name","num"} (met token) -> {"ok":true,"blocked":false}
+//   POST /score/<spel>          <- {"pid","level","ms","name","num","star"} (met token) -> {"ok":true,"blocked":false}
 //                                  Bewaart de beste tijd aller tijden en van deze week. "name" leeg = anoniem.
 //                                  De naam geldt meteen voor alle tijden van dat profiel.
 //                                  Optioneel "info" (hoe gereden, wordt getoond) en "splits" (tussentijden in ms).
@@ -44,7 +44,7 @@
 //                                  tegen wie je rijdt: de tijd direct boven de jouwe (zonder eigen
 //                                  tijd: nummer 10 of de laatste), met tussentijden
 //   POST /score/<spel>/forget   <- {"pid"} (met token): tijden van een gewist profiel weg
-//   GET  /board/<spel>/<level>?period=all|week&pid=<pid>  -> {"total","week","top":[{rank,name,num,ms,me}],"me":{rank,ms}}
+//   GET  /board/<spel>/<level>?period=all|week&pid=<pid>  -> {"total","week","top":[{rank,name,num,ms,star,me}],"me":{rank,ms}}
 //                                  (token mag, dan staat je eigen plek erbij; namen op de bloklijst of
 //                                  van een verborgen account komen als "" = anoniem terug)
 //   POST /share/<spel>          <- {"pid","level","name","num"} (met token) -> {"code"}
@@ -534,6 +534,8 @@ export class Accounts extends DurableObject {
 		for (const col of ["info", "splits"]) {
 			try { sql.exec(`ALTER TABLE scores ADD COLUMN ${col} TEXT DEFAULT ''`); } catch (e) { /* bestaat al */ }
 		}
+		// ster achter je naam: alle doelen van vrij rijden in alle steden gehaald
+		try { sql.exec("ALTER TABLE scores ADD COLUMN star INTEGER DEFAULT 0"); } catch (e) { /* bestaat al */ }
 		sql.exec("CREATE TABLE IF NOT EXISTS blockwords (word TEXT PRIMARY KEY)");
 		sql.exec("CREATE TABLE IF NOT EXISTS hidden (account TEXT PRIMARY KEY)");
 		sql.exec(`CREATE TABLE IF NOT EXISTS ghosts (account TEXT, pid TEXT, game TEXT, level TEXT, ms INTEGER, data TEXT, t INTEGER,
@@ -568,9 +570,9 @@ export class Accounts extends DurableObject {
 		const hidden = new Set(sql.exec("SELECT account FROM hidden").toArray().map((r) => r.account));
 		const show = (r) => (hidden.has(r.account) || blockedName(r.name, extra) ? "" : r.name);
 		const total = sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = ?", game, level, key).one().n;
-		const rows = sql.exec("SELECT account, pid, ms, name, num, info FROM scores WHERE game = ? AND level = ? AND period = ? ORDER BY ms, t LIMIT 10",
+		const rows = sql.exec("SELECT account, pid, ms, name, num, info, star FROM scores WHERE game = ? AND level = ? AND period = ? ORDER BY ms, t LIMIT 10",
 			game, level, key).toArray();
-		const top = rows.map((r, i) => ({ rank: i + 1, name: show(r), num: r.num, ms: r.ms, info: r.info || "",
+		const top = rows.map((r, i) => ({ rank: i + 1, name: show(r), num: r.num, ms: r.ms, info: r.info || "", star: !!r.star,
 			me: !!account && r.account === account && r.pid === pid }));
 		let me = null;
 		if (account && pid) {
@@ -960,6 +962,9 @@ export class Accounts extends DurableObject {
 			if (sp.length > 64 || sp.some((x, i) => !Number.isFinite(x) || x <= 0 || x > ms || (i > 0 && x < sp[i - 1]))) {
 				sp = [];
 			}
+			// oudere versies van het spel sturen geen ster mee: dan blijft hij zoals hij was
+			const star = typeof data.star === "boolean" ? Number(data.star)
+				: sql.exec("SELECT COALESCE(MAX(star), 0) AS s FROM scores WHERE account = ? AND pid = ? AND game = ?", account, pid, game).one().s;
 			for (const period of game === DAILY ? ["all"] : ["all", isoWeek(now)]) {
 				const cur = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = ?",
 					account, pid, game, level, period).toArray()[0];
@@ -968,8 +973,8 @@ export class Accounts extends DurableObject {
 						account, pid, game, level, period, ms, name, num, now, info, JSON.stringify(sp));
 				}
 			}
-			// naam en startnummer gelden voor alle tijden van dit profiel
-			sql.exec("UPDATE scores SET name = ?, num = ? WHERE account = ? AND pid = ? AND game = ?", name, num, account, pid, game);
+			// naam, startnummer en ster gelden voor alle tijden van dit profiel
+			sql.exec("UPDATE scores SET name = ?, num = ?, star = ? WHERE account = ? AND pid = ? AND game = ?", name, num, star, account, pid, game);
 			// oude weken opruimen (na een half jaar)
 			sql.exec("DELETE FROM scores WHERE period != 'all' AND t < ?", now - 183 * 24 * 3600 * 1000);
 			// dagelijkse uitdagingen: tijden na een jaar weg, spookritten na een week
@@ -1038,9 +1043,9 @@ export class Accounts extends DurableObject {
 				.map((r) => ({ linked: iso(r.created), stored: "alleen een hash van het Google-id" })),
 			saves: sql.exec("SELECT game, rev, updated, data FROM saves WHERE account = ?", id).toArray()
 				.map((r) => ({ game: r.game, version: r.rev, updated: iso(r.updated), data: JSON.parse(r.data) })),
-			leaderboard: sql.exec("SELECT game, level, period, pid, ms, name, num, t FROM scores WHERE account = ? ORDER BY game, level, period", id).toArray()
+			leaderboard: sql.exec("SELECT game, level, period, pid, ms, name, num, star, t FROM scores WHERE account = ? ORDER BY game, level, period", id).toArray()
 				.map((r) => ({ game: r.game, level: r.level, period: r.period, profile: r.pid, time_ms: r.ms,
-					name: r.name || "(anoniem)", number: r.num, set: iso(r.t) })),
+					name: r.name || "(anoniem)", number: r.num, star: !!r.star, set: iso(r.t) })),
 			names_hidden: sql.exec("SELECT account FROM hidden WHERE account = ?", id).toArray().length > 0,
 			challenges: sql.exec("SELECT code, game, level, pid, ms, name, num, t FROM shares WHERE account = ? ORDER BY t", id).toArray()
 				.map((r) => ({ code: r.code, game: r.game, level: r.level, profile: r.pid, time_ms: r.ms,

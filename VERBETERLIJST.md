@@ -386,7 +386,7 @@ Aanleiding: de dochter van een collega haalde in één dag alle doelen in alle g
   - Elke volgende melding is lastiger: snellere auto, meer verkeer, regen of nacht. Score = aantal aanhoudingen in één dienst, met een eigen ranglijst.
   - Is er al: politieauto, portofoon, flitsers, zelfrijdende tegenstanders. Nieuw: vluchtgedrag, het aanhouden, nieuwe portofoonteksten.
   - **Eerst een proefrit in Heerlen:** één vluchter, één aanhouding. Pas verder bouwen als dat leuk is.
-- **Gouden ster naast je naam** op de ranglijsten als je alles hebt gehaald (klein).
+- ~~**Gouden ster naast je naam** op de ranglijsten als je alles hebt gehaald~~ **gebouwd 22-12, nog niet online** (accountserver eerst, dan het spel). Alle 7 doelen in alle 8 gebieden; geldt voor tijdrit, race en daguitdaging, ook voor tijden die je al had. Staat ook bij wie anoniem in de lijst staat.
 - Alles omgekeerd rijden: zie hieronder bij de daguitdaging.
 - **Groepsklassement** (voorkeur van Claude, liefst vóór het Slack-bericht): groep aanmaken, link delen, eigen ranglijst voor alleen die groep; groepen tegen elkaar op de gemiddelde tijd in de daguitdaging.
 - **Vlaaikoerier:** zoveel mogelijk vlaaien bezorgen binnen de tijd. Elke botsing of te wilde bocht beschadigt de vlaai en kost fooi.

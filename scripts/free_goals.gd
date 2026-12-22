@@ -244,6 +244,10 @@ func _done(id: String) -> void:
 		await get_tree().create_timer(2.6, false).timeout
 		Sfx.play(race, "checkpoint", -2.0)
 		race._big("ALLE DOELEN IN %s!\nGouden ster + nieuwe lak: %s" % [String(Game.current_level()["name"]).to_upper(), paint], 4.0, GOLD)
+		if Game.all_starred():
+			await get_tree().create_timer(4.4, false).timeout
+			Sfx.play(race, "checkpoint", -2.0)
+			race._big("HEEL PARKSTAD UITGESPEELD!\nGouden ster bij je naam op de ranglijsten", 5.0, GOLD)
 	else:
 		_note("Doelen: %d van %d gehaald" % [Game.goals_count(city), Game.FREE_GOALS.size()], 4.0)
 

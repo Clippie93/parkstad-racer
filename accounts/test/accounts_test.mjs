@@ -107,6 +107,16 @@ await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", lev
 await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "kerkrade", ms: 160000, name: "Annie", num: 8 });
 bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
 check(bd.body.top.find((x) => x.me).name === "Annie", "nieuwe naam geldt voor alle tijden");
+check(bd.body.top.every((x) => x.star === false), "nog geen sterren");
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "kerkrade", ms: 150000, name: "Annie", num: 8, star: true });
+bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
+check(bd.body.top.find((x) => x.me).star === true && bd.body.top.filter((x) => x.star).length === 1, "ster bij alle tijden van dit profiel, niet bij anderen");
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 179000, name: "Annie", num: 8 });
+bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
+check(bd.body.me.ms === 179000 && bd.body.top.find((x) => x.me).star === true, "oud spel zonder ster: ster blijft bij een nieuw record");
+await call("POST", "/score/parkstad-tijdrit", r1.body.token, { pid: "pidA1", level: "heerlen", ms: 179000, name: "Annie", num: 8, star: false });
+bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
+check(bd.body.top.find((x) => x.me).star === false, "ster weer weg als het spel dat zegt");
 await call("POST", "/score/parkstad-tijdrit/forget", r1.body.token, { pid: "pidA1" });
 bd = await call("GET", lvl + "?pid=pidA1", r1.body.token);
 check(bd.body.me === null && bd.body.total === base + 3, "profiel gewist: tijden weg");

@@ -805,26 +805,30 @@ func _city_sign(i: int, at: Vector2) -> Button:
         _goal_badge(btn, String(info["id"]))
     return btn
 
+func _gold_star(radius: float, border: float) -> Polygon2D:
+    var star := Polygon2D.new()
+    var pts := PackedVector2Array()
+    for k in range(10):
+        var a: float = -PI * 0.5 + float(k) * PI / 5.0
+        pts.append(Vector2(cos(a), sin(a)) * radius * (1.0 if k % 2 == 0 else 0.425))
+    star.polygon = pts
+    star.color = Color("f2c94c")
+    var edge := Line2D.new()
+    pts.append(pts[0])
+    edge.points = pts
+    edge.width = border
+    edge.default_color = Color("7a5a10")
+    star.add_child(edge)
+    return star
+
 # Rechtsboven op het bord: de doelen van vrij rijden (3/7), of een gouden ster als alles gehaald is.
 func _goal_badge(btn: Control, id: String) -> void:
     var g: int = Game.goals_count(id)
     if g <= 0:
         return
     if Game.city_starred(id):
-        var star := Polygon2D.new()
-        var pts := PackedVector2Array()
-        for k in range(10):
-            var a: float = -PI * 0.5 + float(k) * PI / 5.0
-            pts.append(Vector2(cos(a), sin(a)) * (20.0 if k % 2 == 0 else 8.5))
-        star.polygon = pts
-        star.color = Color("f2c94c")
+        var star := _gold_star(20.0, 2.0)
         star.position = Vector2(SIGN_W - 14.0, 12.0)
-        var edge := Line2D.new()
-        pts.append(pts[0])
-        edge.points = pts
-        edge.width = 2.0
-        edge.default_color = Color("7a5a10")
-        star.add_child(edge)
         btn.add_child(star)
         return
     var tag := PanelContainer.new()
@@ -1105,14 +1109,14 @@ func _load_board() -> void:
     for row in top:
         var me: bool = bool(row.get("me", false))
         mine_shown = mine_shown or me
-        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", ""))))
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", "")), bool(row.get("star", false))))
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()
         gap.custom_minimum_size = Vector2(0, 8)
         list.add_child(gap)
         var my_info: String = String(Game.account.best_race(Game.slot, String(Game.LEVELS[board_level]["id"]))[1]) if race else ""
-        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true, my_info))
+        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true, my_info, Game.all_starred()))
     var foot := ""
     if typeof(me_data) != TYPE_DICTIONARY:
         foot = ("Jij staat er nog niet in: rijd een race en je beste tijd komt er vanzelf bij." if race
@@ -1123,6 +1127,8 @@ func _load_board() -> void:
         foot = ("Je staat deze week %de van %d" if period == "week" else "Je staat %de van %d") % [int(me_data["rank"]), int(data.get("total", 0))]
     if not Game.board_anon() and Game.account.name_blocked(Game.slot):
         foot += "   ·   Je naam mag niet in de ranglijst: je staat er anoniem in."
+    if top.any(func(x): return bool(x.get("star", false))) or (typeof(me_data) == TYPE_DICTIONARY and Game.all_starred()):
+        foot += "   ·   Gouden ster: alle doelen in heel Parkstad gehaald"
     var f := _board_note(foot)
     f.add_theme_font_size_override("font_size", 16)
     list.add_child(f)
@@ -1166,13 +1172,13 @@ func _load_daily_board() -> void:
     for row in top:
         var me: bool = bool(row.get("me", false))
         mine_shown = mine_shown or me
-        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", ""))))
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", "")), bool(row.get("star", false))))
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()
         gap.custom_minimum_size = Vector2(0, 8)
         list.add_child(gap)
-        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true))
+        list.add_child(_board_row(int(me_data["rank"]), Game.account.board_name(Game.slot), Game.race_number(), int(me_data["ms"]), true, "", Game.all_starred()))
     var foot := ""
     if typeof(me_data) == TYPE_DICTIONARY:
         foot = ("Je werd gisteren %de van %d" if yesterday else "Je staat vandaag %de van %d") % [int(me_data["rank"]), int(data.get("total", 0))]
@@ -1180,6 +1186,8 @@ func _load_daily_board() -> void:
         foot = "Online opslaan staat uit: zet het aan bij Profiel om in de ranglijst te komen."
     elif not yesterday:
         foot = "Jij staat er nog niet in: tik bij Racen op de uitdaging van de dag."
+    if top.any(func(x): return bool(x.get("star", false))) or (typeof(me_data) == TYPE_DICTIONARY and Game.all_starred()):
+        foot += "   ·   Gouden ster: alle doelen in heel Parkstad gehaald"
     var f := _board_note(foot)
     f.add_theme_font_size_override("font_size", 16)
     list.add_child(f)
@@ -1217,7 +1225,7 @@ func _board_note(text: String) -> Label:
     l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     return l
 
-func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := "") -> Control:
+func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := "", starred := false) -> Control:
     var row := PanelContainer.new()
     var sb := StyleBoxFlat.new()
     sb.bg_color = Color("f3df68") if me else (Color("1a2230") if rank % 2 == 1 else Color("141b26"))
@@ -1235,9 +1243,22 @@ func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := ""
     r.custom_minimum_size = Vector2(60, 0)
     h.add_child(r)
     var n := _label(("#%d  " % num) + (name if name != "" else "Anoniem"), 20, ink if name != "" or me else Color("8d96a0"))
-    n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     n.clip_text = true
     h.add_child(n)
+    if starred:       # alle doelen in alle steden gehaald: ster direct achter de naam
+        var full: float = n.get_theme_font("font").get_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+        n.custom_minimum_size.x = minf(ceilf(full) + 4.0, 420.0)
+        var hold := Control.new()
+        hold.custom_minimum_size = Vector2(22, 0)
+        hold.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        var star := _gold_star(10.0, 1.5)
+        if me:        # je eigen regel is geel: donkerder, anders valt hij weg
+            star.color = Color("c77700")
+        star.position = Vector2(10, 16)
+        hold.add_child(star)
+        h.add_child(hold)
+    else:
+        n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     if info != "":
         var inf := _label(info, 15, Color("3a3320") if me else Color("8d96a0"))
         inf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
