@@ -10,7 +10,7 @@ const PROFILE_STEP := 2.0       # zelfde stap als race.gd (profile_for)
 
 const VLAAI_RADIUS := 3.4      # m (horizontaal) om een vlaai op te pakken
 const DONUT_TURNS := 3
-const DONUT_NEAR := 70.0       # m van een bezienswaardigheid
+const DONUT_NEAR := 90.0       # m van een bezienswaardigheid (was 70; 22-12: zichtbaar = erbij)
 const SPRINT_FACTOR := 1.25    # sprinttijd: ideale tijd van jouw auto + 25% (er rijdt verkeer)
 const TOP_FACTOR := 0.95       # topsnelheid: 95% van wat de startauto hier ideaal haalt
 const NOTE_T := 3.0
@@ -226,7 +226,7 @@ func _cp_name(i: int) -> String:
 # Bij een bezienswaardigheid: dichtbij het punt van de bezienswaardigheid zelf, of bij zijn
 # checkpointpoort. Die staat 70 m ervoor op de route (22-12: een collega draaide donuts vlak
 # voor de poort van Kasteel Strijthagen, "VOLGENDE ... 10 m", en dat telde niet).
-const DONUT_NEAR_GATE := 45.0
+const DONUT_NEAR_GATE := 60.0
 func _near_landmark(p: Vector3) -> bool:
 	for i in range(race.level.checkpoints.size()):
 		var a: Vector3 = race.level.checkpoints[i]["at"]
