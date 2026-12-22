@@ -169,8 +169,22 @@ func _ready() -> void:
 		vp_mirror.add_child(mcam)
 		mcam.current = true
 
+# Alleen als je even niets doet (22-12): elke stap laat het menu even haperen (op de Mac 70-150
+# ms per shader, op de iPhone meer), en dat voel je bij tikken, vegen of de muis bewegen. De
+# browser kan shaders niet op de achtergrond voorbereiden, dus wachten we op een rustig moment.
+const IDLE_MS := 700
+var last_input := 0
+func _input(event: InputEvent) -> void:
+	if done:
+		return
+	if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag \
+			or event is InputEventKey or event is InputEventJoypadButton:
+		last_input = Time.get_ticks_msec()
+
 func _process(_delta: float) -> void:
 	if done:
+		return
+	if Time.get_ticks_msec() - last_input < IDLE_MS:
 		return
 	if wait > 0:
 		wait -= 1
