@@ -1,7 +1,7 @@
 extends Node3D
 # Nederlandse flitspaal: grijze zuil met een grote kast bovenop en gele reflectiestrepen,
 # op de band naast de rijbaan. Rij je er meer dan 10 km/u te hard langs, dan flitst hij.
-# Rij je hem omver (net als in A2 Racer), dan valt hij om en krijg je extra tijd.
+# Rij je hem omver (net als in A2 Racer), dan valt hij om en krijg je geld.
 # Lokaal: +Z kijkt naar het aankomende verkeer, de weg ligt aan lokaal -X.
 const Kit = preload("res://scripts/build_kit.gd")
 const KNOCK_BONUS := 5.0

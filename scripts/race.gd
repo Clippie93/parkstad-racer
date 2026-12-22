@@ -51,7 +51,6 @@ const SPEED_MARGIN := [0.02, 0.06]   # Makkelijk/Normaal: hoogstens zoveel snell
 # tijdslimiet per stuk. Normaal is na jouw testritten iets sneller gezet (ze waren te traag).
 const DIFF_SKILL := [0.93, 1.015, 1.052]
 const DIFF_CAR := [0.97, 1.0, 1.04]
-const DIFF_LIMIT := [1.25, 1.0, 0.92]
 # Tegenstanders groeien deels mee met jouw auto: van elk voordeel t.o.v. de startauto
 # (snelheid, acceleratie, grip, remmen) krijgen zij dit deel ook. Een dure auto blijft
 # sneller, maar wint niet meer vanzelf.
@@ -85,7 +84,6 @@ const FINE_CAP := 0.5
 
 const GOLD_FACTOR := 1.06    # goud: binnen 6% van de ideale rit
 const SILVER_FACTOR := 1.20  # zilver: binnen 20%
-const LIMIT_FACTOR := 1.7    # tijdslimiet per stuk: ideale tijd + 70% (ruimte voor inhalen en tikken)
 const LAUNCH := 2.4          # tijdverlies door de staande start (optrekken tot topsnelheid duurt ~5 s)
 const PROFILE_STEP := 2.0
 const OFF_ROAD_MARGIN := 3.0 # stoep telt nog als weg
@@ -122,16 +120,18 @@ var car: ArcadeCar
 var state := State.COUNTDOWN
 var countdown := 3.5
 var last_beep := 0
-var time_left := 0.0
+# Strafseconden in een race (22-12, in plaats van de tijdslimiet): komen bij je eindtijd, zoals
+# in de Formule 1. Zitten niet in elapsed (bij samen racen is dat de klok van de server).
+var race_penalty := 0.0
+var rider_hits := 0           # fietsers, scooters en motorrijders aangereden deze race
+var cash_clean := 0           # bonus Netjes gereden
 var elapsed := 0.0
 var next_cp := 0
 var lap := 1
 var laps := 1
-var lap_bonus := 0.0          # extra tijd voor het eerste stuk van ronde 2, 3, ...
 var cp_s: Array[float] = []
 const CP_LEAD := 70.0      # zoveel meter vóór de bezienswaardigheid staat de checkpointpoort
 var cp_nodes: Array[Node3D] = []
-var cp_bonus: Array[float] = []
 var gold_time := 0.0
 var ideal_time := 0.0
 var profile := PackedFloat32Array()
@@ -798,20 +798,14 @@ func _checkpoints() -> void:
 		cp_nodes.append(node)
 	if free:
 		return
-	# Tijdlimiet en medailles volgen uit een ideale rit: overal zo hard als de bochten
-	# (grip van de auto) toelaten, met optrekken en remmen ertussen. Geen verkeer.
+	# Medailles (tijdrit) volgen uit een ideale rit: overal zo hard als de bochten (grip van
+	# de auto) toelaten, met optrekken en remmen ertussen. Geen verkeer. (Tot 22-12 ook een
+	# tijdslimiet per checkpoint in een race; beginners vielen daardoor al voor het eerste
+	# checkpoint af.)
 	_ideal_profile(r)
-	var prev: float = START_S
-	for i in range(count):
-		var leg: float = _leg_time(prev, cp_s[i]) + (LAUNCH if i == 0 else 0.0)
-		cp_bonus.append(ceilf(leg * LIMIT_FACTOR * DIFF_LIMIT[Game.difficulty()] + (4.0 if i == 0 else 1.0)))
-		prev = cp_s[i]
-	time_left = cp_bonus[0]
 	laps = (2 if twist == "rondes" else 1) if trial else int(level.laps)   # tijdrit: overal één ronde
 	ideal_time = _leg_time(START_S, cp_s[count - 1]) + LAUNCH
 	if laps > 1:
-		# van de finishlijn rond naar het eerste checkpoint
-		lap_bonus = ceilf(_leg_time(cp_s[count - 1], cp_s[0]) * LIMIT_FACTOR * DIFF_LIMIT[Game.difficulty()] + 1.0)
 		ideal_time += float(laps - 1) * _leg_time(0.0, r.length)
 	gold_time = snappedf(ideal_time * GOLD_FACTOR, 0.5)
 	silver_time = snappedf(ideal_time * SILVER_FACTOR, 0.5)
@@ -933,7 +927,7 @@ func _race_event(res: String, pos: int) -> void:
 	_ev_ended = true
 	Game.auto_gfx_feedback(_ev_frames, 100.0 * _ev_slow / maxf(1.0, float(_ev_frames)))
 	Game.web_event("race_end", {"lvl": String(Game.current_level()["id"]), "mode": _ev_mode(), "diff": Game.difficulty(),
-		"res": res, "pos": pos, "secs": snappedf(elapsed, 0.01), "cp": next_cp + (lap - 1) * cp_s.size(),
+		"res": res, "pos": pos, "secs": snappedf(elapsed + race_penalty, 0.01), "cp": next_cp + (lap - 1) * cp_s.size(),
 		"fps": snappedf(_ev_frames / _ev_frame_time, 0.1) if _ev_frame_time > 1.0 else 0.0,
 		"slow": snappedf(100.0 * _ev_slow / _ev_frames, 0.01) if _ev_frames > 0 else 0.0,
 		"steps": " ".join(_hitches).left(200),
@@ -1239,19 +1233,29 @@ func standings() -> Array:
 	var rows: Array = []
 	for d in rivals:
 		rows.append({"name": d.driver_name, "progress": d.progress(), "finished": d.finished, "time": d.finish_time, "lap": d.lap, "start": d.start_progress})
+	var me_done: bool = state == State.FINISHED
 	rows.append({"name": PLAYER_NAME, "progress": float(player_lap) * level.route.length + player_s,
-		"finished": state == State.FINISHED, "time": elapsed, "lap": player_lap, "start": START_S})
+		"finished": me_done, "time": elapsed + race_penalty, "lap": player_lap, "start": START_S})
 	if net_ghosts != null:
 		rows.append_array(net_ghosts.rows())
+	# Strafseconden: ben je binnen, dan telt je tijd plus straf. Wie nog rijdt, krijgt een
+	# geschatte eindtijd; is die beter dan jouw tijd met straf, dan eindigt hij voor je.
+	var use_est: bool = me_done and race_penalty > 0.0 and not Game.mp_active()
+	if use_est:
+		for r in rows:
+			if not r["finished"] and not r.get("gone", false):
+				r["est"] = _est_finish(r)
 	rows.sort_custom(func(a, b):
-		if a["finished"] and b["finished"]:
-			# samen racen: op tijd (overal dezelfde klok); de berichten van wie finishte komen
-			# niet altijd in die volgorde binnen
-			if Game.mp_active() and float(a["time"]) != float(b["time"]):
-				return float(a["time"]) < float(b["time"])
+		var ta: float = float(a["time"]) if a["finished"] else float(a.get("est", -1.0))
+		var tb: float = float(b["time"]) if b["finished"] else float(b.get("est", -1.0))
+		if ta >= 0.0 and tb >= 0.0:
+			# op tijd (overal dezelfde klok, bij samen racen die van de server); de berichten
+			# van wie finishte komen niet altijd in die volgorde binnen
+			if ta != tb:
+				return ta < tb
 			return finish_order.find(a["name"]) < finish_order.find(b["name"])
-		if a["finished"] != b["finished"]:
-			return a["finished"]
+		if (ta >= 0.0) != (tb >= 0.0):
+			return ta >= 0.0
 		if a.get("gone", false) != b.get("gone", false):
 			return b.get("gone", false)   # wie weg is onderaan
 		return a["progress"] > b["progress"])
@@ -1444,11 +1448,6 @@ func _process(delta: float) -> void:
 						ghost_rec.append([(_rec_prev[1] as Vector3).lerp(pos, k), lerp_angle(float(_rec_prev[2]), yaw, k)])
 					_rec_next += 1.0 / Ghost.RATE
 				_rec_prev = [race_clock, pos, yaw]
-			if not Game.mp_active() and not trial:
-				time_left -= delta
-				if time_left <= 0.0:
-					time_left = 0.0
-					_time_up()
 		State.FINISHED:
 			race_clock += delta
 			result_timer -= delta
@@ -1617,23 +1616,20 @@ func _on_checkpoint(body: Node3D, idx: int) -> void:
 		next_cp = 0
 		for n in cp_nodes:
 			n.visible = true
-		time_left += lap_bonus
 		Sfx.play(self, "lap", -4.0)
 		if trial:
 			var sl: Array = _split_text(splits.size() - 1)
 			_big("%s\n%s   %s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], Game.format_time(elapsed), sl[0]], 1.8, sl[1] if sl[0] != "" else Color("7be07b"))
 			return
-		_big("%s\n+%d s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], int(lap_bonus)], 1.8, Color("7be07b"))
+		_big("LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], 1.8, Color("7be07b"))
 		return
-	var bonus: float = cp_bonus[next_cp]
 	Sfx.play(self, "checkpoint", -5.0)
-	time_left += bonus
 	if trial:
 		# tijdrit: geen extra tijd, wel je tussentijd
 		var sp: Array = _split_text(splits.size() - 1)
 		_big("%s\n%s   %s" % [String(level.checkpoints[idx]["name"]), Game.format_time(elapsed), sp[0]], 1.8, sp[1])
 		return
-	_big("%s\n+%d s" % [String(level.checkpoints[idx]["name"]), int(bonus)], 1.6, Color("f3df68"))
+	_big(String(level.checkpoints[idx]["name"]), 1.6, Color("f3df68"))
 
 # Medaille op plaats: 1e goud, 2e zilver, 3e brons; daarbuiten geen medaille.
 func _medal_for(pos: int) -> int:
@@ -1646,26 +1642,27 @@ func _finish() -> void:
 	if trial:
 		_finish_trial()
 		return
+	# plaats over de streep (zonder straf), dan de eindstand met straf
+	var line_pos: int = _player_pos()
 	state = State.FINISHED
 	car.controls_enabled = false
 	finish_order.append(PLAYER_NAME)
-	var rows: Array = standings()
-	var pos: int = 1
-	for i in range(rows.size()):
-		if rows[i]["name"] == PLAYER_NAME:
-			pos = i + 1
+	var pos: int = _player_pos()
+	_clean_bonus()
 	_race_event("finish", pos)
 	var id: String = String(Game.current_level()["id"])
 	var medal: int = _medal_for(pos)
 	Sfx.play(self, "finish" if pos <= 3 else "fail", -3.0)
-	var record: bool = Game.record_finish(id, elapsed, medal)
+	var total: float = elapsed + race_penalty
+	var record: bool = Game.record_finish(id, total, medal)
 	var is_final: bool = Game.current_index == Game.LEVELS.size() - 1
 	var title: String = ("PARKSTAD KAMPIOEN!" if is_final else "GEWONNEN!") if pos == 1 else "FINISH!  %de PLAATS" % pos
 	var lines := [
 		[title, 42, Color("f3df68") if pos <= 3 else Color.WHITE],
-		["%s   %s%s" % [level.level_title, Game.format_time(elapsed), ("   " + Game.MEDAL_NAMES[medal]) if medal > 0 else ""], 26, Game.MEDAL_COLORS[medal] if medal > 0 else Color.WHITE],
+		["%s   %s%s" % [level.level_title, Game.format_time(total), ("   " + Game.MEDAL_NAMES[medal]) if medal > 0 else ""], 26, Game.MEDAL_COLORS[medal] if medal > 0 else Color.WHITE],
 		["%s   -   %s" % [Game.DIFFICULTIES[Game.difficulty()].to_upper(), "NIEUW RECORD!" if record else "record %s" % Game.format_time(Game.best_time(id))], 18, Color("7be07b") if record else Color("cfd3d6")],
 	]
+	lines.append_array(_penalty_lines(line_pos, pos))
 	lines.append_array(_finale_note(pos == 1 and not is_final, false))
 	lines.append_array(_payout(pos))
 	var buttons := [["Opnieuw", _retry]]
@@ -1677,6 +1674,30 @@ func _finish() -> void:
 	_show_panel(lines, buttons, _results_tabs())
 	_refresh_results()
 
+func _player_pos() -> int:
+	var rows: Array = standings()
+	for i in range(rows.size()):
+		if rows[i]["name"] == PLAYER_NAME:
+			return i + 1
+	return rows.size()
+
+# Strafseconden op het eindscherm: "Over de finish als 2e, met 10 s straf 3e".
+func _penalty_lines(line_pos: int, pos: int) -> Array:
+	if race_penalty <= 0.0:
+		return []
+	var t: String
+	if pos != line_pos:
+		t = "Over de finish als %de, met %d s straf %de" % [line_pos, roundi(race_penalty), pos]
+	else:
+		t = "Waarvan %d s straf (plaats blijft %de)" % [roundi(race_penalty), pos]
+	return [[t, 18, Color("ef5a4f")]]
+
+# Netjes gereden: geen fietser, scooter of motorrijder geraakt en niet aangehouden.
+const CLEAN_BONUS := 200
+func _clean_bonus() -> void:
+	if race_penalty <= 0.0 and rider_hits == 0:
+		cash_clean = CLEAN_BONUS
+
 # Samen racen: plaats onder de spelers, prijzengeld zoals in de single player, geen
 # medailles of records; daarna terug naar de kamer.
 func _finish_mp() -> void:
@@ -1684,15 +1705,18 @@ func _finish_mp() -> void:
 	car.controls_enabled = false
 	var pos: int = net_ghosts.finish_position()
 	finish_order.append(PLAYER_NAME)
-	net_ghosts.send_finish(elapsed)
+	net_ghosts.send_finish(elapsed + race_penalty)
+	_clean_bonus()
 	_race_event("finish", pos)
 	Sfx.play(self, "finish" if pos <= 3 else "fail", -3.0)
 	var n: int = standings().size()
 	var lines := [
 		["GEWONNEN!" if pos == 1 else "FINISH!  %de VAN %d" % [pos, n], 42, Color("f3df68") if pos <= 3 else Color.WHITE],
-		["%s   %s   -   samen in kamer %s" % [level.level_title, Game.format_time(elapsed), Game.net().code], 24, Color.WHITE],
+		["%s   %s   -   samen in kamer %s" % [level.level_title, Game.format_time(elapsed + race_penalty), Game.net().code], 24, Color.WHITE],
 		["Multiplayer: prijzengeld wel, medailles en records niet.", 16, Color("cfd3d6")],
 	]
+	if race_penalty > 0.0:
+		lines.append(["waarvan %d s straf" % roundi(race_penalty), 18, Color("ef5a4f")])
 	lines.append_array(_payout(pos))
 	_show_panel(lines, [["Terug naar de kamer", _back_to_room]], _results_tabs())
 	_refresh_results()
@@ -1853,13 +1877,20 @@ func _two_columns(out: Array, widths: Array, value_right: bool) -> Control:
 		out.append(cells)
 	return row
 
+# Geschatte eindtijd van wie nog rijdt: huidige klok + resterende afstand met zijn
+# gemiddelde snelheid tot nu toe.
+func _est_finish(row: Dictionary) -> float:
+	var target: float = float(laps) * level.route.length
+	var done: float = float(row["progress"]) - float(row["start"])
+	var avg: float = maxf(5.0, done / maxf(1.0, race_clock))
+	return race_clock + maxf(0.0, target - float(row["progress"])) / avg
+
 func _refresh_results() -> void:
 	if result_cells.is_empty():
 		return
 	var rows: Array = standings()
-	var L: float = level.route.length
-	var target: float = float(laps) * L
-	var leader_time: float = float(rows[0]["time"]) if rows[0]["finished"] else -1.0
+	# leider: zijn tijd, of zijn geschatte eindtijd als hij (met jouw straf) voor je eindigt
+	var leader_time: float = float(rows[0]["time"]) if rows[0]["finished"] else float(rows[0].get("est", -1.0))
 	for i in range(mini(rows.size(), result_cells.size())):
 		var row: Dictionary = rows[i]
 		var me: bool = row["name"] == PLAYER_NAME
@@ -1872,11 +1903,13 @@ func _refresh_results() -> void:
 			var t: float = float(row["time"])
 			txt = Game.format_time(t) if i == 0 else "+%.3f" % (t - leader_time)
 		else:
-			# schatting: huidige klok + resterende afstand met zijn gemiddelde snelheid tot nu toe
-			var done: float = float(row["progress"]) - float(row["start"])
-			var avg: float = maxf(5.0, done / maxf(1.0, race_clock))
-			var est: float = race_clock + maxf(0.0, target - float(row["progress"])) / avg
-			txt = ("~+%.1f" % (est - leader_time)) if leader_time > 0.0 else "ronde %d / %d" % [mini(int(row["lap"]) + 1, laps), laps]
+			var est: float = float(row.get("est", _est_finish(row)))
+			if i == 0 and row.has("est"):
+				txt = "~" + Game.format_time(est)   # geschat sneller dan jij met je straf
+			elif leader_time > 0.0:
+				txt = "~+%.1f" % (est - leader_time)
+			else:
+				txt = "ronde %d / %d" % [mini(int(row["lap"]) + 1, laps), laps]
 			grey = true
 		var col: Color = Color("f3df68") if me else (Color("8d96a0") if grey else Color("e6e8ea"))
 		var cells: Array = result_cells[i]
@@ -1885,17 +1918,6 @@ func _refresh_results() -> void:
 		cells[2].text = txt
 		for c in cells:
 			c.add_theme_color_override("font_color", col)
-
-func _time_up() -> void:
-	state = State.TIME_UP
-	_race_event("time_up", 0)
-	Sfx.play(self, "fail", -3.0)
-	car.controls_enabled = false
-	_show_panel([
-		["TIJD OP!", 46, Color("ef5a4f")],
-		["%d van %d checkpoints gehaald" % [next_cp, cp_s.size()], 24, Color.WHITE],
-		["Tip: elk checkpoint geeft extra tijd, ontwijk het verkeer.", 17, Color("cfd3d6")],
-	] + _payout(0), [["Opnieuw", _retry], ["Garage", Game.garage], ["Menu", Game.go_menu]])
 
 func _retry() -> void:
 	if trial and not Game.mp_active() and not twist in ["verkeer", "netjes"]:   # met verkeer: alles opnieuw neerzetten
@@ -2400,8 +2422,9 @@ func _update_hud() -> void:
 		time_label.text = Game.format_time(elapsed)
 		time_label.add_theme_color_override("font_color", Color.WHITE)
 	else:
-		time_label.text = "TIJD  %d" % ceili(time_left) if state != State.FINISHED else "TIJD  -"
-		time_label.add_theme_color_override("font_color", Color("ef5a4f") if time_left < 10.0 and state == State.RACING else Color.WHITE)
+		# race: je racetijd; strafseconden ernaast in rood (komen bij de finish erbij)
+		time_label.text = Game.format_time(elapsed)
+		time_label.add_theme_color_override("font_color", Color.WHITE)
 	if trial:
 		var rec: float = Game.best_trial(String(Game.current_level()["id"]))
 		if not daily.is_empty():
@@ -2411,7 +2434,8 @@ func _update_hud() -> void:
 		if chase_name != "" and chase_name != "je record":
 			elapsed_label.text += "   ·   TEGEN %s  %s" % [chase_name.to_upper(), Game.format_time(chase_time)]
 	else:
-		elapsed_label.text = "RACETIJD  %s" % Game.format_time(elapsed)
+		elapsed_label.text = ("STRAF  +%d s" % roundi(race_penalty)) if race_penalty > 0.0 else ""
+		elapsed_label.add_theme_color_override("font_color", Color("ef5a4f"))
 	var lap_text: String = ("RONDE %d / %d   " % [lap, laps]) if laps > 1 else ""
 	if next_cp < cp_s.size():
 		cp_label.text = lap_text + "CHECKPOINT %d / %d   >  %s" % [next_cp + 1, cp_s.size(), String(level.checkpoints[next_cp]["name"])]
@@ -2477,13 +2501,6 @@ func _secs(t: float) -> String:
 	if t >= 60.0:
 		return "%d:%06.3f" % [int(t / 60.0), fmod(t, 60.0)]
 	return "%.3f" % t
-
-# Beloning, bv. een omvergereden flitspaal: extra tijd en een melding.
-func bonus_time(sec: float, text: String) -> void:
-	if state != State.RACING:
-		return
-	time_left += sec
-	_big("%s\n+%d s" % [text, int(sec)], 1.6, Color("7be07b"))
 
 # Naam van een racer (jij of een tegenstander); "" voor politie en verkeer.
 func racer_name(body: Node) -> String:
@@ -2564,8 +2581,8 @@ func camera_remote_knock(cam: Node3D, dir: Vector3, who: String) -> void:
 func flash_message(text: String) -> void:
 	_big(text, 1.4, Color("f4f6ff"))
 
-# Flitspaal omvergereden: extra tijd en geld.
-func camera_knocked(sec: float) -> void:
+# Flitspaal omvergereden: geld (de tijd erbij verviel met de tijdslimiet, 22-12).
+func camera_knocked(_sec: float) -> void:
 	if twist == "flits" or twist == "snel":
 		Sfx.play(self, "crash", -4.0)
 		_invalid_run("FLITSER OMVER!")
@@ -2583,11 +2600,10 @@ func camera_knocked(sec: float) -> void:
 		return
 	if state != State.RACING:
 		return
-	time_left += sec
 	cash_cameras += CAMERA_BONUS
 	Sfx.play(self, "crash", -4.0)
 	Sfx.play(self, "coin", -5.0)
-	_big("FLITSER OMVER!\n+%d s   +%s" % [int(sec), Game.format_money(CAMERA_BONUS)], 1.6, Color("7be07b"))
+	_big("FLITSER OMVER!\n+%s" % Game.format_money(CAMERA_BONUS), 1.6, Color("7be07b"))
 
 # Dagelijkse uitdaging: strafseconden erbij (de klok springt vooruit; de spookauto niet).
 # Negatief = tijd eraf (sloopkogel).
@@ -2722,7 +2738,7 @@ func speeding_fine(kmh: int, limit: int) -> void:
 
 # ---------------------------------------------------------------- politie
 const POLICE_FINE := 300
-const POLICE_TIME := 6.0
+const POLICE_TIME := 5.0     # strafseconden bij een aanhouding (plus de boete)
 const POLICE_ESCAPE_BONUS := 100
 const POLICE_BEHIND := 120.0
 # De politie groeit mee met jouw auto (inclusief upgrades): jouw rijwaarden maal deze
@@ -3069,9 +3085,9 @@ func police_caught() -> void:
 		return
 	var fine: int = _scaled(POLICE_FINE)
 	cash_fines += fine
-	time_left = maxf(0.0, time_left - POLICE_TIME)
+	race_penalty += POLICE_TIME
 	Sfx.play(self, "fail", -4.0)
-	_big("AANGEHOUDEN!\n-%d s   BOETE  %s" % [int(POLICE_TIME), Game.format_money(fine)], 2.0, Color("6fa8ff"), false, true)
+	_big("AANGEHOUDEN!\n+%d s STRAF   BOETE  %s" % [int(POLICE_TIME), Game.format_money(fine)], 2.0, Color("6fa8ff"), false, true)
 
 func police_escaped(earned := true) -> void:
 	police_cool = 25.0
@@ -3128,10 +3144,16 @@ func _build_police_spare() -> void:
 	p.prepare(pc)
 	police_spare = pc
 
-# Fietser omvergereden: boete en tijdstraf.
-# Geen geld, maar flink wat tijd: doe je het te vaak, dan raak je door je tijd heen. En de
-# politie komt altijd (ook op Makkelijk), tenzij de politie uit staat.
-const CYCLIST_TIME := 8.0
+# Fietser, scooter of motorrijder aangereden: strafseconden op je eindtijd (de eerste keer
+# 5 s, daarna elke keer 10 s, zoals de tijdstraffen in de Formule 1), altijd, ook per
+# ongeluk. En de politie komt altijd (ook op Makkelijk), tenzij de politie uit staat.
+const RIDER_PENALTY := [5.0, 10.0]
+
+func _rider_penalty() -> float:
+	var sec: float = RIDER_PENALTY[mini(rider_hits, RIDER_PENALTY.size() - 1)]
+	rider_hits += 1
+	race_penalty += sec
+	return sec
 # scooter of motor aangereden: zelfde straf als bij een fietser
 func rider_hit(kind: String) -> void:
 	var who: String = "SCOOTER" if kind == "scooter" else "MOTORRIJDER"
@@ -3141,9 +3163,9 @@ func rider_hit(kind: String) -> void:
 	if state != State.RACING:
 		return
 	police_report("aanrijding", "scooter" if kind == "scooter" else "motorrijder")
-	time_left = maxf(0.0, time_left - CYCLIST_TIME)
+	var sec := _rider_penalty()
 	Sfx.play(self, "fail", -3.0)
-	_big("%s AANGEREDEN!\n-%d s" % [who, int(CYCLIST_TIME)], 1.8, Color("ef5a4f"))
+	_big("%s AANGEREDEN!\n+%d s STRAF" % [who, int(sec)], 1.8, Color("ef5a4f"))
 	spawn_police(0, "Aanrijding met " + ("een scooter" if kind == "scooter" else "een motorrijder") + " %s, voertuig rijdt door.", true, "scooter" if kind == "scooter" else "motor")
 
 func cyclist_hit() -> void:
@@ -3153,9 +3175,9 @@ func cyclist_hit() -> void:
 	if state != State.RACING:
 		return
 	police_report("aanrijding", "fietser")
-	time_left = maxf(0.0, time_left - CYCLIST_TIME)
+	var sec := _rider_penalty()
 	Sfx.play(self, "fail", -3.0)
-	_big("FIETSER AANGEREDEN!\n-%d s" % int(CYCLIST_TIME), 1.8, Color("ef5a4f"))
+	_big("FIETSER AANGEREDEN!\n+%d s STRAF" % int(sec), 1.8, Color("ef5a4f"))
 	spawn_police(0, "Aanrijding met een fietser %s, voertuig rijdt door.", true, "fiets")
 
 # Door rood gereden: net als een flitser omverrijden levert dat juist iets op (een
@@ -3190,9 +3212,9 @@ func _payout(pos: int) -> Array:
 	var prize: int = prize_for(pos) if pos > 0 else 0
 	# boetes gaan alleen van wat je deze race verdient af (nooit van je spaargeld), en
 	# hoogstens de helft daarvan: goed rijden levert altijd iets op
-	var earned: int = prize + cash_cameras + cash_red + cash_escape
+	var earned: int = prize + cash_cameras + cash_red + cash_escape + cash_clean
 	var charged: int = mini(cash_fines, int(float(earned) * FINE_CAP))
-	var total: int = prize + cash_cameras + cash_red + cash_escape - charged
+	var total: int = earned - charged
 	if not paid:
 		paid = true
 		Game.add_money(total)
@@ -3206,6 +3228,8 @@ func _payout(pos: int) -> Array:
 		parts.append("+%s door rood" % Game.format_money(cash_red))
 	if cash_escape > 0:
 		parts.append("+%s ontsnapt" % Game.format_money(cash_escape))
+	if cash_clean > 0:
+		parts.append("+%s netjes gereden" % Game.format_money(cash_clean))
 	if cash_fines > 0:
 		parts.append("-%s boetes%s" % [Game.format_money(charged), " (max.)" if charged < cash_fines else ""])
 	var line: String = ("   ".join(parts) if parts.size() > 0 else "geen inkomsten") + "   =  %s%s" % ["+" if total >= 0 else "", Game.format_money(total)]

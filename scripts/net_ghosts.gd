@@ -605,6 +605,6 @@ func rows() -> Array:
 func finish_position() -> int:
 	var n := 0
 	for row in race.standings():
-		if row["finished"] and String(row["name"]) != race.PLAYER_NAME and float(row["time"]) <= race.elapsed:
+		if row["finished"] and String(row["name"]) != race.PLAYER_NAME and float(row["time"]) <= race.elapsed + race.race_penalty:
 			n += 1
 	return n + 1
