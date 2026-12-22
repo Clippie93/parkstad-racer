@@ -223,11 +223,19 @@ func _cp_name(i: int) -> String:
 		return "DE START"
 	return String(race.level.checkpoints[i]["name"]) if i >= 0 and i < race.level.checkpoints.size() else ""
 
+# Bij een bezienswaardigheid: dichtbij het punt van de bezienswaardigheid zelf, of bij zijn
+# checkpointpoort. Die staat 70 m ervoor op de route (22-12: een collega draaide donuts vlak
+# voor de poort van Kasteel Strijthagen, "VOLGENDE ... 10 m", en dat telde niet).
+const DONUT_NEAR_GATE := 45.0
 func _near_landmark(p: Vector3) -> bool:
-	for cp in race.level.checkpoints:
-		var a: Vector3 = cp["at"]
+	for i in range(race.level.checkpoints.size()):
+		var a: Vector3 = race.level.checkpoints[i]["at"]
 		if Vector2(p.x - a.x, p.z - a.z).length() < DONUT_NEAR:
 			return true
+		if i < race.cp_s.size():
+			var gate: Vector3 = race.level.route.pos_at(race.cp_s[i])
+			if Vector2(p.x - gate.x, p.z - gate.z).length() < DONUT_NEAR_GATE:
+				return true
 	return false
 
 # Topsnelheid: wat de startauto (zonder upgrades) hier op het snelste stuk ideaal haalt,
