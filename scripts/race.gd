@@ -444,6 +444,17 @@ func _weather() -> void:
 	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	car.add_child(p)
+	weather_p = p
+
+# Het weer valt in een vak rond de auto, maar blijft in de wereld hangen. Bij hoge snelheid
+# rij je onder vallende sneeuw uit voordat die beneden is (22-12: "de sneeuw gaat weg als je
+# hard rijdt"). Daarom schuift het vak naar voren: zo ver als je rijdt in de halve valtijd.
+var weather_p: CPUParticles3D = null
+func _weather_follow() -> void:
+	if weather_p == null:
+		return
+	var v: float = maxf(0.0, -(car.global_transform.basis.inverse() * car.velocity).z)
+	weather_p.position.z = -14.0 - v * weather_p.lifetime * 0.5
 
 # Kleine dingen (paaltjes, borden, bloembakken, ramen) hoeven in de verte niet getekend te
 # worden: dat scheelt de grafische chip duizenden tekenopdrachten per frame. Hoe kleiner, hoe
@@ -1345,6 +1356,7 @@ func _physics_process(_delta: float) -> void:
 	car.surface_speed = lerpf(OFF_SPEED, 1.0, car.offroad) if off else 1.0
 
 func _process(delta: float) -> void:
+	_weather_follow()
 	if loading:
 		return
 	if not snel_cams.is_empty() and state == State.RACING:
@@ -1544,6 +1556,12 @@ func _load_daily_chase(total: int) -> void:
 	if testing:
 		return
 	var c: Dictionary = await Game.account.chase(date, Game.account.DAILY_BOARD)
+	if chase_name == "je record" and chase_ghost == "":
+		# je record van een ander apparaat (22-12: telefoon -> Mac): de spookrit staat online
+		var me = c.get("me")
+		if typeof(me) == TYPE_DICTIONARY and roundi(chase_time * 1000.0) == int(me.get("ms", 0)) and typeof(me.get("ghost")) == TYPE_STRING:
+			chase_ghost = String(me["ghost"])
+			_show_ghost()
 	_chase_target(c.get("target"), total)
 
 func _test_key() -> String:
