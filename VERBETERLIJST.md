@@ -7,6 +7,7 @@
 - Menu: het voorbereiden pauzeert zolang je tikt, veegt, de muis beweegt of een toets indrukt (pas na 0,7 s rust verder). Elke stap liet het menu even haperen (Mac 70-150 ms per shader); je merkte vertraging in het menu.
 - Sneeuw verdween als je hard reed (je reed onder de vallende sneeuw uit): het sneeuwvak schuift nu mee naar voren met je snelheid (halve valtijd; 144 km/u: 66 m voor de auto).
 - Daguitdaging: je record van een ander apparaat (telefoon -> Mac) kwam zonder spookrit. Nu komt de spookrit online mee (me.ghost uit /chase), zoals bij de tijdrit al.
+- Tijdrit/daguitdaging: in Brunssum staat een stoplicht vlak na een checkpoint, en DOOR ROOD! overschreef je tussentijd. De tussentijd gaat nu voor (1,8 s); DOOR ROOD! vervalt dan in tijdrit en vrij rijden (levert daar niets op; later tonen voelt willekeurig). In een race blijft het zoals het was.
 - Statistiek 22-12: een nieuwe speler (Mac) begon in Landgraaf (2e) en kreeg daarna in Brunssum 5x TIJD OP op 3.1.3, maar zette door; kocht de Heuvelland Rally.
 
 ## v3.2.0 (22-12)
