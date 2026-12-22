@@ -58,7 +58,9 @@ const DIFF_LIMIT := [1.25, 1.0, 0.92]
 # Hoeveel van het voordeel van jouw auto (gekochte auto en upgrades) de tegenstanders
 # ook krijgen. Moeilijk = alles: daar blijft het even zwaar wat je ook koopt (jouw keuze,
 # 25-11); op Normaal en Makkelijk maken upgrades het merkbaar makkelijker.
-const DIFF_CATCHUP := [0.3, 0.5, 1.0]
+# Normaal 0,5 -> 0,75 (22-12): met de Buitenring R won je in Heerlen met 30 s voorsprong.
+# Voor wie in de startauto rijdt (nieuwe spelers) verandert dit niets.
+const DIFF_CATCHUP := [0.3, 0.75, 1.0]
 # Inhaalhulp per moeilijkheid: maximale extra topsnelheid/acceleratie voor een tegenstander
 # die achter jou ligt. Op Moeilijk kan een level dit verhogen (level.hard_catch_up).
 const CATCH_UP := [0.0, 0.0, 0.0]

@@ -641,6 +641,10 @@ export class Stats extends DurableObject {
 				// erbij: "menu 25/25 2800" = klaar in 2,8 s, "menu 6/25 -" = nog bezig bij de start)
 				recent_loads: q(`SELECT t, dev, br, gpu, lvl, load_ms, prewarm_ms, steps, nth FROM ev
 					WHERE day >= ? AND e = 'race_start' AND steps IS NOT NULL AND steps != '' ORDER BY t DESC LIMIT 15`, since),
+				// eerste races (modus race) van elke speler: eindigen beginners in de top 3? (22-12)
+				first_races: q(`SELECT vid, t, lvl, diff, res, pos, n, secs FROM (SELECT vid, t, lvl, diff, res, pos, n, secs,
+					ROW_NUMBER() OVER (PARTITION BY vid ORDER BY t) AS k FROM ev WHERE e = 'race_end' AND mode = 'race' AND day >= ?)
+					WHERE k <= 6 ORDER BY vid, t`, since),
 				// de laatste races met haperingen (steps = "ms@meter:wat ..." per hapering)
 				hitch_runs: q(`SELECT t, dev, br, gpu, lvl, fps, slow, secs, steps, nth FROM ev
 					WHERE day >= ? AND e = 'race_end' AND steps IS NOT NULL AND steps != '' ORDER BY t DESC LIMIT 25`, since),
