@@ -76,7 +76,7 @@ const LINK_MS = 10 * 60 * 1000;
 const SAVE_MAX = 256 * 1024;
 const GHOST_MAX = 120 * 1024;    // spookrit als tekst: ~11 kB per minuut
 const CLAIM_FAILS = 10;          // mislukte koppelcodes per IP per 10 minuten
-const NEW_ACCOUNTS = 30;         // nieuwe accounts per IP per uur
+const NEW_ACCOUNTS = 500;        // nieuwe accounts per IP per uur (kantoor: iedereen achter één adres)
 const HEADERS = {
 	"Access-Control-Allow-Origin": "*",
 	"Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
@@ -192,7 +192,7 @@ const GAMES = {
 	"parkstad-race": { heerlen: 92, kerkrade: 81, landgraaf: 100, brunssum: 86, simpelveld: 104,
 		voerendaal: 84, beekdaelen: 83, finale: 77 },
 };
-const SCORES_PER_HOUR = 300;     // insturen per IP per uur
+const SCORES_PER_HOUR = 3000;    // insturen per IP per uur (idem)
 
 // Dagelijkse uitdaging: elke dag een stad, een auto (zonder upgrades) en een draai eraan, voor
 // iedereen gelijk. Het spel weet wat elke draai betekent (zie race.gd):
