@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v3.1.2 (22-12)
+- Sneller laden: de rondvlucht achter het laadscherm (tegen haperingen in ronde 1) is gehalveerd, nu alle shadersoorten al vooraf klaarstaan. iPhone: de stap shaders kostte ~3,2 s van de ~5 s, verwacht ~1,5 s winst; Mac op Gemiddeld 2,2 -> 1,8 s. Haperingen in ronde 1 terug in de haperlog? Dan terugdraaien.
+- Testraces 22-12 (iPhone, eerste race Heerlen, 3.1.1): 4,7-5,1 s, menu klaar of niet maakte ~0,15 s uit. De 23 s van 21-12 was de hele telefoon die traag was (ook level bouwen 2x zo traag), niet het menu.
+- Statistiek (dashboard): ook de laatste laadbeurten met stappen, niet alleen de trage, met hoe ver het voorbereiden in het menu was.
+
 ## v3.1.1 (22-12)
 - Voorbereiden in het menu hielp op de telefoon niet: de race tekent daar op lagere resolutie en gebruikt dan andere shadervarianten. Het menu bereidt nu dezelfde voor. Mac op Gemiddeld: eerste race 2,8 -> 2,2 s.
 - Start je een race voordat het menu klaar is, dan stopt het voorbereiden en doet de race de rest (iPhone 21-12, 23:20: eerste race Heerlen 23 s, vermoedelijk doordat beide tegelijk liepen).
