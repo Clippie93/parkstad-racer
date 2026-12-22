@@ -598,7 +598,7 @@ func _prewarm() -> void:
 	# de spiegel tekent met een eigen camera: die laat ik ook even naar alles kijken
 	if mirror != null:
 		mirror.prewarm_view = hold
-	for i in 8:
+	for i in 4:
 		await get_tree().process_frame
 	if mirror != null:
 		mirror.prewarm_view = null
@@ -611,9 +611,12 @@ func _prewarm() -> void:
 # elke plek één keer, met de spiegel mee. Zo komt alles wat je onderweg ziet (met de echte
 # verlichting, op afstand, doorzichtig glas ...) al een keer in beeld voor de start. Zonder
 # dit haperde ronde 1 op de iPhone nog op een paar plekken (Heerlen, rond het Pancratiusplein),
-# omdat de browser daar pas een shader klaarzette. 25 tot 40 beeldjes, achter het laadscherm.
-const FLYOVER_MIN_STEP := 100.0
-const FLYOVER_MAX_FRAMES := 40
+# omdat de browser daar pas een shader klaarzette. 13 tot 20 beeldjes, achter het laadscherm.
+# Was 25 tot 40 (stap 100 m); gehalveerd 22-12 nu alle shadersoorten al in het menu en met de
+# vlakjes hierboven klaarstaan: op de iPhone kostte de rondvlucht ~3 s (zo'n 65 ms per beeldje).
+# Haperingen in ronde 1 terug in de haperlog? Dan weer 100 / 40.
+const FLYOVER_MIN_STEP := 200.0
+const FLYOVER_MAX_FRAMES := 20
 
 func _prewarm_flyover(back_to: Camera3D) -> void:
 	var r = level.route
