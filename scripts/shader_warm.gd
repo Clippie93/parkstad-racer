@@ -10,11 +10,20 @@ class_name ShaderWarm
 # beeldjes, zodat het menu niet lang blijft hangen. Komt een soort niet in de lijst voor, dan
 # doet de race het zelf nog (zoals vroeger).
 const LIST := "res://data/prewarm.json"
+# Letters (22-12): op de iPhone kostte het eerste beeldje van het voorbereiden in de race ~2 s,
+# vooral doordat elke letter op elke grootte voor het eerst getekend wordt. Het lettertype
+# onthoudt getekende letters, dus dat kan ook hier al: 3D-teksten (plaatsnaamborden, borden,
+# naambordjes) met dezelfde instellingen, en de schermteksten op elke grootte.
+const TEXT_LIST := "res://data/prewarm_text.json"
+const CHARS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:;-+!?'\"()/%€"
+const LABEL_PROPS := ["font_size", "outline_size", "billboard", "no_depth_test", "double_sided",
+	"fixed_size", "shaded", "alpha_cut", "texture_filter"]
 const Houses = preload("res://scripts/levels/houses.gd")
 const PER_STEP := 1          # shadersoorten per stap
 const STEP_FRAMES := 2       # beeldjes tussen twee stappen
 
 var vp: SubViewport
+var vp_mirror: SubViewport     # zelfde wereld op volle resolutie (variant van de spiegel)
 var hold: Node3D
 var todo: Array = []
 var mats: Array = []          # vasthouden: zo blijven de vertaalde shaders bestaan
@@ -31,6 +40,29 @@ var ms := -1                # hoe lang het duurde (-1: nog bezig of gestopt)
 # Alleen voor tools/bake_prewarm.gd: de race schrijft elke shadersoort die hij voorbereidt op.
 static var logging := false
 static var logged: Array = []
+static var logged_labels := {}   # instellingen (json) -> letters
+static var logged_sizes: Array = []
+static func record_label(l: Label3D) -> void:
+	var props := {}
+	for k in LABEL_PROPS:
+		props[k] = l.get(k)
+	var key := JSON.stringify(props)
+	var have: String = logged_labels.get(key, "")
+	for c in l.text:
+		if not have.contains(c) and not CHARS.contains(c):
+			have += c
+	logged_labels[key] = have
+static func record_size(fs: int) -> void:
+	if not logged_sizes.has(fs):
+		logged_sizes.append(fs)
+static func text_list() -> Dictionary:
+	var labels: Array = []
+	for key in logged_labels:
+		var e: Dictionary = JSON.parse_string(key)
+		e["extra"] = logged_labels[key]
+		labels.append(e)
+	logged_sizes.sort()
+	return {"labels": labels, "sizes": logged_sizes}
 static func record(m: Material, multi: bool) -> void:
 	var d = describe(m)
 	if d == null:
@@ -95,6 +127,13 @@ func _ready() -> void:
 		done = true
 		return
 	todo = data
+	if FileAccess.file_exists(TEXT_LIST):
+		var tx = JSON.parse_string(FileAccess.get_file_as_string(TEXT_LIST))
+		if tx is Dictionary:
+			for e in tx.get("labels", []):
+				todo.append({"label": e})
+			for fs in tx.get("sizes", []):
+				todo.append({"size": int(fs)})
 	total = todo.size()
 	t0 = Time.get_ticks_msec()
 	vp = SubViewport.new()
@@ -115,6 +154,17 @@ func _ready() -> void:
 	cam.add_child(hold)
 	quad = QuadMesh.new()
 	quad.size = Vector2(0.4, 0.4)
+	# de spiegel tekent op volle resolutie, ook als de race lager tekent (telefoon): daar is
+	# elke shader een tweede variant. Een tweede beeld, op dezelfde wereld, met schaal 1.
+	if vp.scaling_3d_scale < 0.999:
+		vp_mirror = SubViewport.new()
+		vp_mirror.size = Vector2i(64, 64)
+		vp_mirror.world_3d = vp.find_world_3d()
+		vp_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(vp_mirror)
+		var mcam := Camera3D.new()
+		vp_mirror.add_child(mcam)
+		mcam.current = true
 
 func _process(_delta: float) -> void:
 	if done:
@@ -131,6 +181,14 @@ func _process(_delta: float) -> void:
 		if todo.is_empty():
 			break
 		var e: Dictionary = todo.pop_front()
+		if e.has("label"):
+			hold.add_child(_label3d(e["label"]))
+			mats.append(e)
+			continue
+		if e.has("size"):
+			_label2d(int(e["size"]))
+			mats.append(e)
+			continue
 		var m: Material = make(e["m"])
 		mats.append(m)
 		if bool(e.get("multi", false)):
@@ -160,8 +218,38 @@ func stop() -> void:
 	if vp != null:
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		hold.visible = false
+	if vp_mirror != null:
+		vp_mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if text_layer != null:
+		text_layer.queue_free()
+		text_layer = null
 
 # Voor de statistiek van het laden: "menu 25/25 3100" (klaar, ms) of "menu 9/25 -" (race
 # begon voordat het klaar was).
 func status() -> String:
 	return "menu %d/%d %s" % [mats.size(), total, str(ms) if ms >= 0 else "-"]
+
+func _label3d(d: Dictionary) -> Label3D:
+	var l := Label3D.new()
+	for k in LABEL_PROPS:
+		if d.has(k):
+			var v = d[k]
+			l.set(k, int(v) if v is float else v)
+	l.pixel_size = 0.0002
+	l.text = CHARS + String(d.get("extra", ""))
+	return l
+
+# schermtekst: bijna doorzichtig in een eigen laag; na het tekenen mag hij weg (de letters
+# blijven in het lettertype)
+var text_layer: CanvasLayer
+func _label2d(fs: int) -> void:
+	if text_layer == null:
+		text_layer = CanvasLayer.new()
+		text_layer.layer = -10
+		add_child(text_layer)
+	var t := Label.new()
+	t.text = CHARS
+	t.add_theme_font_size_override("font_size", fs)
+	t.modulate = Color(1, 1, 1, 0.01)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_layer.add_child(t)

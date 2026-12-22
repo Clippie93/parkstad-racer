@@ -520,6 +520,8 @@ func _prewarm() -> void:
 		geo.append_array(car.find_children("*", "GeometryInstance3D", true, false))
 	for g in geo:
 		if g is Label3D:
+			if ShaderWarm.logging:
+				ShaderWarm.record_label(g)
 			var key := "%d|%d" % [g.font_size, g.outline_size]
 			label_chars[key] = String(label_chars.get(key, "")) + g.text
 			continue
@@ -591,6 +593,8 @@ func _prewarm() -> void:
 		var fs: int = (lbl as Label).get_theme_font_size("font_size")
 		if not sizes.has(fs):
 			sizes[fs] = true
+			if ShaderWarm.logging:
+				ShaderWarm.record_size(fs)
 			var t := Label.new()
 			t.text = PREWARM_CHARS
 			t.add_theme_font_size_override("font_size", fs)
