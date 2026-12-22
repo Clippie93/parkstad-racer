@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v3.1.3 (22-12)
+- Statistiek: het shaderdeel van het laden uitgesplitst (klaarzetten, eerste beeldje met vlakjes, de drie daarna, rondvlucht en het traagste beeld daarvan). Mac op Gemiddeld: het eerste beeldje kost ~0,4 s ondanks voorbereiden in het menu, vooral letters tekenen (~0,2 s) en de spiegel (~0,1 s). Eerst de iPhone-cijfers bekijken, dan eventueel de letters ook in het menu voorbereiden.
+- Testrace 3.1.2 (iPhone, eerste race Heerlen): 4,1 s (was 4,7-5,1), geen haperingen.
+
 ## v3.1.2 (22-12)
 - Sneller laden: de rondvlucht achter het laadscherm (tegen haperingen in ronde 1) is gehalveerd, nu alle shadersoorten al vooraf klaarstaan. iPhone: de stap shaders kostte ~3,2 s van de ~5 s, verwacht ~1,5 s winst; Mac op Gemiddeld 2,2 -> 1,8 s. Haperingen in ronde 1 terug in de haperlog? Dan terugdraaien.
 - Testraces 22-12 (iPhone, eerste race Heerlen, 3.1.1): 4,7-5,1 s, menu klaar of niet maakte ~0,15 s uit. De 23 s van 21-12 was de hele telefoon die traag was (ook level bouwen 2x zo traag), niet het menu.
