@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v3.1.1 (22-12)
+- Voorbereiden in het menu hielp op de telefoon niet: de race tekent daar op lagere resolutie en gebruikt dan andere shadervarianten. Het menu bereidt nu dezelfde voor. Mac op Gemiddeld: eerste race 2,8 -> 2,2 s.
+- Start je een race voordat het menu klaar is, dan stopt het voorbereiden en doet de race de rest (iPhone 21-12, 23:20: eerste race Heerlen 23 s, vermoedelijk doordat beide tegelijk liepen).
+- Statistiek: de laadstappen beginnen met hoe ver het menu was ("menu 25/25 2800" of "menu 6/25 -").
+
 ## v3.1.0 (21-12)
 - Sneller laden bij de eerste race na het openen van het spel: terwijl je in het menu een stad kiest, bereidt het spel alle shadersoorten van de races alvast voor (in een klein verborgen beeld met dezelfde zon, mist en schaduw). Mac, eerste race Heerlen: 2,6 -> 1,9 s. Op de iPhone kostte dit bij de eerste race ruim 6 s; daar verwachten we de grootste winst (na te kijken in de statistieken).
 - Minder verschillende shaders: fietssymbolen enkelzijdig, kerstversiering één shader, CBS-lintramen zonder eigen gloed (Heerlen 17 -> 14 soorten).
