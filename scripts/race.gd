@@ -195,6 +195,10 @@ signal loaded
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ev_load_t0 = Time.get_ticks_msec()
+	# voorbereiden in het menu: hoe ver was het (statistiek), en stoppen (de race doet de rest)
+	if Game.shader_warm != null:
+		_ev_steps = Game.shader_warm.status()
+		Game.shader_warm.stop()
 	free = Game.free_ride
 	trial = Game.time_trial and not free
 	daily = Game.daily if trial else {}
@@ -356,10 +360,7 @@ func _environment() -> void:
 	if Game.low_graphics():
 		# telefoon: schaduwen alleen dichtbij, in één laag, en 3D op een lagere resolutie
 		# (de knoppen en teksten blijven scherp)
-		var w: float = float(DisplayServer.window_get_size().x)
-		# Android: nog een stap lager (zie Game.weak_device)
-		var px: float = 1000.0 if Game.weak_device() else 1300.0
-		get_viewport().scaling_3d_scale = clampf(px / maxf(w, 1.0), 0.42 if Game.weak_device() else 0.5, 1.0)
+		get_viewport().scaling_3d_scale = RaceEnv.scale_3d(true, Game.weak_device())
 		# kleinere schaduwkaart (standaard 4096x4096): op 90 m schaduwafstand zie je het
 		# verschil niet, en het scheelt de telefoon elk beeldje veel tekenwerk
 		RenderingServer.directional_shadow_atlas_set_size(2048, true)

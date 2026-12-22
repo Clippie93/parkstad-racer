@@ -60,6 +60,7 @@ func warm_shaders() -> void:
     shader_warm.name = "ShaderWarm"
     shader_warm.low = low_graphics()
     shader_warm.no_shadow = battery_saver() or weak_device()
+    shader_warm.weak = weak_device()
     add_child(shader_warm)
 
 func _ready() -> void:

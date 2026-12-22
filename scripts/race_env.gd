@@ -98,3 +98,14 @@ static func nodes(twist: String, low: bool, no_shadow: bool) -> Array:
 		# extra (de browser vertaalt alles via ANGLE), en schaduwen tekenen de stad twee keer.
 		sun.shadow_enabled = false
 	return [we, sun]
+
+# 3D-resolutie van de race (telefoon: lager, knoppen en tekst blijven scherp). Ook voor het
+# voorbereiden in het menu: met een andere schaal maakt de browser een andere shadervariant
+# (de kleuren worden dan pas na het tekenen bijgewerkt), en dan helpt voorbereiden niet.
+static func scale_3d(low: bool, weak: bool) -> float:
+	if not low:
+		return 1.0
+	var w: float = float(DisplayServer.window_get_size().x)
+	# Android: nog een stap lager (zie Game.weak_device)
+	var px: float = 1000.0 if weak else 1300.0
+	return clampf(px / maxf(w, 1.0), 0.42 if weak else 0.5, 1.0)

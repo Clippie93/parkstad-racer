@@ -23,6 +23,10 @@ var done := false
 var quad: QuadMesh
 var low := false            # zoals Game.low_graphics() (gezet door Game)
 var no_shadow := false      # Batterij sparen of beeld op Snel
+var weak := false           # beeld op Snel (Game.weak_device)
+var total := 0
+var t0 := 0
+var ms := -1                # hoe lang het duurde (-1: nog bezig of gestopt)
 
 # Alleen voor tools/bake_prewarm.gd: de race schrijft elke shadersoort die hij voorbereidt op.
 static var logging := false
@@ -91,8 +95,11 @@ func _ready() -> void:
 		done = true
 		return
 	todo = data
+	total = todo.size()
+	t0 = Time.get_ticks_msec()
 	vp = SubViewport.new()
 	vp.size = Vector2i(64, 64)
+	vp.scaling_3d_scale = RaceEnv.scale_3d(low, weak)
 	vp.own_world_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
@@ -117,10 +124,8 @@ func _process(_delta: float) -> void:
 		return
 	if todo.is_empty():
 		# alles is één keer getekend: niet meer tekenen, wel alles vasthouden
-		wait = 0
-		done = true
-		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		hold.visible = false
+		ms = Time.get_ticks_msec() - t0
+		stop()
 		return
 	for i in PER_STEP:
 		if todo.is_empty():
@@ -144,3 +149,19 @@ func _process(_delta: float) -> void:
 			mi.material_override = m
 			hold.add_child(mi)
 	wait = STEP_FRAMES
+
+# Niet meer tekenen, wel alles vasthouden. Bij het starten van een race die al begint voor
+# alles klaar is: de race bereidt de rest zelf voor.
+func stop() -> void:
+	if done:
+		return
+	done = true
+	todo.clear()
+	if vp != null:
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		hold.visible = false
+
+# Voor de statistiek van het laden: "menu 25/25 3100" (klaar, ms) of "menu 9/25 -" (race
+# begon voordat het klaar was).
+func status() -> String:
+	return "menu %d/%d %s" % [mats.size(), total, str(ms) if ms >= 0 else "-"]
