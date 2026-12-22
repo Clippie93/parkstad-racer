@@ -3209,7 +3209,10 @@ func cyclist_hit() -> void:
 const RED_LIGHT_BONUS := 50
 func red_light_fine() -> void:
 	if free or trial:
-		_big("DOOR ROOD!", 1.2, Color("f4f6ff"))
+		# levert hier niets op: staat je tussentijd nog in beeld, dan laten we hem weg (22-12:
+		# later tonen voelt willekeurig, eroverheen haalt je tussentijd weg)
+		if _big_lock <= 0.0:
+			_big("DOOR ROOD!", 1.2, Color("f4f6ff"))
 		return
 	if state != State.RACING:
 		return
