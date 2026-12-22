@@ -126,7 +126,9 @@ func _ready() -> void:
 	if not (data is Array):
 		done = true
 		return
-	todo = data
+	# letters eerst: op de iPhone kosten die het meest (22-12: eerste beeldje 2,2 s als het menu
+	# er nog niet aan toe was, 0,47 s als wel), en wie snel start heeft ze dan al
+	todo = []
 	if FileAccess.file_exists(TEXT_LIST):
 		var tx = JSON.parse_string(FileAccess.get_file_as_string(TEXT_LIST))
 		if tx is Dictionary:
@@ -134,6 +136,7 @@ func _ready() -> void:
 				todo.append({"label": e})
 			for fs in tx.get("sizes", []):
 				todo.append({"size": int(fs)})
+	todo.append_array(data)
 	total = todo.size()
 	t0 = Time.get_ticks_msec()
 	vp = SubViewport.new()
