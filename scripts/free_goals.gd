@@ -27,6 +27,9 @@ var cams: Array = []
 var flits_ok := {}             # flitser -> true: deze rit netjes gepasseerd
 var flits_broken := false      # een flitser ligt om: pas weer na opnieuw beginnen
 var sloop := 0
+var overtaken := 0             # finale: ingehaald zonder te botsen
+var _gaps := {}                # verkeer -> afstand voor je (m, over de route) vorige keer
+var _passed := {}              # al meegeteld: pas weer als hij ver weg is geweest
 var donut_acc := 0.0
 var donut_idle := 0.0
 var donut_shown := 0
@@ -49,6 +52,8 @@ func setup(r) -> void:
 	_top_target()
 	_sprint_setup()
 	_place_vlaaien()
+	if city == Game.OVERTAKE_CITY:
+		race.car.bumped.connect(_on_bump)
 	last_yaw = race.car.global_rotation.y
 	var n: int = Game.goals_count(city)
 	if n < Game.FREE_GOALS.size():
@@ -98,6 +103,8 @@ func on_camera_knocked() -> void:
 	on_prop()
 
 func on_prop() -> void:
+	if city == Game.OVERTAKE_CITY:
+		return
 	sloop += 1
 	if Game.goal_done(city, "sloop"):
 		return
@@ -105,6 +112,34 @@ func on_prop() -> void:
 		_done("sloop")
 	else:
 		_note("Sloopkogel: %d / %d" % [sloop, Game.SLOOP_GOAL])
+
+# Finale: verkeer op jouw rijbaan inhalen. Telt als het van voor je naar achter je gaat terwijl
+# je in de rijrichting rijdt; dezelfde auto pas opnieuw als hij PASS_AGAIN m weg is geweest.
+const PASS_NEAR := 20.0
+const PASS_AGAIN := 150.0
+func _overtakes() -> void:
+	var r = race.level.route
+	var fwd: bool = race.car.velocity.dot(r.dir_at(race.player_s)) > 5.0
+	for t in race.traffic:
+		if not is_instance_valid(t) or t.oncoming:
+			continue
+		var gap: float = fposmod(t.s - race.player_s + r.length * 0.5, r.length) - r.length * 0.5
+		var was: float = _gaps.get(t, gap)
+		_gaps[t] = gap
+		if absf(gap) > PASS_AGAIN:
+			_passed.erase(t)
+		if fwd and was > 0.0 and was < PASS_NEAR and gap <= 0.0 and gap > -PASS_NEAR and not _passed.has(t):
+			_passed[t] = true
+			overtaken += 1
+			if overtaken >= Game.OVERTAKE_GOAL:
+				_done("sloop")
+				return
+			_note("Inhaalkoning: %d / %d" % [overtaken, Game.OVERTAKE_GOAL])
+
+func _on_bump(_power: float) -> void:
+	if overtaken > 0 and not Game.goal_done(city, "sloop"):
+		overtaken = 0
+		_note("Inhaalkoning: gebotst, de teller begint opnieuw")
 
 # ------------------------------------------------------------------ zelf bijhouden
 func _process(delta: float) -> void:
@@ -133,6 +168,8 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if race == null or race.car == null:
 		return
+	if city == Game.OVERTAKE_CITY and not Game.goal_done(city, "sloop"):
+		_overtakes()
 	var car = race.car
 	var yaw: float = car.global_rotation.y
 	var d: float = wrapf(yaw - last_yaw, -PI, PI)
@@ -170,10 +207,7 @@ func hud_text() -> String:
 # [naam, uitleg, stand, gehaald]
 func describe(id: String) -> Array:
 	var done: bool = Game.goal_done(city, id)
-	var name := ""
-	for g in Game.FREE_GOALS:
-		if String(g[0]) == id:
-			name = String(g[1])
+	var name: String = Game.goal_name(city, id)
 	match id:
 		"tour":
 			return [name, "Kom langs alle %d bezienswaardigheden" % race.cp_s.size(), "%d / %d" % [toured.size(), race.cp_s.size()], done]
@@ -184,6 +218,8 @@ func describe(id: String) -> Array:
 			return [name, "Langs alle %d flitsers zonder geflitst te worden, in één rit" % cams.size(),
 				"ligt om" if flits_broken else "%d / %d" % [flits_ok.size(), cams.size()], done]
 		"sloop":
+			if city == Game.OVERTAKE_CITY:
+				return [name, "Haal %d auto's of motoren in zonder te botsen" % Game.OVERTAKE_GOAL, "%d / %d" % [mini(overtaken, Game.OVERTAKE_GOAL), Game.OVERTAKE_GOAL], done]
 			return [name, "Rij %d palen, borden of flitsers omver, in één rit" % Game.SLOOP_GOAL, "%d / %d" % [mini(sloop, Game.SLOOP_GOAL), Game.SLOOP_GOAL], done]
 		"top":
 			return [name, "Haal %d km/u" % top_kmh, "%d km/u" % best_kmh, done]

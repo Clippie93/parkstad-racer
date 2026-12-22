@@ -1042,6 +1042,18 @@ const FREE_GOALS := [
 ]
 const VLAAI_COUNT := 10
 const SLOOP_GOAL := 15
+# Finale (22-12): op de Buitenring staat bijna alles achter de vangrail, 15 palen omrijden kan
+# daar niet. Daarom is het daar een ander doel (zelfde sleutel "sloop", dus de ster klopt).
+const OVERTAKE_CITY := "finale"
+const OVERTAKE_GOAL := 10
+
+func goal_name(city: String, goal: String) -> String:
+    if goal == "sloop" and city == OVERTAKE_CITY:
+        return "Inhaalkoning"
+    for g in FREE_GOALS:
+        if String(g[0]) == goal:
+            return String(g[1])
+    return ""
 const GOAL_MONEY := 250
 
 func goal_done(city: String, goal: String, i: int = -1) -> bool:
