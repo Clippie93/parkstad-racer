@@ -4,6 +4,7 @@
 - Sneller laden: het menu bereidt nu ook de letters voor (12 soorten 3D-tekst, 9 schermtekstgroottes) en de spiegelvariant van elke shader (de spiegel tekent op volle resolutie, ook als de race lager tekent). iPhone 3.1.3: het eerste beeldje van het voorbereiden kostte 1,96 s van de 3,96 s. Mac: eerste beeldje 0,39 -> 0,15 s, eerste race Heerlen 1,85 -> 1,4 s (zonder menu 2,4 s).
 - Letters als eerste in het menu (zelfde versie 3.2.1): iPhone met menu klaar 2,2 s (eerste beeldje 0,47 s); bij een snelle start (21/46, letters nog niet gedaan) 4,4 s (eerste beeldje 2,2 s). Nu heeft wie snel start de letters al.
 - Vrij rijden, doel Donuts (bugmelding van een collega, video): bij de poort van Kasteel Strijthagen ("VOLGENDE ... 10 m") telde het niet als "bij een bezienswaardigheid". De poort staat overal 70 m voor het meetpunt, en donuts telden alleen binnen 70 m van dat punt. Nu binnen 90 m van de bezienswaardigheid of 60 m van de poort: zo'n 35-60% van de route telt (was 22-39%).
+- Menu: het voorbereiden pauzeert zolang je tikt, veegt, de muis beweegt of een toets indrukt (pas na 0,7 s rust verder). Elke stap liet het menu even haperen (Mac 70-150 ms per shader); je merkte vertraging in het menu.
 - Statistiek 22-12: een nieuwe speler (Mac) begon in Landgraaf (2e) en kreeg daarna in Brunssum 5x TIJD OP op 3.1.3, maar zette door; kocht de Heuvelland Rally.
 
 ## v3.2.0 (22-12)
