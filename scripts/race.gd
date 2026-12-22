@@ -1641,7 +1641,7 @@ func _on_checkpoint(body: Node3D, idx: int) -> void:
 		Sfx.play(self, "lap", -4.0)
 		if trial:
 			var sl: Array = _split_text(splits.size() - 1)
-			_big("%s\n%s   %s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], Game.format_time(elapsed), sl[0]], 1.8, sl[1] if sl[0] != "" else Color("7be07b"))
+			_big("%s\n%s   %s" % ["LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], Game.format_time(elapsed), sl[0]], 1.8, sl[1] if sl[0] != "" else Color("7be07b"), false, true)
 			return
 		_big("LAATSTE RONDE!" if lap == laps else "RONDE %d / %d" % [lap, laps], 1.8, Color("7be07b"))
 		return
@@ -1649,7 +1649,9 @@ func _on_checkpoint(body: Node3D, idx: int) -> void:
 	if trial:
 		# tijdrit: geen extra tijd, wel je tussentijd
 		var sp: Array = _split_text(splits.size() - 1)
-		_big("%s\n%s   %s" % [String(level.checkpoints[idx]["name"]), Game.format_time(elapsed), sp[0]], 1.8, sp[1])
+		# belangrijk: een melding vlak erna (22-12: DOOR ROOD! bij het stoplicht net na een
+		# checkpoint in Brunssum) wacht tot je je tussentijd hebt gezien
+		_big("%s\n%s   %s" % [String(level.checkpoints[idx]["name"]), Game.format_time(elapsed), sp[0]], 1.8, sp[1], false, true)
 		return
 	_big(String(level.checkpoints[idx]["name"]), 1.6, Color("f3df68"))
 
