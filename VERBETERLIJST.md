@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## v3.2.2 (22-12)
+- Gouden ster achter je naam op de ranglijsten (tijdrit, race, daguitdaging) als je alle 7 doelen in alle 8 gebieden hebt gehaald, ook bij tijden die je al had. Melding bij het laatste doel: HEEL PARKSTAD UITGESPEELD!
+- Accountserver: 500 nieuwe spelers en 3000 tijden/spookritten per uur per internetadres (was 30 en 300), voor een kantoor achter één adres.
+
 ## v3.2.1 (22-12)
 - Sneller laden: het menu bereidt nu ook de letters voor (12 soorten 3D-tekst, 9 schermtekstgroottes) en de spiegelvariant van elke shader (de spiegel tekent op volle resolutie, ook als de race lager tekent). iPhone 3.1.3: het eerste beeldje van het voorbereiden kostte 1,96 s van de 3,96 s. Mac: eerste beeldje 0,39 -> 0,15 s, eerste race Heerlen 1,85 -> 1,4 s (zonder menu 2,4 s).
 - Letters als eerste in het menu (zelfde versie 3.2.1): iPhone met menu klaar 2,2 s (eerste beeldje 0,47 s); bij een snelle start (21/46, letters nog niet gedaan) 4,4 s (eerste beeldje 2,2 s). Nu heeft wie snel start de letters al.
@@ -386,7 +390,7 @@ Aanleiding: de dochter van een collega haalde in één dag alle doelen in alle g
   - Elke volgende melding is lastiger: snellere auto, meer verkeer, regen of nacht. Score = aantal aanhoudingen in één dienst, met een eigen ranglijst.
   - Is er al: politieauto, portofoon, flitsers, zelfrijdende tegenstanders. Nieuw: vluchtgedrag, het aanhouden, nieuwe portofoonteksten.
   - **Eerst een proefrit in Heerlen:** één vluchter, één aanhouding. Pas verder bouwen als dat leuk is.
-- ~~**Gouden ster naast je naam** op de ranglijsten als je alles hebt gehaald~~ **gebouwd 22-12, nog niet online** (accountserver eerst, dan het spel). Alle 7 doelen in alle 8 gebieden; geldt voor tijdrit, race en daguitdaging, ook voor tijden die je al had. Staat ook bij wie anoniem in de lijst staat.
+- ~~**Gouden ster naast je naam** op de ranglijsten als je alles hebt gehaald~~ **gebouwd 22-12 (v3.2.2)**. Alle 7 doelen in alle 8 gebieden; geldt voor tijdrit, race en daguitdaging, ook voor tijden die je al had. Staat ook bij wie anoniem in de lijst staat.
 - Alles omgekeerd rijden: zie hieronder bij de daguitdaging.
 - **Groepsklassement** (voorkeur van Claude, liefst vóór het Slack-bericht): groep aanmaken, link delen, eigen ranglijst voor alleen die groep; groepen tegen elkaar op de gemiddelde tijd in de daguitdaging.
 - **Vlaaikoerier:** zoveel mogelijk vlaaien bezorgen binnen de tijd. Elke botsing of te wilde bocht beschadigt de vlaai en kost fooi.
