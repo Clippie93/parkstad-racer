@@ -388,6 +388,12 @@ Aanleiding: de dochter van een collega haalde in één dag alle doelen in alle g
   - **Eerst een proefrit in Heerlen:** één vluchter, één aanhouding. Pas verder bouwen als dat leuk is.
 - **Gouden ster naast je naam** op de ranglijsten als je alles hebt gehaald (klein).
 - Alles omgekeerd rijden: zie hieronder bij de daguitdaging.
+- **Groepsklassement** (voorkeur van Claude, liefst vóór het Slack-bericht): groep aanmaken, link delen, eigen ranglijst voor alleen die groep; groepen tegen elkaar op de gemiddelde tijd in de daguitdaging.
+- **Vlaaikoerier:** zoveel mogelijk vlaaien bezorgen binnen de tijd. Elke botsing of te wilde bocht beschadigt de vlaai en kost fooi.
+- **Race tegen de stoomtrein:** de trein vertrekt in Simpelveld, jij moet eerder bij het volgende station zijn.
+- **Carnaval** (begin februari 2027): versiering langs de weg, een optocht op de weg, confetti bij de finish.
+- **Ansichtkaart:** spel stilzetten bij een bezienswaardigheid, camera draaien, foto delen met "Groeten uit Parkstad".
+- **Ronde van Parkstad:** alle acht gebieden achter elkaar, één totaaltijd, schade gaat mee.
 
 ## Later: daguitdaging uitbreiden (jouw ideeën, 9-12)
 - **Omgekeerd rijden:** de route andersom. Meer werk: start, finish, checkpoints en bordjes staan in één richting.
