@@ -198,6 +198,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ev_load_t0 = Time.get_ticks_msec()
 	# voorbereiden in het menu: hoe ver was het (statistiek), en stoppen (de race doet de rest)
+	Game.warm_shaders()      # past bij de beeldstand van nu, ook als het menu nog niets deed
 	if Game.shader_warm != null:
 		_ev_steps = Game.shader_warm.status()
 		Game.shader_warm.stop()
@@ -208,8 +209,15 @@ func _ready() -> void:
 	testing = bool(daily.get("test", false))
 	var info: Dictionary = Game.current_level()
 	# laadscherm: eerst tonen, dan pas het level opbouwen (dat duurt op een telefoon even)
-	var screen := _loading_screen(String(info["name"]))
-	var bar: ColorRect = screen.get_meta("bar")
+	var screen := _loading_screen(info)
+	var bar: LoadingRoad = screen.get_meta("bar")
+	_road = bar
+	# is er nog veel klaar te zetten? dan duurt dat het langst, dus krijgt het de meeste balk
+	# (zie _warm_rest); tot die tijd de wereld niet tekenen, anders gebeurt alles in één beeldje
+	var cold: bool = Game.shader_warm != null and not Game.shader_warm.todo.is_empty() and String(Game.daily.get("twist", "") if Game.time_trial else "") != "nacht"
+	if cold:
+		_bar_part = 0.3
+		get_viewport().disable_3d = true
 	Game.web_stage("laden: %s, level bouwen" % info["name"])
 	await _loaded_step(bar, 0.04)
 	world = Node3D.new()
@@ -272,13 +280,17 @@ func _ready() -> void:
 			_snel_setup()
 	Game.web_stage("laden: %s, shaders voorbereiden" % info["name"])
 	var prewarm_t0 := Time.get_ticks_msec()
+	if cold:
+		await _warm_rest(screen)
+		get_viewport().disable_3d = false
 	await _prewarm()
 	_ev_prewarm_ms = Time.get_ticks_msec() - prewarm_t0
-	_ev_mark("shaders")
 	if Game.mp_active() and net_ghosts != null:
 		world.process_mode = Node.PROCESS_MODE_DISABLED
 		net_ghosts.mp_loaded()
+	_bar_part = 1.0
 	await _loaded_step(bar, 1.0)
+	_road = null
 	screen.queue_free()
 	loading = false
 	_ev_load_ms = Time.get_ticks_msec() - _ev_load_t0
@@ -302,14 +314,58 @@ func _ready() -> void:
 		_big(String(Game.current_level()["name"]).to_upper(), 1.6, Color("f3df68"))
 	loaded.emit()
 
-func _loaded_step(bar: ColorRect, f: float) -> void:
-	bar.anchor_right = f
+# Wat het menu nog niet voorbereid had, soort voor soort op het laadscherm (zie
+# ShaderWarm.finish_for). De uitleg komt pas in beeld als het echt even duurt.
+var _bar_part := 0.6         # deel van de weg voor het bouwen (de rest: shaders en rondvlucht)
+var _road: LoadingRoad = null   # laadbalk, zolang het laadscherm er is
+func _warm_rest(screen: CanvasLayer) -> void:
+	var bar: LoadingRoad = screen.get_meta("bar")
+	var hint: Label = screen.get_meta("hint")
+	var mv: SubViewport = mirror._vp if mirror != null else null
+	if mv != null:
+		mv.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var t0 := Time.get_ticks_msec()
+	await Game.shader_warm.finish_for(_surface_mats(), func(n: int, all: int):
+		bar.progress = lerpf(_bar_part, 0.85, float(n) / float(all))
+		if Time.get_ticks_msec() - t0 > 700:
+			hint.text = "De eerste keer duurt het laden wat langer... %d van %d" % [n, all])
+	if mv != null:
+		mv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_ev_mark("eerst")
+
+# Alle materialen in de wereld en van je auto: [materiaal, als veelvoud getekend].
+func _surface_mats() -> Array:
+	var out: Array = []
+	var geo: Array[Node] = world.find_children("*", "GeometryInstance3D", true, false)
+	if car != null and not world.is_ancestor_of(car):
+		geo.append_array(car.find_children("*", "GeometryInstance3D", true, false))
+	for g in geo:
+		var multi: bool = g is MultiMeshInstance3D
+		var mesh: Mesh = null
+		if multi:
+			mesh = g.multimesh.mesh if g.multimesh != null else null
+		elif g is MeshInstance3D:
+			mesh = g.mesh
+		if mesh == null:
+			continue
+		for i in mesh.get_surface_count():
+			var m: Material = g.material_override
+			if m == null and g is MeshInstance3D:
+				m = (g as MeshInstance3D).get_active_material(i)
+			if m == null:
+				m = mesh.surface_get_material(i)
+			if m != null:
+				out.append([m, multi])
+	return out
+
+func _loaded_step(bar: LoadingRoad, f: float) -> void:
+	bar.progress = maxf(bar.progress, f * _bar_part)
 	# twee frames wachten, zodat het laadscherm echt getekend is voor het volgende zware stuk
 	await get_tree().process_frame
 	await get_tree().process_frame
 
 # Eenvoudig laadscherm in de stijl van het menu: titel, levelnaam en een voortgangsbalk.
-func _loading_screen(level_name: String) -> CanvasLayer:
+func _loading_screen(info: Dictionary) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -331,21 +387,24 @@ func _loading_screen(level_name: String) -> CanvasLayer:
 	title.add_theme_color_override("font_color", Color("f3df68"))
 	box.add_child(title)
 	var name_l := Label.new()
-	name_l.text = level_name
+	name_l.text = String(info["name"])
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.add_theme_font_size_override("font_size", 26)
 	name_l.add_theme_color_override("font_color", Color.WHITE)
 	box.add_child(name_l)
-	var track := ColorRect.new()
-	track.color = Color("2a3344")
-	track.custom_minimum_size = Vector2(420, 10)
-	track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(track)
-	var bar := ColorRect.new()
-	bar.color = Color("f3df68")
-	bar.anchor_bottom = 1.0
-	bar.anchor_right = 0.0
-	track.add_child(bar)
+	# de laadbalk is een weg waar je eigen auto overheen rijdt (zie loading_road.gd)
+	var bar := LoadingRoad.new()
+	var car_id: String = String(daily.get("car", "john")) if trial else Game.selected_car()
+	if Game.mp_active() and String(Game.mp.get("rule", "")) == "equal":
+		car_id = "john"
+	var look: Dictionary = Game.Catalog.car(car_id)
+	bar.style = String(look["style"])
+	bar.body = Game.car_paint(car_id)
+	bar.stripe = look["stripe"]
+	bar.number = Game.race_number()
+	for stop in String(info.get("sub", "")).split(">", false):
+		bar.stops.append(stop.strip_edges())
+	box.add_child(bar)
 	var hint := Label.new()
 	hint.text = "Laden..."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -353,6 +412,7 @@ func _loading_screen(level_name: String) -> CanvasLayer:
 	hint.add_theme_color_override("font_color", Color("9aa3ab"))
 	box.add_child(hint)
 	layer.set_meta("bar", bar)
+	layer.set_meta("hint", hint)
 	return layer
 
 # ---------------------------------------------------------------- opbouw
@@ -535,23 +595,8 @@ func _prewarm() -> void:
 				ShaderWarm.record_label(g)
 			var key := "%d|%d" % [g.font_size, g.outline_size]
 			label_chars[key] = String(label_chars.get(key, "")) + g.text
-			continue
-		var multi: bool = g is MultiMeshInstance3D
-		var mesh: Mesh = null
-		if multi:
-			mesh = g.multimesh.mesh if g.multimesh != null else null
-		elif g is MeshInstance3D:
-			mesh = g.mesh
-		if mesh == null:
-			continue
-		for i in mesh.get_surface_count():
-			var m: Material = g.material_override
-			if m == null and g is MeshInstance3D:
-				m = (g as MeshInstance3D).get_active_material(i)
-			if m == null:
-				m = mesh.surface_get_material(i)
-			if m != null:
-				_prewarm_mat(hold, quad, m, multi, seen)
+	for sm_ in _surface_mats():
+		_prewarm_mat(hold, quad, sm_[0], sm_[1], seen)
 	# 3D-teksten: per lettergrootte alle letters die erin voorkomen plus het alfabet
 	for key in label_chars:
 		var parts: PackedStringArray = String(key).split("|")
@@ -670,6 +715,8 @@ func _prewarm_flyover(back_to: Camera3D) -> void:
 		worst = maxi(worst, now - last)
 		last = now
 		s += step
+		if _road != null:
+			_road.progress = maxf(_road.progress, lerpf(0.85, 1.0, minf(s / r.length, 1.0)))
 	# statistiek: het traagste beeldje van de rondvlucht (veel trager dan gemiddeld = daar werd
 	# nog iets klaargezet). Geen aparte stap: zit al in "vlucht".
 	_ev_steps += ", traagste beeld %d" % worst

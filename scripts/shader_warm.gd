@@ -38,6 +38,7 @@ var skip := 0               # zoveel stappen (letters) zijn al gedaan door een v
 var texts := 0              # aantal stappen met letters (die komen eerst)
 var total := 0
 var t0 := 0
+var known := {}             # soorten uit de lijst (plus wat een race er zelf bij vond)
 var spent := 0              # ms bezig geweest, zonder de tijd in een race
 var ms := -1                # hoe lang het duurde (-1: nog bezig of gestopt)
 
@@ -143,6 +144,8 @@ func _ready() -> void:
 	texts = todo.size()
 	todo = todo.slice(mini(skip, texts))
 	todo.append_array(data)
+	for e in data:
+		known[_key(e["m"], bool(e.get("multi", false)))] = true
 	total = todo.size()
 	t0 = Time.get_ticks_msec()
 	vp = SubViewport.new()
@@ -203,36 +206,102 @@ func _process(_delta: float) -> void:
 	for i in PER_STEP:
 		if todo.is_empty():
 			break
-		var e: Dictionary = todo.pop_front()
-		if e.has("label"):
-			hold.add_child(_label3d(e["label"]))
-			mats.append(e)
-			continue
-		if e.has("size"):
-			_label2d(int(e["size"]))
-			mats.append(e)
-			continue
-		var m: Material = make(e["m"])
-		mats.append(m)
-		if bool(e.get("multi", false)):
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = bool(e["m"].get("vertex_color_use_as_albedo", false))
-			mm.mesh = quad
-			mm.instance_count = 1
-			# zonder plek is een veelvoud leeg en wordt het nooit getekend (23-12: huizen,
-			# muurschilderingen en bomen kwamen daardoor pas in de race aan de beurt)
-			mm.set_instance_transform(0, Transform3D())
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = mm
-			mmi.material_override = m
-			hold.add_child(mmi)
-		else:
-			var mi := MeshInstance3D.new()
-			mi.mesh = quad
-			mi.material_override = m
-			hold.add_child(mi)
+		_add(todo.pop_front())
 	wait = STEP_FRAMES
+
+# Eén stap: letters of een vlakje met dit materiaal in het verborgen beeld zetten.
+func _add(e: Dictionary) -> void:
+	if e.has("label"):
+		hold.add_child(_label3d(e["label"]))
+		mats.append(e)
+		return
+	if e.has("size"):
+		_label2d(int(e["size"]))
+		mats.append(e)
+		return
+	var m: Material = make(e["m"])
+	mats.append(m)
+	if bool(e.get("multi", false)):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = bool(e["m"].get("vertex_color_use_as_albedo", false))
+		mm.mesh = quad
+		mm.instance_count = 1
+		# zonder plek is een veelvoud leeg en wordt het nooit getekend (23-12: huizen,
+		# muurschilderingen en bomen kwamen daardoor pas in de race aan de beurt)
+		mm.set_instance_transform(0, Transform3D())
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		hold.add_child(mmi)
+	else:
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.material_override = m
+		hold.add_child(mi)
+
+# De rest op het laadscherm (23-12): wie op start drukt voordat het menu klaar was, keek anders
+# tot 45 s naar een stilstaand scherm, omdat de browser dan alles in één beeldje klaarzet. Hier
+# gaat het soort voor soort, met een balk die meeloopt. Alleen wat deze race nodig heeft
+# (needed: [materiaal, veelvoud]); de rest doet het menu later. Op een snel apparaat gaan er
+# meer tegelijk, zodat het geen tijd kost. tick(klaar, totaal) na elke stap.
+const FAST_MS := 40
+func finish_for(needed: Array, tick: Callable) -> void:
+	if vp == null:
+		return
+	var want := {}
+	for n in needed:
+		var d = describe(n[0])
+		if d != null:
+			want[_key(d, n[1])] = {"m": JSON.parse_string(JSON.stringify(d)), "multi": n[1]}
+	var own: Array = []
+	var rest: Array = []
+	for e in todo:
+		if e.has("m") and not want.has(_key(e["m"], bool(e.get("multi", false)))):
+			rest.append(e)
+		else:
+			own.append(e)
+	# soorten die niet in de lijst staan (seizoen, nieuw): ook meteen, en één keer
+	for k in want:
+		if not known.has(k):
+			known[k] = true
+			own.append(want[k])
+			total += 1
+	if own.is_empty():
+		return
+	todo = rest
+	var from := Time.get_ticks_msec()
+	_draw(true)
+	var i := 0
+	var batch := 1
+	while i < own.size():
+		for b in batch:
+			if i < own.size():
+				_add(own[i])
+				i += 1
+		var t := Time.get_ticks_msec()
+		await get_tree().process_frame
+		tick.call(i, own.size())
+		batch = mini(batch * 2, 8) if Time.get_ticks_msec() - t < FAST_MS else 1
+	await get_tree().process_frame
+	_draw(false)
+	spent += Time.get_ticks_msec() - from
+	if todo.is_empty():
+		ms = spent
+
+static func _key(d: Dictionary, multi: bool) -> String:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(d))) + str(multi)
+
+func _draw(on: bool) -> void:
+	var mode := SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if vp != null:
+		vp.render_target_update_mode = mode
+		hold.visible = on
+	if vp_mirror != null:
+		vp_mirror.render_target_update_mode = mode
+	if not on and text_layer != null:
+		text_layer.queue_free()
+		text_layer = null
 
 # Niet meer tekenen, wel alles vasthouden. Bij het starten van een race die al begint voor
 # alles klaar is: de race bereidt de rest zelf voor. Wat nog niet gedaan is, blijft in todo
@@ -242,14 +311,7 @@ func stop() -> void:
 		return
 	done = true
 	spent += Time.get_ticks_msec() - t0
-	if vp != null:
-		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		hold.visible = false
-	if vp_mirror != null:
-		vp_mirror.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if text_layer != null:
-		text_layer.queue_free()
-		text_layer = null
+	_draw(false)
 
 # Verder waar het gebleven was (23-12): wie snel op start drukte, had bij de tweede race nog
 # bijna niets voorbereid (iPhone: 22 van de 46 stappen, tweede keer laden 7,4 s).
@@ -259,10 +321,7 @@ func resume() -> void:
 	done = false
 	wait = 0
 	t0 = Time.get_ticks_msec()
-	hold.visible = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	if vp_mirror != null:
-		vp_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_draw(true)
 
 # Hoeveel letterstappen er al klaar zijn (die hangen niet af van de beeldstand).
 func texts_done() -> int:
