@@ -154,11 +154,13 @@ th:first-child, td:first-child { text-align: left; }
 	}
 
 	var loggedIn = false;
+	var last = null;   /* de laatste gegevens en wanneer ze zijn opgehaald */
 	function load() {
 		Promise.all([get('stats?days=' + days), get('reports?n=12').catch(function () { return []; })]).then(function (res) {
 			loggedIn = true;
 			if (location.search) history.replaceState(null, '', location.pathname);
-			render(res[0], res[1]);
+			last = [res[0], res[1], new Date()];
+			render.apply(null, last);
 		}).catch(function (e) {
 			loggedIn = false;
 			if (e.message === 'login') askLogin();
@@ -373,12 +375,12 @@ th:first-child, td:first-child { text-align: left; }
 
 	function kpi(v, l, s) { return '<div class="kpi"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
 
-	function render(st, reps) {
+	function render(st, reps, at) {
 		var t = st.totals;
 		var ended = (t.finishes || 0) + (t.time_ups || 0) + (t.quits || 0);
 		var seg = [7, 30, 90, 365].map(function (d) { return '<button data-d="' + d + '" class="' + (d === days ? 'on' : '') + '">' + (d === 365 ? '1 jaar' : d + ' dagen') + '</button>'; }).join('');
 		app.innerHTML = '<header><h1><b>PARKSTAD RACER</b> <span>statistieken</span></h1>'
-			+ '<span class="muted">' + shortDay(st.since) + ' t/m ' + shortDay(st.today) + ' · ververst ' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + '</span>'
+			+ '<span class="muted">' + shortDay(st.since) + ' t/m ' + shortDay(st.today) + ' · ververst ' + at.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + '</span>'
 			+ '<div class="seg">' + seg + '</div><a class="out" href="#" id="pwlink">Wachtwoord wijzigen</a><a class="out" href="logout">Uitloggen</a></header>'
 			+ (pwMsg ? '<div class="note' + (pwMsg === 'ok' ? '' : ' bad') + '">' + esc(PW_MSG[pwMsg] || '') + '</div>' : '')
 			+ '<div class="kpis">'
@@ -418,8 +420,14 @@ th:first-child, td:first-child { text-align: left; }
 	}
 
 	load();
-	var rt;
-	window.addEventListener('resize', function () { if (loggedIn) { clearTimeout(rt); rt = setTimeout(load, 300); } });
+	/* andere breedte: alleen opnieuw tekenen (op de telefoon verandert bij scrollen de hoogte ook) */
+	var rt, rw = window.innerWidth;
+	window.addEventListener('resize', function () {
+		if (!loggedIn || !last || window.innerWidth === rw) return;
+		rw = window.innerWidth;
+		clearTimeout(rt);
+		rt = setTimeout(function () { render.apply(null, last); }, 300);
+	});
 	setInterval(function () { if (loggedIn && !document.hidden) load(); }, 60000);
 })();
 </script>

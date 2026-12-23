@@ -492,6 +492,8 @@ export class Reports extends DurableObject {
 
 // Statistieken: elke gebeurtenis een regel (SQLite), opgeteld bij het opvragen. Dagen en uren
 // in Nederlandse tijd. Ouder dan een jaar gaat eruit.
+const SUM_VERSION = 1;   // ophogen als de uitkomst van /sum verandert: dan vervalt wat bewaard is
+
 export class Stats extends DurableObject {
 	constructor(ctx, env) {
 		super(ctx, env);
@@ -501,6 +503,11 @@ export class Stats extends DurableObject {
 			pos INTEGER, secs REAL, n INTEGER, cp INTEGER, boot_ms INTEGER, load_ms INTEGER, prewarm_ms INTEGER,
 			fps REAL, slow REAL, gpu TEXT, gfx TEXT)`);
 		this.ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS ev_day ON ev (day)");
+		// per speler: de laatste start voor een race, en alle spelers tellen (zie /sum). Zonder deze
+		// index las het dashboard per keer laden 2 miljoen rijen (23-12; gratis: 5 miljoen per dag)
+		this.ctx.storage.sql.exec("CREATE INDEX IF NOT EXISTS ev_vid ON ev (vid, e, t)");
+		// de laatste uitkomst van /sum per periode: geldig tot er een gebeurtenis bij komt
+		this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS sums (days INTEGER PRIMARY KEY, stamp TEXT, data TEXT)");
 		// later toegevoegd: tijd per laadstap en de hoeveelste race sinds openen
 		const cols = this.ctx.storage.sql.exec("PRAGMA table_info(ev)").toArray().map((c) => c.name);
 		if (!cols.includes("steps")) this.ctx.storage.sql.exec("ALTER TABLE ev ADD COLUMN steps TEXT");
@@ -522,7 +529,8 @@ export class Stats extends DurableObject {
 				d.lvl, d.mode, d.diff, d.car, d.res, d.pos, d.secs, d.n, d.cp,
 				d.boot_ms, d.load_ms, d.prewarm_ms, d.fps, d.slow, d.gpu, d.gfx, d.steps ?? "", d.nth);
 			if (Math.random() < 0.01) {
-				sql.exec("DELETE FROM ev WHERE t < ?", now.getTime() - 366 * 86400000);
+				const old = now.getTime() - 366 * 86400000;   // de dag erbij: dan gebruikt hij de index
+				sql.exec("DELETE FROM ev WHERE day <= ? AND t < ?", new Date(old).toLocaleDateString("en-CA", { timeZone: "Europe/Amsterdam" }), old);
 			}
 			return new Response("ok");
 		}
@@ -537,56 +545,90 @@ export class Stats extends DurableObject {
 			const days = Math.max(1, Math.min(365, parseInt(url.searchParams.get("days") || "30", 10) || 30));
 			const since = new Date(Date.now() - (days - 1) * 86400000).toLocaleDateString("en-CA", { timeZone: "Europe/Amsterdam" });
 			const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Amsterdam" });
-			const q = (text, ...args) => sql.exec(text, ...args).toArray();
-			const one = (text, ...args) => q(text, ...args)[0] || {};
-			const players = (from) => one("SELECT COUNT(DISTINCT vid) AS n FROM ev WHERE day >= ? AND vid != ''", from).n || 0;
 			const dayAgo = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString("en-CA", { timeZone: "Europe/Amsterdam" });
+			const week = dayAgo(6);
+			// niets nieuws sinds de vorige keer: de bewaarde uitkomst (het dashboard ververst elke minuut)
+			const stamp = [SUM_VERSION, since, week, today, sql.exec("SELECT MAX(id) AS id FROM ev").one().id].join("|");
+			const kept = sql.exec("SELECT data FROM sums WHERE days = ? AND stamp = ?", days, stamp).toArray()[0];
+			if (kept) return new Response(kept.data, { headers: { "Content-Type": "application/json" } });
+
+			// Elke gelezen rij telt mee voor de daglimiet. Daarom de periode één keer lezen en alles
+			// hieronder daaruit optellen, in plaats van een query per tabel van het dashboard.
+			const from = since < week ? since : week;   // "spelers deze week" telt altijd 7 dagen
+			const recent = sql.exec("SELECT * FROM ev WHERE day >= ? ORDER BY day, id", from).toArray();
+			const rows = recent.filter((r) => r.day >= since);
+			const starts = rows.filter((r) => r.e === "race_start");
+			const ends = rows.filter((r) => r.e === "race_end");
+			const finished = (r) => r.e === "race_end" && r.res === "finish";
+			const num = (list, f) => list.reduce((n, r) => n + (f(r) ? 1 : 0), 0);
+			const vids = (list) => new Set(list.map((r) => r.vid)).size;
+			const players = (list) => vids(list.filter((r) => r.vid !== ""));
+			const cmp = (a, b) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1);
+			// [[waarde, rijen], ...] op volgorde van de waarde
+			const by = (list, key) => {
+				const m = new Map();
+				list.forEach((r) => { if (m.has(r[key])) m.get(r[key]).push(r); else m.set(r[key], [r]); });
+				return [...m].sort((a, b) => cmp(a[0], b[0]));
+			};
+			const count = (list, key, f = (l) => l.length) => by(list, key).map(([k, l]) => ({ k, n: f(l) }));
+			const most = (list) => list.sort((a, b) => b.n - a.n || cmp(b.k, a.k));
+			const pick = (list, keys) => list.map((r) => Object.fromEntries(keys.split(" ").map((k) => [k, r[k]])));
+			const latest = (list, n, keys) => pick(list.slice().sort((a, b) => b.t - a.t).slice(0, n), keys);
+			const secsOf = (list) => list.map((r) => r.secs).filter((x) => x !== null);
 			const out = {
 				days, since, today,
 				totals: {
-					players_today: players(today),
-					players_7: players(dayAgo(6)),
-					players_period: players(since),
-					players_all: one("SELECT COUNT(DISTINCT vid) AS n FROM ev WHERE vid != ''").n || 0,
-					...one(`SELECT SUM(e = 'race_start') AS starts, SUM(e = 'race_end' AND res = 'finish') AS finishes,
-						SUM(e = 'race_end' AND res = 'time_up') AS time_ups, SUM(e = 'race_end' AND res = 'quit') AS quits,
-						SUM(e = 'race_start' AND mode = 'mp') AS mp_races, SUM(e = 'race_start' AND mode = 'free') AS free_rides,
-						SUM(e = 'race_end' AND res = 'finish' AND pos = 1 AND mode = 'race') AS wins,
-						SUM(CASE WHEN e = 'race_end' THEN secs ELSE 0 END) AS secs_driven
-						FROM ev WHERE day >= ?`, since),
-					installed: one(`SELECT COUNT(DISTINCT vid) AS n FROM ev WHERE day >= ? AND app = 1 AND vid != ''`, since).n || 0,
+					players_today: players(recent.filter((r) => r.day >= today)),
+					players_7: players(recent.filter((r) => r.day >= week)),
+					players_period: players(rows),
+					// alle spelers ooit: van speler naar speler springen in de index, niet alles lezen
+					players_all: sql.exec(`WITH RECURSIVE p(vid) AS (SELECT MIN(vid) FROM ev WHERE vid > ''
+						UNION ALL SELECT (SELECT MIN(vid) FROM ev WHERE vid > p.vid) FROM p WHERE p.vid IS NOT NULL)
+						SELECT COUNT(vid) AS n FROM p`).one().n,
+					starts: starts.length,
+					finishes: num(ends, finished),
+					time_ups: num(ends, (r) => r.res === "time_up"),
+					quits: num(ends, (r) => r.res === "quit"),
+					mp_races: num(starts, (r) => r.mode === "mp"),
+					free_rides: num(starts, (r) => r.mode === "free"),
+					wins: num(ends, (r) => finished(r) && r.pos === 1 && r.mode === "race"),
+					secs_driven: secsOf(ends).reduce((a, b) => a + b, 0),
+					installed: players(rows.filter((r) => r.app === 1)),
 				},
-				daily: q(`SELECT day, COUNT(DISTINCT vid) AS players, SUM(e = 'race_start') AS starts,
-					SUM(e = 'race_end' AND res = 'finish') AS finishes FROM ev WHERE day >= ? GROUP BY day ORDER BY day`, since),
-				levels: q(`SELECT lvl, SUM(e = 'race_start') AS starts, SUM(e = 'race_end' AND res = 'finish') AS finishes,
-					SUM(e = 'race_end' AND res = 'time_up') AS time_ups, SUM(e = 'race_end' AND res = 'quit') AS quits,
-					AVG(CASE WHEN e = 'race_end' AND res = 'finish' AND mode = 'race' THEN pos END) AS avg_pos,
-					MIN(CASE WHEN e = 'race_end' AND res = 'finish' AND mode != 'free' THEN secs END) AS best_secs,
-					COUNT(DISTINCT vid) AS players
-					FROM ev WHERE day >= ? AND lvl != '' AND mode != 'free' GROUP BY lvl`, since),
-				devices: q(`SELECT dev AS k, COUNT(DISTINCT vid) AS n FROM ev WHERE day >= ? GROUP BY dev ORDER BY n DESC`, since),
-				browsers: q(`SELECT br AS k, COUNT(DISTINCT vid) AS n FROM ev WHERE day >= ? GROUP BY br ORDER BY n DESC`, since),
-				difficulty: q(`SELECT diff AS k, COUNT(*) AS n FROM ev WHERE day >= ? AND e = 'race_start' AND mode = 'race' GROUP BY diff ORDER BY diff`, since),
-				cars: q(`SELECT car AS k, COUNT(*) AS n FROM ev WHERE day >= ? AND e = 'race_start' AND car != '' GROUP BY car ORDER BY n DESC`, since),
-				modes: q(`SELECT mode AS k, COUNT(*) AS n FROM ev WHERE day >= ? AND e = 'race_start' GROUP BY mode ORDER BY n DESC`, since),
-				hours: q(`SELECT hour AS k, COUNT(*) AS n FROM ev WHERE day >= ? AND e = 'race_start' GROUP BY hour ORDER BY hour`, since),
-				versions: q(`SELECT v AS k, COUNT(DISTINCT vid) AS n FROM ev WHERE day >= ? GROUP BY v ORDER BY v DESC`, since),
+				daily: by(rows, "day").map(([day, l]) => ({ day, players: vids(l), starts: num(l, (r) => r.e === "race_start"), finishes: num(l, finished) })),
+				levels: by(rows.filter((r) => r.lvl !== "" && r.mode !== "free"), "lvl").map(([lvl, l]) => {
+					const fin = l.filter(finished);
+					const pos = fin.filter((r) => r.mode === "race" && r.pos !== null).map((r) => r.pos);
+					const secs = secsOf(fin);
+					return { lvl, starts: num(l, (r) => r.e === "race_start"), finishes: fin.length,
+						time_ups: num(l, (r) => r.e === "race_end" && r.res === "time_up"), quits: num(l, (r) => r.e === "race_end" && r.res === "quit"),
+						avg_pos: pos.length ? pos.reduce((a, b) => a + b, 0) / pos.length : null,
+						best_secs: secs.length ? secs.reduce((a, b) => Math.min(a, b)) : null,
+						players: vids(l) };
+				}),
+				devices: most(count(rows, "dev", vids)),
+				browsers: most(count(rows, "br", vids)),
+				difficulty: count(starts.filter((r) => r.mode === "race"), "diff"),
+				cars: most(count(starts.filter((r) => r.car !== ""), "car")),
+				modes: most(count(starts, "mode")),
+				hours: count(starts, "hour"),
+				versions: count(rows, "v", vids).reverse(),
 			};
 			// spelers (21-12): komen ze terug en hoe ver komen ze? Per apparaat (vid), zonder de
 			// vid zelf: eerste en laatste dag, op hoeveel dagen gespeeld, races, en welke steden.
 			const LEVEL_ORDER = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
-			const per = q(`SELECT vid, MIN(day) AS first, MAX(day) AS last, COUNT(DISTINCT day) AS days,
-				SUM(e = 'race_start') AS starts, SUM(e = 'race_end' AND res = 'finish') AS finishes,
-				SUM(e = 'race_start' AND mode = 'race') AS races, SUM(e = 'race_start' AND mode = 'trial') AS trials,
-				MAX(app) AS app, MAX(dev) AS dev,
-				GROUP_CONCAT(DISTINCT CASE WHEN e = 'race_start' AND mode = 'race' THEN lvl END) AS lvls
-				FROM ev WHERE day >= ? AND vid != '' GROUP BY vid`, since);
+			const top = (l, key) => l.reduce((m, r) => (cmp(r[key], m) > 0 ? r[key] : m), null);
+			const per = by(rows.filter((r) => r.vid !== ""), "vid").map(([, l]) => {
+				const st = l.filter((r) => r.e === "race_start");
+				return { first: l[0].day, last: l[l.length - 1].day, days: new Set(l.map((r) => r.day)).size,
+					starts: st.length, finishes: num(l, finished), races: num(st, (r) => r.mode === "race"), trials: num(st, (r) => r.mode === "trial"),
+					app: top(l, "app"), dev: top(l, "dev"), lvls: st.filter((r) => r.mode === "race").map((r) => r.lvl) };
+			});
 			const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 			out.players = per.map((r) => {
-				const lv = (r.lvls || "").split(",").filter(Boolean);
-				const furthest = lv.reduce((m, l) => Math.max(m, LEVEL_ORDER.indexOf(l)), -1);
-				return { first: r.first, last: r.last, days: r.days, span: daysBetween(r.first, r.last), starts: r.starts || 0,
-					finishes: r.finishes || 0, races: r.races || 0, trials: r.trials || 0, app: r.app, dev: r.dev,
+				const furthest = r.lvls.reduce((m, l) => Math.max(m, LEVEL_ORDER.indexOf(l)), -1);
+				return { first: r.first, last: r.last, days: r.days, span: daysBetween(r.first, r.last), starts: r.starts,
+					finishes: r.finishes, races: r.races, trials: r.trials, app: r.app, dev: r.dev,
 					furthest: furthest >= 0 ? LEVEL_ORDER[furthest] : "" };
 			}).sort((a, b) => (b.last > a.last ? 1 : b.last < a.last ? -1 : b.starts - a.starts));
 			const cnt = (f) => out.players.filter(f).length;
@@ -614,11 +656,17 @@ export class Stats extends DurableObject {
 					return o;
 				}).sort((a, b) => b.n - a.n);
 			};
-			const opens = q(`SELECT dev, gpu, boot_ms FROM ev WHERE day >= ? AND e = 'open'`, since);
-			const loads = q(`SELECT dev, gpu, lvl, gfx, load_ms, prewarm_ms FROM ev WHERE day >= ? AND e = 'race_start'`, since);
+			const opens = rows.filter((r) => r.e === "open");
+			const loads = starts;
 			// de beeldstand staat alleen bij de start van de race: die van de laatste start ervoor
-			const runs = q(`SELECT dev, gpu, lvl, fps, slow, (SELECT s.gfx FROM ev s WHERE s.vid = ev.vid AND s.e = 'race_start'
-				AND s.t <= ev.t ORDER BY s.t DESC LIMIT 1) AS gfx FROM ev WHERE day >= ? AND e = 'race_end' AND secs > 20`, since);
+			// (van voor de periode: opzoeken via de index)
+			const startsOf = new Map(by(recent.filter((r) => r.e === "race_start"), "vid").map(([vid, l]) => [vid, l.sort((a, b) => b.t - a.t)]));
+			const gfxOf = (r) => {
+				const s = (startsOf.get(r.vid) || []).find((x) => x.t <= r.t)
+					|| sql.exec("SELECT gfx FROM ev WHERE vid = ? AND e = 'race_start' AND t <= ? ORDER BY t DESC LIMIT 1", r.vid, r.t).toArray()[0];
+				return s ? s.gfx : null;
+			};
+			const runs = ends.filter((r) => r.secs > 20).map((r) => ({ ...r, gfx: gfxOf(r) }));
 			// per apparaat en beeldstand (Instellingen > Beeld), bv. "iphone|fast" (21-12)
 			const dg = (r) => Object.assign({}, r, { dg: (r.dev || "?") + "|" + (r.gfx || "?") });
 			const merge = (a, b) => {
@@ -626,6 +674,7 @@ export class Stats extends DurableObject {
 				a.concat(b).forEach((r) => { m[r.k] = Object.assign(m[r.k] || { k: r.k }, r, { n: Math.max((m[r.k] || {}).n || 0, r.n) }); });
 				return Object.values(m).sort((x, y) => y.n - x.n);
 			};
+			const LOAD_KEYS = "t dev br gpu lvl load_ms prewarm_ms steps nth";
 			out.perf = {
 				boot: { med: pct(opens.map((r) => r.boot_ms), 0.5), p90: pct(opens.map((r) => r.boot_ms), 0.9) },
 				load: { med: pct(loads.map((r) => r.load_ms), 0.5), p90: pct(loads.map((r) => r.load_ms), 0.9) },
@@ -635,21 +684,21 @@ export class Stats extends DurableObject {
 				gfx: merge(group(loads.map(dg), "dg", ["load_ms", "prewarm_ms"]), group(runs.map(dg), "dg", ["fps", "slow"])),
 				gpus: merge(group(loads, "gpu", ["load_ms"]), group(runs, "gpu", ["fps", "slow"])).filter((r) => r.k !== "?").slice(0, 12),
 				// de traagste laadbeurten, met de tijd per stap (nth 1 = eerste race na openen)
-				slow_loads: q(`SELECT t, dev, br, gpu, lvl, load_ms, prewarm_ms, steps, nth FROM ev
-					WHERE day >= ? AND e = 'race_start' AND load_ms >= 8000 ORDER BY t DESC LIMIT 15`, since),
+				slow_loads: latest(starts.filter((r) => r.load_ms >= 8000), 15, LOAD_KEYS),
 				// de laatste laadbeurten met stappen, ook de snelle (staat het voorbereiden in het menu
 				// erbij: "menu 25/25 2800" = klaar in 2,8 s, "menu 6/25 -" = nog bezig bij de start)
-				recent_loads: q(`SELECT t, dev, br, gpu, lvl, load_ms, prewarm_ms, steps, nth FROM ev
-					WHERE day >= ? AND e = 'race_start' AND steps IS NOT NULL AND steps != '' ORDER BY t DESC LIMIT 15`, since),
+				recent_loads: latest(starts.filter((r) => r.steps), 15, LOAD_KEYS),
 				// eerste races (modus race) van elke speler: eindigen beginners in de top 3? (22-12)
-				first_races: q(`SELECT vid, t, lvl, diff, res, pos, n, secs FROM (SELECT vid, t, lvl, diff, res, pos, n, secs,
-					ROW_NUMBER() OVER (PARTITION BY vid ORDER BY t) AS k FROM ev WHERE e = 'race_end' AND mode = 'race' AND day >= ?)
-					WHERE k <= 6 ORDER BY vid, t`, since),
+				first_races: by(ends.filter((r) => r.mode === "race"), "vid")
+					.flatMap(([, l]) => pick(l.sort((a, b) => a.t - b.t).slice(0, 6), "vid t lvl diff res pos n secs")),
 				// de laatste races met haperingen (steps = "ms@meter:wat ..." per hapering)
-				hitch_runs: q(`SELECT t, dev, br, gpu, lvl, fps, slow, secs, steps, nth FROM ev
-					WHERE day >= ? AND e = 'race_end' AND steps IS NOT NULL AND steps != '' ORDER BY t DESC LIMIT 25`, since),
+				hitch_runs: latest(ends.filter((r) => r.steps), 25, "t dev br gpu lvl fps slow secs steps nth"),
 			};
-			return Response.json(out);
+			const data = JSON.stringify(out);
+			if (data.length < 500000) {   // ruim onder de grens van 2 MB per rij
+				sql.exec("INSERT OR REPLACE INTO sums (days, stamp, data) VALUES (?, ?, ?)", days, stamp, data);
+			}
+			return new Response(data, { headers: { "Content-Type": "application/json" } });
 		}
 		return new Response("Niet gevonden", { status: 404 });
 	}
