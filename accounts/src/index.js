@@ -303,9 +303,9 @@ function dailyCycleTwist(date) {
 //   "2026-12-23": { twist: "regen" },
 //   "2026-12-24": { city: "heerlen", car: "gt" },
 const DAILY_OVERRIDES = {
-	// kerst (20-12): drie dagen sneeuw (de 25e had het rooster al). Op de 24e de Rolduc
-	// Classic in Kerkrade in plaats van de Buitenring R: sneeuw met de snelste auto's past niet.
-	"2026-12-24": { car: "rolduc", twist: "sneeuw" },
+	// kerst: kerstavond (24e) is een avondrit, eerste en tweede kerstdag sneeuw (de 25e had het
+	// rooster al). Op de 24e de Rolduc Classic in Kerkrade in plaats van de Buitenring R.
+	"2026-12-24": { car: "rolduc", twist: "avond" },
 	"2026-12-26": { twist: "sneeuw" },
 	// oud en nieuw (21-12): oudejaarsdag 's nachts, dan is het vuurwerk (v2.7.0) op zijn mooist
 	"2026-12-31": { twist: "nacht" },
