@@ -244,11 +244,11 @@ func _ready() -> void:
 	_checkpoints()
 	if Xmas.active():
 		Xmas.decorate(level, cp_s)
-	if Xmas.eve():
+	if Xmas.eve(String(daily.get("date", ""))):
 		var sl := SantaSleigh.new()
 		sl.setup(self)
 		world.add_child(sl)
-	if Xmas.newyear():
+	if Xmas.newyear(String(daily.get("date", ""))):
 		var fw := Fireworks.new()
 		fw.name = "Vuurwerk"
 		world.add_child(fw)
@@ -628,7 +628,7 @@ func _prewarm() -> void:
 		sm.scale = Vector3.ONE * 0.001
 		hold.add_child(sm)
 	# oud en nieuw: de vonkjes van het vuurwerk (en de knal)
-	if Xmas.newyear():
+	if Xmas.newyear(String(daily.get("date", ""))):
 		var fws: CPUParticles3D = Fireworks.sample(twist in ["avond", "nacht"])
 		fws.scale = Vector3.ONE * 0.001
 		hold.add_child(fws)

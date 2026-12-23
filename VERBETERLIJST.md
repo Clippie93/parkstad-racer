@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v3.2.6 (23-12)
+- Daguitdagingen in de testmodus tonen de feestdag van die dag: de arrenslee bij 24 en 25 december, het vuurwerk bij 31 december en 1 januari. Eerst telde alleen de datum van je toestel.
+
 ## v3.2.5 (23-12)
 - Laadscherm: de balk is een weg waar je eigen auto (kleur, vorm, startnummer) van start naar finishvlag rijdt, langs de bezienswaardigheden van die stad (scripts/loading_road.gd, plat getekend zonder nieuwe 3D-shaders).
 - Eerste rit na een snelle start: de shaders worden soort voor soort klaargezet op het laadscherm, met "De eerste keer duurt het laden wat langer... 8 van 13". Aanleiding: een pc stond 45 s stil. Nagebootst met 80 ms per shader: langste stilstand 5,8 -> 1,3 s, totaal gelijk (8,2 s); meteen daarna een andere stad 3,7 -> 1,5 s. Nachtritten nog op de oude manier.

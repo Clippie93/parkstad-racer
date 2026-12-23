@@ -26,20 +26,27 @@ static func active() -> bool:
 
 # Kerstavond en eerste kerstdag: de arrenslee vliegt over (santa_sleigh.gd). Test met
 # PARKSTAD_HOLIDAY=kerstavond.
-static func eve() -> bool:
+static func eve(date := "") -> bool:
 	var o := OS.get_environment("PARKSTAD_HOLIDAY")
 	if o != "":
 		return o == "kerstavond"
-	var d: Dictionary = Time.get_date_dict_from_system()
+	var d := _day(date)
 	return int(d["month"]) == 12 and int(d["day"]) in [24, 25]
+
+# Dag waarnaar gekeken wordt: die van de daguitdaging ("2026-12-24", zo zie je in de testmodus
+# al wat er die dag te zien is), anders vandaag.
+static func _day(date: String) -> Dictionary:
+	if date.length() == 10:
+		return {"month": int(date.substr(5, 2)), "day": int(date.substr(8, 2))}
+	return Time.get_date_dict_from_system()
 
 # Oud en nieuw (31 december en 1 januari): vuurwerk tijdens het rijden (fireworks.gd) en
 # een andere groet in het menu. Test met PARKSTAD_HOLIDAY=oudnieuw.
-static func newyear() -> bool:
+static func newyear(date := "") -> bool:
 	var o := OS.get_environment("PARKSTAD_HOLIDAY")
 	if o != "":
 		return o == "oudnieuw"
-	var d: Dictionary = Time.get_date_dict_from_system()
+	var d := _day(date)
 	return (int(d["month"]) == 12 and int(d["day"]) == 31) or (int(d["month"]) == 1 and int(d["day"]) == 1)
 
 static func greeting() -> String:
