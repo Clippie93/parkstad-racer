@@ -50,18 +50,46 @@ const AccountSync = preload("res://scripts/account_sync.gd")
 var account: Node = null
 var races_opened := 0   # races geladen sinds het spel open is (statistiek: eerste keer laden is koud)
 
-# Shaders al in het menu voorbereiden (zie shader_warm.gd). Eén keer per keer dat het spel
-# opent; blijft daarna bestaan (houdt de vertaalde shaders vast). PARKSTAD_NOWARM=1 voor tests.
+# Shaders al in het menu voorbereiden (zie shader_warm.gd). Blijft daarna bestaan (houdt de
+# vertaalde shaders vast). Per beeldstand een eigen reeks (23-12): Mooi, Gemiddeld en Snel
+# gebruiken andere shadervarianten, dus na een wissel (Automatisch na een race die haperde, of
+# zelf gekozen bij Instellingen) bereidt het menu de nieuwe stand voor. Zonder dit laadde de
+# volgende race op trage apparaten 18 tot 20 s. PARKSTAD_NOWARM=1 voor tests.
 var shader_warm: Node = null
+var _warmed := {}            # beeldstand -> ShaderWarm die helemaal klaar is
 func warm_shaders() -> void:
-    if shader_warm != null or OS.get_environment("PARKSTAD_NOWARM") == "1":
+    if OS.get_environment("PARKSTAD_NOWARM") == "1":
+        return
+    var low := low_graphics()
+    var weak := weak_device()
+    var no_shadow := battery_saver() or weak
+    var key := "%s|%s|%s" % [low, weak, no_shadow]
+    var skip := 0
+    if shader_warm != null:
+        if shader_warm.key == key:
+            return
+        skip = shader_warm.texts_done()
+        if shader_warm.ms >= 0:
+            _warmed[shader_warm.key] = shader_warm
+        shader_warm.stop()
+    if _warmed.has(key):
+        shader_warm = _warmed[key]
         return
     shader_warm = ShaderWarm.new()
     shader_warm.name = "ShaderWarm"
-    shader_warm.low = low_graphics()
-    shader_warm.no_shadow = battery_saver() or weak_device()
-    shader_warm.weak = weak_device()
+    shader_warm.key = key
+    shader_warm.skip = skip
+    shader_warm.low = low
+    shader_warm.no_shadow = no_shadow
+    shader_warm.weak = weak
     add_child(shader_warm)
+
+# Beeldstand gewijzigd in het menu: meteen de nieuwe stand voorbereiden (tijdens een race niet,
+# dan doet het menu het straks).
+func _rewarm_in_menu() -> void:
+    var sc := get_tree().current_scene
+    if shader_warm != null and sc != null and sc.scene_file_path == MENU_SCENE:
+        warm_shaders()
 
 func _ready() -> void:
     _cfg.load(save_path)
@@ -389,6 +417,7 @@ func battery_saver() -> bool:
 func set_battery_saver(on: bool) -> void:
     _cfg.set_value("settings", "battery_saver", on)
     _cfg.save(save_path)
+    _rewarm_in_menu()
 
 # Icoon in het browsertabblad: Godot zet bij het opstarten zijn eigen logo neer (het
 # projecticoon zit alleen als geïmporteerde textuur in het spel), dus zetten we hier
@@ -473,6 +502,7 @@ func graphics_mode() -> String:
 func set_graphics_mode(mode: String) -> void:
     _cfg.set_value("settings", "graphics", mode)
     _cfg.save(save_path)
+    _rewarm_in_menu()
 
 # Telefoon of tablet (ook een iPad die zich in Safari als Mac voordoet): dan tonen de
 # instellingen de schermknoppen; op pc/Mac de toetsen en de controller.

@@ -702,6 +702,7 @@ func _prewarm_mat(hold: Node3D, quad: QuadMesh, m: Material, multi: bool, seen: 
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = quad
 		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D())   # anders is het leeg en wordt het niet getekend
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = m

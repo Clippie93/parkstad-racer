@@ -30,9 +30,12 @@ var mats: Array = []          # vasthouden: zo blijven de vertaalde shaders best
 var wait := 0
 var done := false
 var quad: QuadMesh
+var key := ""               # beeldstand waarvoor dit is (gezet door Game)
 var low := false            # zoals Game.low_graphics() (gezet door Game)
 var no_shadow := false      # Batterij sparen of beeld op Snel
 var weak := false           # beeld op Snel (Game.weak_device)
+var skip := 0               # zoveel stappen (letters) zijn al gedaan door een vorige keer
+var texts := 0              # aantal stappen met letters (die komen eerst)
 var total := 0
 var t0 := 0
 var ms := -1                # hoe lang het duurde (-1: nog bezig of gestopt)
@@ -136,6 +139,8 @@ func _ready() -> void:
 				todo.append({"label": e})
 			for fs in tx.get("sizes", []):
 				todo.append({"size": int(fs)})
+	texts = todo.size()
+	todo = todo.slice(mini(skip, texts))
 	todo.append_array(data)
 	total = todo.size()
 	t0 = Time.get_ticks_msec()
@@ -214,6 +219,9 @@ func _process(_delta: float) -> void:
 			mm.use_colors = bool(e["m"].get("vertex_color_use_as_albedo", false))
 			mm.mesh = quad
 			mm.instance_count = 1
+			# zonder plek is een veelvoud leeg en wordt het nooit getekend (23-12: huizen,
+			# muurschilderingen en bomen kwamen daardoor pas in de race aan de beurt)
+			mm.set_instance_transform(0, Transform3D())
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.material_override = m
@@ -240,6 +248,10 @@ func stop() -> void:
 	if text_layer != null:
 		text_layer.queue_free()
 		text_layer = null
+
+# Hoeveel letterstappen er al klaar zijn (die hangen niet af van de beeldstand).
+func texts_done() -> int:
+	return mini(skip + mats.size(), texts)
 
 # Voor de statistiek van het laden: "menu 25/25 3100" (klaar, ms) of "menu 9/25 -" (race
 # begon voordat het klaar was).
