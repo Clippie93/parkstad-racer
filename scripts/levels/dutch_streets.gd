@@ -150,7 +150,13 @@ func _post(f: Node3D, x: float, h: float) -> Node3D:
     return bw.pivot
 
 # ---------------------------------------------------------------- fietsers
+const FAT_SHIRTS := [Color("1d1e21"), Color("3b3e44"), Color("8a8d92"), Color("e9e7e2"), Color("3d4a2f"), Color("6b5844")]
+const FAT_BIKES := [Color("17181a"), Color("17181a"), Color("4a5236"), Color("c9b896"), Color("e8e8e4"), Color("2b3d5a")]
+
 func _cyclists() -> void:
+    var fat_town: bool = String(Game.current_level()["id"]) == "heerlen"
+    var fat_rng := RandomNumberGenerator.new()
+    fat_rng.seed = 6411
     var shirts := [Color("d23c3c"), Color("2f5d8a"), Color("f2c230"), Color("3f6b45"), Color("e8e6e0"), Color("7a3fa0"), Color("e07b28")]
     var bikes := [Color("1f1f1f"), Color("2c4a6e"), Color("8a1f1f"), Color("dcdcdc")]
     var n: int = int(r.length / 180.0)
@@ -176,8 +182,15 @@ func _cyclists() -> void:
             v = rng.randf_range(6.0, 7.2)
         elif kind == "fatbike":
             v = rng.randf_range(7.5, 9.5)   # met motor, en meestal te hard
-            shirt = [Color("1d1e21"), Color("3b3e44"), Color("8a8d92"), Color("e9e7e2"), Color("3d4a2f"), Color("6b5844")][rng.randi_range(0, 5)]
-            bike = [Color("17181a"), Color("17181a"), Color("4a5236"), Color("c9b896"), Color("e8e8e4"), Color("2b3d5a")][rng.randi_range(0, 5)]
+            shirt = FAT_SHIRTS[rng.randi_range(0, 5)]
+            bike = FAT_BIKES[rng.randi_range(0, 5)]
+        # Heerlen is fatbikestad (23-12, tip van een oud-collega): een deel van de andere fietsers
+        # in de stad rijdt er ook op een. Eigen toeval, zodat al het andere op zijn plek blijft.
+        if fat_town and kind != "fatbike" and lv.is_town(at) and fat_rng.randf() < 0.35:
+            kind = "fatbike"
+            v = fat_rng.randf_range(7.5, 9.5)
+            shirt = FAT_SHIRTS[fat_rng.randi_range(0, FAT_SHIRTS.size() - 1)]
+            bike = FAT_BIKES[fat_rng.randi_range(0, FAT_BIKES.size() - 1)]
         if calm:
             continue
         var c := Cyclist.new()
