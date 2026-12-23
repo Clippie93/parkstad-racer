@@ -24,14 +24,14 @@ static func active() -> bool:
 	var d: Dictionary = Time.get_date_dict_from_system()
 	return (int(d["month"]) == 12 and int(d["day"]) >= 6) or (int(d["month"]) == 1 and int(d["day"]) <= 6)
 
-# Kerstavond en eerste kerstdag: de arrenslee vliegt over (santa_sleigh.gd). Test met
+# Kerstavond en beide kerstdagen: de arrenslee vliegt over (santa_sleigh.gd). Test met
 # PARKSTAD_HOLIDAY=kerstavond.
 static func eve(date := "") -> bool:
 	var o := OS.get_environment("PARKSTAD_HOLIDAY")
 	if o != "":
 		return o == "kerstavond"
 	var d := _day(date)
-	return int(d["month"]) == 12 and int(d["day"]) in [24, 25]
+	return int(d["month"]) == 12 and int(d["day"]) in [24, 25, 26]
 
 # Dag waarnaar gekeken wordt: die van de daguitdaging ("2026-12-24", zo zie je in de testmodus
 # al wat er die dag te zien is), anders vandaag.

@@ -1,5 +1,5 @@
 extends Node3D
-# De arrenslee van de Kerstman (23-12), alleen op 24 en 25 december (Xmas.eve). Hij steekt
+# De arrenslee van de Kerstman (23-12), alleen op 24, 25 en 26 december (Xmas.eve). Hij steekt
 # schuin voor je de weg over, met belletjes, en klimt dan weg. Daarna een tijdje niets, en dan
 # van de andere kant. Rendieren in galop, Rudolf met zijn rode neus
 # voorop, en een spoor van sterretjes. Alles zit in een paar meshes met kleur per hoekpunt.

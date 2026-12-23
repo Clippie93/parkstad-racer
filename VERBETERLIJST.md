@@ -1,7 +1,8 @@
 # Verbeterlijst gebouwen
 
 ## v3.2.6 (23-12)
-- Daguitdagingen in de testmodus tonen de feestdag van die dag: de arrenslee bij 24 en 25 december, het vuurwerk bij 31 december en 1 januari. Eerst telde alleen de datum van je toestel.
+- Daguitdagingen in de testmodus tonen de feestdag van die dag: de arrenslee bij 24, 25 en 26 december, het vuurwerk bij 31 december en 1 januari. Eerst telde alleen de datum van je toestel.
+- De arrenslee vliegt ook op tweede kerstdag (26 december).
 
 ## v3.2.5 (23-12)
 - Laadscherm: de balk is een weg waar je eigen auto (kleur, vorm, startnummer) van start naar finishvlag rijdt, langs de bezienswaardigheden van die stad (scripts/loading_road.gd, plat getekend zonder nieuwe 3D-shaders).
