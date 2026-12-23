@@ -62,6 +62,7 @@ static func _make(sound: String) -> AudioStreamWAV:
 		"radio_open": return _make_radio_open()
 		"radio_close": return _make_radio_close()
 		"vuurwerk": return _make_firework()
+		"belletjes": return _make_bells()
 	return _make_click()
 
 # ---------------------------------------------------------------- bouwstenen
@@ -223,6 +224,23 @@ static func _make_coin() -> AudioStreamWAV:
 	_tone(b, 0.0, 0.1, 988.0, 0.4, true)
 	_tone(b, 0.08, 0.4, 1319.0, 0.4, true)
 	return _wav(b)
+
+# Belletjes van de arrenslee, als lus: vier rinkels per seconde, om en om hard en zacht.
+static func _make_bells() -> AudioStreamWAV:
+	var n := RATE          # precies 1 s: de staart van elke rinkel loopt door over de naad
+	var b := PackedFloat32Array()
+	b.resize(n)
+	var parts := [[3150.0, 0.30, 16.0], [4210.0, 0.24, 20.0], [5330.0, 0.18, 26.0], [6870.0, 0.10, 34.0]]
+	for hit in 4:
+		var at: int = hit * n / 4
+		var loud: float = [0.55, 0.3, 0.45, 0.3][hit]
+		for i in int(RATE * 0.4):
+			var t: float = float(i) / RATE
+			var v := 0.0
+			for p in parts:
+				v += sin(TAU * float(p[0]) * (1.0 + 0.006 * float(hit % 2)) * t) * float(p[1]) * exp(-t * float(p[2]))
+			b[(at + i) % n] += v * loud
+	return _wav(b, true)
 
 static func _make_flash() -> AudioStreamWAV:
 	var b := _buf(0.6)

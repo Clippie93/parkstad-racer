@@ -3,6 +3,9 @@
 ## v3.2.5 (nog niet gepusht, 23-12)
 - Laadscherm: de balk is een weg waar je eigen auto (kleur, vorm, startnummer) van start naar finishvlag rijdt, langs de bezienswaardigheden van die stad (scripts/loading_road.gd, plat getekend zonder nieuwe 3D-shaders).
 - Eerste rit na een snelle start: de shaders worden soort voor soort klaargezet op het laadscherm, met "De eerste keer duurt het laden wat langer... 8 van 13". Aanleiding: een pc stond 45 s stil. Nagebootst met 80 ms per shader: langste stilstand 5,8 -> 1,3 s, totaal gelijk (8,2 s); meteen daarna een andere stad 3,7 -> 1,5 s. Nachtritten nog op de oude manier.
+- Kerstavond en eerste kerstdag (24 en 25 december): de arrenslee van de Kerstman vliegt met belletjes voor je langs, kort na de start en daarna ongeveer elke 45 s (scripts/santa_sleigh.gd; test met PARKSTAD_HOLIDAY=kerstavond). Alleen om te zien, hij raakt niets.
+- Laadscherm in de kersttijd: kerstmuts op je auto en vallende sneeuw. Groet in het menu: "Fijne kerstavond!" (24e) en "Vrolijk kerstfeest!" (25e en 26e).
+- Daguitdaging 24-12: avondrit in Kerkrade met de Rolduc Classic (was sneeuw); sneeuw blijft op 25 en 26 december. Vraagt een update van de accountserver.
 
 ## v3.2.4 (23-12)
 - Tweede rit laadt sneller na een snelle start: was het menu nog niet klaar met voorbereiden, dan gaat het na de rit verder waar het gebleven was. Aanleiding: een iPhone die bij stap 22 van 46 startte (eerste rit 19,3 s, tweede 7,4 s). Nieuwe shaders bij de tweede rit (Heerlen, dan Kerkrade, 8 s in het menu): 29 -> 0. De allereerste rit na een snelle start blijft traag (77 shaders).

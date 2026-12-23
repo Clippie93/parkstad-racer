@@ -20,9 +20,18 @@ const BULB_STEP := 1.25         # m tussen de lampjes
 static func active() -> bool:
 	var o := OS.get_environment("PARKSTAD_HOLIDAY")   # alleen voor tests: "kerst" of "geen"
 	if o != "":
-		return o == "kerst" or o == "oudnieuw"
+		return o in ["kerst", "kerstavond", "oudnieuw"]
 	var d: Dictionary = Time.get_date_dict_from_system()
 	return (int(d["month"]) == 12 and int(d["day"]) >= 6) or (int(d["month"]) == 1 and int(d["day"]) <= 6)
+
+# Kerstavond en eerste kerstdag: de arrenslee vliegt over (santa_sleigh.gd). Test met
+# PARKSTAD_HOLIDAY=kerstavond.
+static func eve() -> bool:
+	var o := OS.get_environment("PARKSTAD_HOLIDAY")
+	if o != "":
+		return o == "kerstavond"
+	var d: Dictionary = Time.get_date_dict_from_system()
+	return int(d["month"]) == 12 and int(d["day"]) in [24, 25]
 
 # Oud en nieuw (31 december en 1 januari): vuurwerk tijdens het rijden (fireworks.gd) en
 # een andere groet in het menu. Test met PARKSTAD_HOLIDAY=oudnieuw.
@@ -39,6 +48,12 @@ static func greeting() -> String:
 		if OS.get_environment("PARKSTAD_HOLIDAY") == "" and int(d["month"]) == 12:
 			return "Fijne jaarwisseling!"
 		return "Gelukkig nieuwjaar!"
+	var t: Dictionary = Time.get_date_dict_from_system()
+	if int(t["month"]) == 12:
+		if int(t["day"]) == 24:
+			return "Fijne kerstavond!"
+		if int(t["day"]) in [25, 26]:
+			return "Vrolijk kerstfeest!"
 	return "Fijne feestdagen!"
 
 # Versiering in het level (na de checkpoints, vóór het samenvoegen en de botsvormen van

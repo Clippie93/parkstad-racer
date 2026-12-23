@@ -6,6 +6,7 @@ extends Node3D
 const ScreenFit = preload("res://scripts/screen_fit.gd")
 const Kit = preload("res://scripts/build_kit.gd")
 const Xmas = preload("res://scripts/xmas.gd")
+const SantaSleigh = preload("res://scripts/santa_sleigh.gd")
 const Fireworks = preload("res://scripts/fireworks.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const MotoRider = preload("res://scripts/moto_rider.gd")
@@ -243,6 +244,10 @@ func _ready() -> void:
 	_checkpoints()
 	if Xmas.active():
 		Xmas.decorate(level, cp_s)
+	if Xmas.eve():
+		var sl := SantaSleigh.new()
+		sl.setup(self)
+		world.add_child(sl)
 	if Xmas.newyear():
 		var fw := Fireworks.new()
 		fw.name = "Vuurwerk"
@@ -402,6 +407,7 @@ func _loading_screen(info: Dictionary) -> CanvasLayer:
 	bar.body = Game.car_paint(car_id)
 	bar.stripe = look["stripe"]
 	bar.number = Game.race_number()
+	bar.xmas = Xmas.active()
 	for stop in String(info.get("sub", "")).split(">", false):
 		bar.stops.append(stop.strip_edges())
 	box.add_child(bar)

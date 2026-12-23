@@ -18,6 +18,8 @@ var style := "hatch"
 var number := 0
 var stops: Array = []        # namen langs de weg
 var wheel := 0.0
+var xmas := false            # kerstmuts op het dak en sneeuw
+var clock := 0.0
 
 # omtrek per carrosserie, in pixels: neus rechts, y omhoog negatief, wielen op y = 0
 const SHAPES := {
@@ -41,6 +43,9 @@ const WINDOWS := {
 	"proto": [[-6, -17], [-3, -21.5], [5, -21.5], [10, -16]],
 }
 
+const HAT := {"hatch": [-8, -31], "estate": [-8, -30], "coupe": [-3, -27], "retro": [-4, -32], "sedan": [-5, -31],
+	"pickup": [2, -35], "van": [-6, -37], "proto": [1, -24]}
+
 func _init() -> void:
 	custom_minimum_size = Vector2(620, 118)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -50,6 +55,7 @@ func _process(delta: float) -> void:
 	var to := move_toward(shown, progress, maxf(0.25, (progress - shown) * 6.0) * minf(delta, 0.1))
 	wheel += (to - shown) * _track() / 6.0
 	shown = to
+	clock += minf(delta, 0.1)
 	queue_redraw()
 
 func _track() -> float:
@@ -60,6 +66,14 @@ func _x(f: float) -> float:
 
 func _draw() -> void:
 	var w := size.x
+	if xmas:
+		# sneeuw over het hele laadscherm (dit vak wordt niet afgeknipt)
+		for i in 60:
+			var h1: float = fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
+			var h2: float = fposmod(sin(float(i) * 78.233) * 12543.123, 1.0)
+			var fy: float = fposmod(h2 * 760.0 + clock * (28.0 + h1 * 34.0), 760.0) - 420.0
+			var fxx: float = h1 * 1700.0 - 540.0 + sin(clock * 0.8 + h2 * 6.0) * 14.0
+			draw_rect(Rect2(fxx, fy, 2.0 + h2 * 2.0, 2.0 + h2 * 2.0), Color(1, 1, 1, 0.16 + h1 * 0.2))
 	draw_rect(Rect2(0, ROAD_Y, w, ROAD_H), ROAD)
 	draw_rect(Rect2(0, ROAD_Y, w, 2), EDGE)
 	draw_rect(Rect2(0, ROAD_Y + ROAD_H - 2, w, 2), EDGE)
@@ -97,6 +111,11 @@ func _draw_car(at: Vector2) -> void:
 	draw_rect(Rect2(at + Vector2(-29, -12), Vector2(58, 3)), stripe)
 	draw_rect(Rect2(at + Vector2(29, -13), Vector2(4, 4)), Color("fff3c0"))
 	draw_rect(Rect2(at + Vector2(-34, -14), Vector2(3, 5)), Color("d2322a"))
+	if xmas:
+		var top := at + Vector2(HAT[key][0], HAT[key][1])
+		draw_colored_polygon(PackedVector2Array([top + Vector2(-8, -3), top + Vector2(8, -3), top + Vector2(-2, -17), top + Vector2(-13, -13)]), Color("d62828"))
+		draw_rect(Rect2(top + Vector2(-10, -5), Vector2(20, 5)), Color("f4f4f4"))
+		draw_circle(top + Vector2(-13, -12), 3.5, Color("f4f4f4"))
 	if number > 0:
 		draw_circle(at + Vector2(-2, -12), 7.0, Color.WHITE)
 		draw_string(get_theme_default_font(), at + Vector2(-12, -8), str(number), HORIZONTAL_ALIGNMENT_CENTER, 20, 10, Color("14181f"))
