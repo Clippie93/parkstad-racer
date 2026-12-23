@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v3.2.7 (23-12)
+- De arrenslee vliegt nu ten opzichte van je auto en de weg, zodat je hem ook ziet als je vol gas wegrijdt of een bocht neemt. Hij komt 3 s na GO en blijft langer boven de weg. Getest met vol gas in alle 8 steden: steeds in beeld.
+
 ## v3.2.6 (23-12)
 - Daguitdagingen in de testmodus tonen de feestdag van die dag: de arrenslee bij 24, 25 en 26 december, het vuurwerk bij 31 december en 1 januari. Eerst telde alleen de datum van je toestel.
 - De arrenslee vliegt ook op tweede kerstdag (26 december).

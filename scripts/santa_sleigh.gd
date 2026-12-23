@@ -7,20 +7,19 @@ const Sfx = preload("res://scripts/sfx.gd")
 const MeshArrays = preload("res://scripts/mesh_arrays.gd")
 
 const SIZE := 3.2            # groter dan echt, anders zie je hem op deze afstand amper
-const HEIGHT := 23.0
-const AHEAD := 66.0          # begint zo ver voor je, naast de weg
-const ASIDE := 74.0
-const CROSS := 15.0          # m/s dwars over de weg
-const FASTER := 9.0          # m/s sneller dan jij, langs de weg
+const HEIGHT := 21.0
+const AHEAD := 74.0          # zo ver voor je begint hij
+const FASTER := 2.5          # m/s verder van je weg
+const ASIDE := 46.0          # begint zo ver naast de weg
+const CROSS := 7.5           # m/s dwars over de weg: lang boven de weg, kort achter de huizen
 const TIME := 13.0           # s zichtbaar; de laatste seconden klimt hij weg
-const CLIMB := 8.0
-const FIRST := 7.0           # s na het laden
+const CLIMB := 9.0
+const FIRST := 3.0           # s na GO
 const PAUSE := 32.0
 
 var race
-var spot := Vector3.ZERO
-var ahead := Vector3.FORWARD # richting van de weg bij het begin van de overvlucht
-var pace := 0.0             # jouw snelheid, rustig gevolgd
+var aim := Vector3.FORWARD   # richting van de weg voor je, rustig gevolgd
+var base_y := 0.0            # hoogte van je auto, rustig gevolgd
 var flown := -1.0            # s onderweg; < 0: wachten
 var wait := FIRST
 var side := 1.0
@@ -193,6 +192,8 @@ func _process(delta: float) -> void:
 	if race == null or race.loading or race.car == null:
 		return
 	if flown < 0.0:
+		if not race.car.controls_enabled:
+			return          # aftellen of voorbij de finish
 		wait -= delta
 		if wait <= 0.0:
 			_begin()
@@ -208,35 +209,42 @@ func _process(delta: float) -> void:
 		return
 	_apply(delta)
 
-# Begint schuin voor de speler naast de weg en steekt die dan over, met jouw snelheid mee: zo
-# is hij even lang te zien als je stilstaat of 200 rijdt.
+# Hij vliegt ten opzichte van jouw auto: altijd even ver voor je en boven de weg, hoe hard je
+# ook optrekt en welke bocht er ook komt. (Eerst vloog hij rechtdoor met je snelheid van het
+# begin: wie vol gas wegreed, zag hem niet.)
 func _begin() -> void:
-	var r = race.level.route
-	var s: float = race.player_s
-	var to: float = fposmod(s + 160.0, r.length) if r.closed else minf(s + 160.0, r.length)
-	var d: Vector3 = r.pos_at(to) - race.car.global_position
-	d.y = 0.0
-	if d.length() < 5.0:
-		d = -race.car.global_transform.basis.z
-		d.y = 0.0
-	ahead = d.normalized()
-	pace = _car_speed()
-	spot = race.car.global_position + ahead * AHEAD - ahead.cross(Vector3.UP) * side * ASIDE + Vector3(0, HEIGHT, 0)
+	aim = _road_dir()
+	base_y = race.car.global_position.y
 	flown = 0.0
 	visible = true
 	_apply(0.0)
 	bells.play()
 
-func _car_speed() -> float:
-	return maxf(0.0, race.car.velocity.dot(ahead))
+# Van je auto naar de weg verderop.
+func _road_dir() -> Vector3:
+	var r = race.level.route
+	var s: float = race.player_s + 90.0
+	var d: Vector3 = r.pos_at(fposmod(s, r.length) if r.closed else minf(s, r.length)) - race.car.global_position
+	d.y = 0.0
+	if d.length() < 5.0:
+		d = -race.car.global_transform.basis.z
+		d.y = 0.0
+	return d.normalized()
 
 func _apply(delta: float) -> void:
-	pace = lerpf(pace, _car_speed(), 1.0 - exp(-delta * 1.5))
-	var v: Vector3 = ahead * (pace + FASTER) + ahead.cross(Vector3.UP) * side * CROSS
+	var k: float = 1.0 - exp(-delta * 2.0)
+	var to := _road_dir()
+	aim = aim.rotated(Vector3.UP, aim.signed_angle_to(to, Vector3.UP) * k)
+	base_y = lerpf(base_y, race.car.global_position.y, k)
+	var right := aim.cross(Vector3.UP)
+	var at: Vector3 = race.car.global_position
+	at += aim * (AHEAD + FASTER * flown) + right * side * (CROSS * flown - ASIDE)
 	# licht golvend, en op het eind omhoog de lucht in
-	v.y = cos(flown * 1.4) * 1.6 + smoothstep(CLIMB, TIME, flown) * 14.0
-	spot += v * delta
-	global_transform = Transform3D(Basis.looking_at(v.normalized(), Vector3.UP).scaled_local(Vector3.ONE * SIZE), spot)
+	var up: float = maxf(0.0, flown - CLIMB)
+	at.y = base_y + HEIGHT + sin(flown * 1.4) * 1.1 + up * up * 1.6
+	# schuin van opzij te zien, ook als jullie samen hard gaan
+	var nose: Vector3 = aim * 0.75 + right * side * 0.66 + Vector3(0, cos(flown * 1.4) * 0.05 + up * 0.08, 0)
+	global_transform = Transform3D(Basis.looking_at(nose.normalized(), Vector3.UP).scaled_local(Vector3.ONE * SIZE), at)
 	for i in pairs.size():
 		var g: Node3D = pairs[i]
 		g.position.y = sin(gallop - float(i) * 0.9) * 0.16
