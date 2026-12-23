@@ -522,7 +522,9 @@ export class Accounts extends DurableObject {
 		sql.exec("CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, account TEXT, created INTEGER, used INTEGER)");
 		sql.exec("CREATE TABLE IF NOT EXISTS saves (account TEXT, game TEXT, rev INTEGER, data TEXT, updated INTEGER, PRIMARY KEY (account, game))");
 		sql.exec("CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, account TEXT, expires INTEGER)");
-		sql.exec("CREATE TABLE IF NOT EXISTS hits (ip TEXT, kind TEXT, t INTEGER)");
+		// limieten per internetadres: één regel per minuut met een teller (was een regel per verzoek)
+		sql.exec("DROP TABLE IF EXISTS hits");
+		sql.exec("CREATE TABLE IF NOT EXISTS tally (ip TEXT, kind TEXT, t INTEGER, n INTEGER, PRIMARY KEY (ip, kind, t))");
 		sql.exec("CREATE TABLE IF NOT EXISTS identities (provider TEXT, sub TEXT, account TEXT, created INTEGER, PRIMARY KEY (provider, sub))");
 		sql.exec("CREATE TABLE IF NOT EXISTS logins (id TEXT PRIMARY KEY, back TEXT, created INTEGER, sub TEXT, err TEXT)");
 		// period: "all" of een week ("2026-W49")
@@ -552,6 +554,17 @@ export class Accounts extends DurableObject {
 		// welk profiel (pid, voor de reeks) en welke meldingen (kinds: "reeks,dag")
 		sql.exec(`CREATE TABLE IF NOT EXISTS pushes (endpoint TEXT PRIMARY KEY, account TEXT, game TEXT, pid TEXT,
 			p256dh TEXT, auth TEXT, kinds TEXT, created INTEGER, sent INTEGER, fails INTEGER)`);
+		// elke gelezen rij telt mee voor de daglimiet van Cloudflare (gratis: 5 miljoen). Zonder deze
+		// indexen las elk verzoek alle verzoeken van het laatste uur en elke nieuwe tijd alle tijden (23-12)
+		sql.exec("CREATE INDEX IF NOT EXISTS tally_t ON tally (t)");
+		sql.exec("CREATE INDEX IF NOT EXISTS scores_t ON scores (t)");
+		sql.exec("CREATE INDEX IF NOT EXISTS scores_game_t ON scores (game, t)");
+		sql.exec("CREATE INDEX IF NOT EXISTS ghosts_t ON ghosts (game, t)");
+		sql.exec("CREATE INDEX IF NOT EXISTS shares_t ON shares (t)");
+		sql.exec("CREATE INDEX IF NOT EXISTS shares_account ON shares (account, t)");
+		sql.exec("CREATE INDEX IF NOT EXISTS tokens_account ON tokens (account)");
+		sql.exec("CREATE INDEX IF NOT EXISTS identities_account ON identities (account)");
+		sql.exec("CREATE INDEX IF NOT EXISTS pushes_account ON pushes (account)");
 		if (sql.exec("SELECT v FROM meta WHERE k = 'tijdrit_1ronde'").toArray().length === 0) {
 			sql.exec("DELETE FROM scores WHERE game = 'parkstad-tijdrit'");
 			sql.exec("INSERT INTO meta (k, v) VALUES ('tijdrit_1ronde', '1')");
@@ -657,20 +670,26 @@ export class Accounts extends DurableObject {
 		});
 	}
 
+	// tel een verzoek mee voor de limiet (t = begin van de minuut)
+	hit(ip, kind, now) {
+		this.ctx.storage.sql.exec("INSERT INTO tally (ip, kind, t, n) VALUES (?, ?, ?, 1) ON CONFLICT (ip, kind, t) DO UPDATE SET n = n + 1",
+			ip, kind, now - now % 60000);
+	}
+
 	async handle(method, full, tok, data, ip, admin) {
 		const sql = this.ctx.storage.sql;
 		const now = Date.now();
 		const q = new URLSearchParams(full.includes("?") ? full.slice(full.indexOf("?")) : "");
 		const path = full.split("?")[0];
 		sql.exec("DELETE FROM links WHERE expires < ?", now);
-		sql.exec("DELETE FROM hits WHERE t < ?", now - 60 * 60 * 1000);
-		const hits = (kind, ms) => sql.exec("SELECT COUNT(*) AS n FROM hits WHERE ip = ? AND kind = ? AND t > ?", ip, kind, now - ms).one().n;
+		sql.exec("DELETE FROM tally WHERE t < ?", now - 61 * 60 * 1000);
+		const hits = (kind, ms) => sql.exec("SELECT COALESCE(SUM(n), 0) AS n FROM tally WHERE ip = ? AND kind = ? AND t > ?", ip, kind, now - ms - 60000).one().n;
 
 		if (path === "/account" && method === "POST") {
 			if (hits("new", 60 * 60 * 1000) >= (parseInt(this.env.NEW_ACCOUNTS_PER_HOUR, 10) || NEW_ACCOUNTS)) {
 				return json({ error: "te veel nieuwe accounts, probeer het later" }, 429);
 			}
-			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'new', ?)", ip, now);
+			this.hit(ip, "new", now);
 			let id = code(8);
 			while (sql.exec("SELECT id FROM accounts WHERE id = ?", id).toArray().length) {
 				id = code(8);
@@ -685,7 +704,7 @@ export class Accounts extends DurableObject {
 			const c = String((data && data.code) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 			const row = sql.exec("SELECT account FROM links WHERE code = ?", c).toArray()[0];
 			if (!row) {
-				sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'claim', ?)", ip, now);
+				this.hit(ip, "claim", now);
 				return json({ error: "code onbekend of verlopen" }, 404);
 			}
 			sql.exec("DELETE FROM links WHERE code = ?", c);
@@ -882,7 +901,7 @@ export class Accounts extends DurableObject {
 			if (hits("share", 60 * 60 * 1000) >= 60) {
 				return json({ error: "te veel uitdagingen, probeer het later" }, 429);
 			}
-			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'share', ?)", ip, now);
+			this.hit(ip, "share", now);
 			let c = code(8);
 			while (sql.exec("SELECT code FROM shares WHERE code = ?", c).toArray().length) {
 				c = code(8);
@@ -909,7 +928,7 @@ export class Accounts extends DurableObject {
 			if (hits("ghost", 60 * 60 * 1000) >= SCORES_PER_HOUR) {
 				return json({ error: "te veel spookritten, probeer het later" }, 429);
 			}
-			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'ghost', ?)", ip, now);
+			this.hit(ip, "ghost", now);
 			// alleen bij een tijd die in de ranglijst staat (of nog komt: dan een betere dan de vorige)
 			const cur = sql.exec("SELECT ms FROM ghosts WHERE account = ? AND pid = ? AND game = ? AND level = ?", account, pid, game, level).toArray()[0];
 			const score = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
@@ -946,7 +965,7 @@ export class Accounts extends DurableObject {
 			if (hits("score", 60 * 60 * 1000) >= SCORES_PER_HOUR) {
 				return json({ error: "te veel tijden, probeer het later" }, 429);
 			}
-			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'score', ?)", ip, now);
+			this.hit(ip, "score", now);
 			const name = String(data.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 16);
 			const num = Math.max(0, Math.min(99, Math.round(Number(data.num) || 0)));
 			let info = String(data.info || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
@@ -1080,7 +1099,7 @@ export class Accounts extends DurableObject {
 			if (hits("push", 60 * 60 * 1000) >= 5) {
 				return [{ error: "even wachten, probeer het later" }, 429];
 			}
-			sql.exec("INSERT INTO hits (ip, kind, t) VALUES (?, 'push', ?)", ip, now);
+			this.hit(ip, "push", now);
 			const status = await this.pushOne(row, { title: "Testmelding", body: "Meldingen staan aan. Tot op de weg!", url: PUSH_URL, tag: "test" }, now);
 			return [{ status }, status >= 200 && status < 300 ? 200 : 502];
 		}

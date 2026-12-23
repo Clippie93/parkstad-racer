@@ -181,7 +181,7 @@ check(dy.body.yesterday.city !== dy.body.city && dy.body.yesterday.car !== dy.bo
 check((await call("GET", "/daily/iets")).status === 404, "onbekend spel");
 const pl = await call("GET", "/daily/parkstad-dag/plan?days=20");
 check(pl.status === 200 && pl.body.days.length === 20 && pl.body.days[0].date === dy.body.date && pl.body.days[0].twist === dy.body.twist, "plan: begint met vandaag");
-check(pl.body.days.every((d, i) => i === 0 || (d.date > pl.body.days[i - 1].date && d.twist !== pl.body.days[i - 1].twist)), "plan: nooit twee dagen dezelfde regel");
+check(pl.body.days.every((d, i) => i === 0 || (d.date > pl.body.days[i - 1].date && (d.twist !== pl.body.days[i - 1].twist || /-12-2[56]$/.test(d.date)))), "plan: nooit twee dagen dezelfde regel (behalve met kerst)");
 check((await call("GET", "/daily/parkstad-dag/plan?days=999")).body.days.length === 30, "plan: hooguit 30 dagen");
 const k3 = await call("POST", "/account");
 check((await call("POST", "/score/parkstad-dag", k3.body.token, { pid: "pidD1", level: dy.body.date, ms: 5000, name: "Dag", num: 3 })).status === 400, "dag: onmogelijke tijd");
