@@ -38,6 +38,7 @@ var skip := 0               # zoveel stappen (letters) zijn al gedaan door een v
 var texts := 0              # aantal stappen met letters (die komen eerst)
 var total := 0
 var t0 := 0
+var spent := 0              # ms bezig geweest, zonder de tijd in een race
 var ms := -1                # hoe lang het duurde (-1: nog bezig of gestopt)
 
 # Alleen voor tools/bake_prewarm.gd: de race schrijft elke shadersoort die hij voorbereidt op.
@@ -196,8 +197,8 @@ func _process(_delta: float) -> void:
 		return
 	if todo.is_empty():
 		# alles is één keer getekend: niet meer tekenen, wel alles vasthouden
-		ms = Time.get_ticks_msec() - t0
 		stop()
+		ms = spent
 		return
 	for i in PER_STEP:
 		if todo.is_empty():
@@ -234,12 +235,13 @@ func _process(_delta: float) -> void:
 	wait = STEP_FRAMES
 
 # Niet meer tekenen, wel alles vasthouden. Bij het starten van een race die al begint voor
-# alles klaar is: de race bereidt de rest zelf voor.
+# alles klaar is: de race bereidt de rest zelf voor. Wat nog niet gedaan is, blijft in todo
+# staan; terug in het menu gaat resume() daarmee verder.
 func stop() -> void:
 	if done:
 		return
 	done = true
-	todo.clear()
+	spent += Time.get_ticks_msec() - t0
 	if vp != null:
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		hold.visible = false
@@ -248,6 +250,19 @@ func stop() -> void:
 	if text_layer != null:
 		text_layer.queue_free()
 		text_layer = null
+
+# Verder waar het gebleven was (23-12): wie snel op start drukte, had bij de tweede race nog
+# bijna niets voorbereid (iPhone: 22 van de 46 stappen, tweede keer laden 7,4 s).
+func resume() -> void:
+	if not done or todo.is_empty() or vp == null:
+		return
+	done = false
+	wait = 0
+	t0 = Time.get_ticks_msec()
+	hold.visible = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if vp_mirror != null:
+		vp_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 # Hoeveel letterstappen er al klaar zijn (die hangen niet af van de beeldstand).
 func texts_done() -> int:

@@ -56,7 +56,7 @@ var races_opened := 0   # races geladen sinds het spel open is (statistiek: eers
 # zelf gekozen bij Instellingen) bereidt het menu de nieuwe stand voor. Zonder dit laadde de
 # volgende race op trage apparaten 18 tot 20 s. PARKSTAD_NOWARM=1 voor tests.
 var shader_warm: Node = null
-var _warmed := {}            # beeldstand -> ShaderWarm die helemaal klaar is
+var _warmed := {}            # beeldstand -> ShaderWarm (klaar, of gestopt en later weer verder)
 func warm_shaders() -> void:
     if OS.get_environment("PARKSTAD_NOWARM") == "1":
         return
@@ -67,13 +67,13 @@ func warm_shaders() -> void:
     var skip := 0
     if shader_warm != null:
         if shader_warm.key == key:
+            shader_warm.resume()   # was hij nog niet klaar toen de race begon? dan nu verder
             return
         skip = shader_warm.texts_done()
-        if shader_warm.ms >= 0:
-            _warmed[shader_warm.key] = shader_warm
         shader_warm.stop()
     if _warmed.has(key):
         shader_warm = _warmed[key]
+        shader_warm.resume()
         return
     shader_warm = ShaderWarm.new()
     shader_warm.name = "ShaderWarm"
@@ -82,6 +82,7 @@ func warm_shaders() -> void:
     shader_warm.low = low
     shader_warm.no_shadow = no_shadow
     shader_warm.weak = weak
+    _warmed[key] = shader_warm
     add_child(shader_warm)
 
 # Beeldstand gewijzigd in het menu: meteen de nieuwe stand voorbereiden (tijdens een race niet,
