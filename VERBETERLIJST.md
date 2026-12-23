@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## v3.2.4 (nog niet gepusht, 23-12)
+## v3.2.4 (23-12)
 - Tweede rit laadt sneller na een snelle start: was het menu nog niet klaar met voorbereiden, dan gaat het na de rit verder waar het gebleven was. Aanleiding: een iPhone die bij stap 22 van 46 startte (eerste rit 19,3 s, tweede 7,4 s). Nieuwe shaders bij de tweede rit (Heerlen, dan Kerkrade, 8 s in het menu): 29 -> 0. De allereerste rit na een snelle start blijft traag (77 shaders).
 
 ## v3.2.3 (23-12)
