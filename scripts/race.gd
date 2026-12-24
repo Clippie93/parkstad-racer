@@ -2223,11 +2223,11 @@ func _finish_daily() -> void:
 			sh.setup_daily(b, {"date": date, "city": String(daily["city"]), "car": String(daily["car"]),
 				"twist": twist, "ms": best_ms, "streak": streak})
 
-# Knop "Per bocht" na een tijdrit: jouw rit naast die van de spookauto (corner_compare.gd).
+# Knop "Analyse" na een tijdrit: jouw rit naast die van de spookauto (corner_compare.gd).
 # [] als er geen rit is om mee te vergelijken. Werkt ook als de spookauto uit staat.
 func _corner_button() -> Array:
 	corner_result = CornerCompare.compare(level.route, laps, ghost_rec, Ghost.decode(chase_ghost))
-	return [] if corner_result.is_empty() else ["Per bocht", _show_corners]
+	return [] if corner_result.is_empty() else ["Analyse", _show_corners]
 
 var corner_result := {}
 var _corner_stash: Control = null   # de uitslag, zolang de bochten in beeld zijn
@@ -2289,7 +2289,7 @@ func _show_corners() -> void:
 		cell.call("" if nr == 0 else str(roundi(row["other"][0])), Color.WHITE, 84.0)
 		cell.call(CornerCompare.dt_text(row["dt"]), CornerCompare.dt_color(row["dt"]), 58.0)
 	var tip: Array = CornerCompare.tip(corner_result, short_who)
-	_show_panel([["JOUW RIT PER BOCHT", 26, Color("f3df68")],
+	_show_panel([["ANALYSE VAN JE RIT", 26, Color("f3df68")],
 		["tegen %s   -   laagste snelheid in km/u   -   groen: jij was sneller" % who, 15, grey],
 		[tip[0], 17, tip[1]]], [["Terug", _hide_corners]], box)
 
@@ -2313,7 +2313,7 @@ func _hide_corners() -> void:
 		return
 	_place_panel(grid)
 	for b in grid.find_children("*", "Button", true, false):
-		if (b as Button).text == "Per bocht":
+		if (b as Button).text == "Analyse":
 			(b as Button).call_deferred("grab_focus")
 
 func _unhandled_input(event: InputEvent) -> void:

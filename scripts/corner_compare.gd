@@ -1,5 +1,5 @@
 extends Control
-# Tijdrit "Per bocht": waar verlies of win je tijd op de rit van de spookauto? Vergelijkt
+# Tijdrit "Analyse": waar verlies of win je tijd op de rit van de spookauto? Vergelijkt
 # twee ritten (zie ghost.gd) stukje voor stukje: elk stuk begint kort voor een bocht en loopt
 # tot kort voor de volgende, want met wie de bocht goed uitkomt gaat het rechte stuk erna mee.
 # compare() rekent; dit scherm tekent de route met per stuk een kleur en de bochtnummers.
