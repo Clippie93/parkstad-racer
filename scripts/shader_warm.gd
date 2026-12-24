@@ -341,10 +341,11 @@ func texts_done() -> int:
 # Voor de statistiek van het laden: "menu 25/25 3100" (klaar, ms) of "menu 9/25 -" (race
 # begon voordat het klaar was).
 func status() -> String:
-	# k40/2 = 40 shaders tegelijk klaargezet en gebruikt, 2 grote pasten niet (web/shaders.js)
+	# k40/2 = 40 shaders tegelijk klaargezet en gebruikt, 2 grote pasten niet; met een letter
+	# erachter: niet klaargezet, en waarom (stand.let in web/shaders.js)
 	var k := ""
 	if OS.has_feature("web"):
-		k = String(JavaScriptBridge.eval("window.pkShaders ? ' k' + pkShaders.stand.gebruikt + '/' + pkShaders.stand.mis : ''", true))
+		k = String(JavaScriptBridge.eval("window.pkShaders ? ' k' + pkShaders.stand.gebruikt + '/' + pkShaders.stand.mis + pkShaders.stand.let : ''", true))
 	return "menu %d/%d %s%s" % [mats.size(), total, str(ms) if ms >= 0 else "-", k]
 
 func _label3d(d: Dictionary) -> Label3D:
