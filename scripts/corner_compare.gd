@@ -118,7 +118,20 @@ static func compare(r, laps: int, mine: Array, other: Array) -> Dictionary:
 				row["me"] = _speeds(mine, pm, float(row["corner"][0]) + off, float(row["corner"][1]) + off)
 				row["other"] = _speeds(other, po, float(row["corner"][0]) + off, float(row["corner"][1]) + off)
 			row["dt"] = float(row["dt"]) + dt
-	return {"rows": rows, "total": total}
+	return {"rows": rows, "total": total, "end": end, "pm": pm, "po": po, "vm": speeds(mine), "vo": speeds(other)}
+
+# Snelheid (km/u) per stap van een rit
+static func speeds(rec: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var last := 0.0
+	for i in rec.size():
+		var a: int = maxi(0, i - 1)
+		var b: int = mini(rec.size() - 1, i + 1)
+		var v: float = (rec[b][0] as Vector3).distance_to(rec[a][0]) * Ghost.RATE / float(maxi(1, b - a)) * 3.6
+		if v <= 330.0:        # anders teruggezet na een val
+			last = v
+		out.append(last)
+	return out
 
 # Eén zin over de plek waar je het meeste verliest. [tekst, kleur]
 static func tip(res: Dictionary, who: String) -> Array:

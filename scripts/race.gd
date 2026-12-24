@@ -28,6 +28,7 @@ const Breakaway = preload("res://scripts/levels/breakaway.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
 const Ghost = preload("res://scripts/ghost.gd")
 const CornerCompare = preload("res://scripts/corner_compare.gd")
+const SpeedGraph = preload("res://scripts/speed_graph.gd")
 
 # De 7 tegenstanders: naam, kleur en niveau (fractie van de ideale snelheid).
 # [naam, lak, niveau, model, strepen, startnummer]
@@ -2243,10 +2244,32 @@ func _show_corners() -> void:
 	for c in panel_box.get_children():
 		panel_box.remove_child(c)
 		_corner_stash.add_child(c)
+	_draw_analysis(false)
+
+# De analyse zelf: kaartje en tabel per bocht, of de snelheidsgrafiek.
+func _draw_analysis(graph: bool) -> void:
 	var who: String = ghost_name
 	if who != "je record" and who.contains(". "):
 		who = who.get_slice(". ", 1)      # "1. Kees" -> "Kees"
 	var short_who: String = who if who == "je record" else who.get_slice(" ", 0).left(12)
+	var grey := Color("9aa3ab")
+	if graph:
+		var g := SpeedGraph.new()
+		g.setup(corner_result, level.route.length, laps, "record" if who == "je record" else short_who, Vector2(860, 350))
+		var legend := HBoxContainer.new()
+		legend.alignment = BoxContainer.ALIGNMENT_CENTER
+		legend.add_theme_constant_override("separation", 26)
+		for e in [["jij", SpeedGraph.ME], [who, SpeedGraph.OTHER], ["tijd: rood = achter, groen = voor", grey]]:
+			var l := Label.new()
+			l.text = e[0]
+			l.add_theme_font_size_override("font_size", 16)
+			l.add_theme_color_override("font_color", e[1])
+			legend.add_child(l)
+		var v := VBoxContainer.new()
+		v.add_child(legend)
+		v.add_child(g)
+		_show_panel([["SNELHEID IN KM/U", 26, Color("f3df68")]], [["Bochten", _draw_analysis.bind(false)], ["Terug", _hide_corners]], v)
+		return
 	var rows: Array = corner_result["rows"]
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 22)
@@ -2273,7 +2296,6 @@ func _show_corners() -> void:
 			l.clip_text = true
 			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		grid.add_child(l)
-	var grey := Color("9aa3ab")
 	for h in [["bocht", 44.0, true], ["na", 200.0, false], ["jij", 44.0, true], ["record" if who == "je record" else short_who, 84.0, true], ["tijd", 58.0, true]]:
 		cell.call(h[0], grey, h[1], h[2])
 	for row in rows:
@@ -2291,7 +2313,7 @@ func _show_corners() -> void:
 	var tip: Array = CornerCompare.tip(corner_result, short_who)
 	_show_panel([["ANALYSE VAN JE RIT", 26, Color("f3df68")],
 		["tegen %s   -   laagste snelheid in km/u   -   groen: jij was sneller" % who, 15, grey],
-		[tip[0], 17, tip[1]]], [["Terug", _hide_corners]], box)
+		[tip[0], 17, tip[1]]], [["Grafiek", _draw_analysis.bind(true)], ["Terug", _hide_corners]], box)
 
 func _hide_corners() -> void:
 	if _corner_stash == null:
@@ -3535,6 +3557,8 @@ func _button_cells(buttons: Array) -> Array:
 			menu = b
 		else:
 			rest.append(b)
+	if retry == null and menu == null and buttons.size() == 2:
+		return buttons.duplicate()      # bijv. Grafiek en Terug: naast elkaar
 	var cells: Array = [null, retry, null, menu]
 	var i := 0
 	for slot in [0, 2]:
