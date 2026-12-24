@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## v3.3.1 (24-12)
+
+- Shaders klaarzetten: past de lijst niet bij een toestel (gezien op Android met een Mali-chip), dan stopt het spel ermee na vier missers en ruimt het alles op. Op het laadscherm hooguit 12 tegelijk, en teksten van gebruikte shaders worden eerder losgelaten.
+- Statistiek van het laden laat nu zien waarom klaargezette shaders niet passen.
+- Nog open: op 24-12 viel twee keer het beeld weg (iPhone in het menu, Android in een tijdrit). Oorzaak niet gevonden.
+
 ## v3.3.0 (24-12)
 - Uitslag met strafseconden: titel, medaille, prijzengeld en tabel zeggen nu altijd hetzelfde. Bovenaan kon 2e staan terwijl je in de tabel naar 4e zakte, omdat de tijd van wie nog reed eerst geschat werd. De uitslag ligt nu vast zodra je finisht, met een betere schatting (zijn eigen tijd over dat stuk in de vorige ronde).
 
