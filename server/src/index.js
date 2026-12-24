@@ -492,7 +492,7 @@ export class Reports extends DurableObject {
 
 // Statistieken: elke gebeurtenis een regel (SQLite), opgeteld bij het opvragen. Dagen en uren
 // in Nederlandse tijd. Ouder dan een jaar gaat eruit.
-const SUM_VERSION = 1;   // ophogen als de uitkomst van /sum verandert: dan vervalt wat bewaard is
+const SUM_VERSION = 2;   // ophogen als de uitkomst van /sum verandert: dan vervalt wat bewaard is
 
 export class Stats extends DurableObject {
 	constructor(ctx, env) {
@@ -674,7 +674,7 @@ export class Stats extends DurableObject {
 				a.concat(b).forEach((r) => { m[r.k] = Object.assign(m[r.k] || { k: r.k }, r, { n: Math.max((m[r.k] || {}).n || 0, r.n) }); });
 				return Object.values(m).sort((x, y) => y.n - x.n);
 			};
-			const LOAD_KEYS = "t dev br gpu lvl load_ms prewarm_ms steps nth";
+			const LOAD_KEYS = "t v dev br gpu lvl load_ms prewarm_ms steps nth";
 			out.perf = {
 				boot: { med: pct(opens.map((r) => r.boot_ms), 0.5), p90: pct(opens.map((r) => r.boot_ms), 0.9) },
 				load: { med: pct(loads.map((r) => r.load_ms), 0.5), p90: pct(loads.map((r) => r.load_ms), 0.9) },
@@ -683,6 +683,10 @@ export class Stats extends DurableObject {
 				levels: merge(group(loads, "lvl", ["load_ms", "prewarm_ms"]), group(runs, "lvl", ["fps", "slow"])),
 				gfx: merge(group(loads.map(dg), "dg", ["load_ms", "prewarm_ms"]), group(runs.map(dg), "dg", ["fps", "slow"])),
 				gpus: merge(group(loads, "gpu", ["load_ms"]), group(runs, "gpu", ["fps", "slow"])).filter((r) => r.k !== "?").slice(0, 12),
+				// per versie en apparaat, bv. "3.2.8|iphone": is een nieuwe versie echt sneller? Alleen echte
+				// laadbeurten; "opnieuw" (dezelfde rit herstarten) laadt niets en telt niet mee (24-12)
+				versions: group(loads.filter((r) => r.load_ms > 0).map((r) => ({ ...r, vd: (r.v || "?") + "|" + (r.dev || "?") })), "vd", ["load_ms", "prewarm_ms"])
+					.sort((a, b) => b.k.localeCompare(a.k, "en", { numeric: true })),
 				// de traagste laadbeurten, met de tijd per stap (nth 1 = eerste race na openen)
 				slow_loads: latest(starts.filter((r) => r.load_ms >= 8000), 15, LOAD_KEYS),
 				// de laatste laadbeurten met stappen, ook de snelle (staat het voorbereiden in het menu

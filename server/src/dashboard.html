@@ -336,6 +336,9 @@ th:first-child, td:first-child { text-align: left; }
 				['Laden', function (r) { return secs(r.load_ms_med, 20000); }],
 				['Beeldjes/s', function (r) { return fpsTxt(r.fps_med); }],
 				['Haperingen', function (r) { return slowTxt(r.slow_med); }]])
+			+ (p.versions && p.versions.length ? '<h3>Laden per versie</h3>' + perfTable(p.versions, ['Versie', function (k) { var x = String(k).split('|'); return x[0] + ' · ' + dev(x[1]); }], [
+				['Laden', function (r) { return secs(r.load_ms_med, 20000) + ' <span class="muted">(' + secs(r.load_ms_p90) + ')</span>'; }],
+				['Waarvan shaders', function (r) { return secs(r.prewarm_ms_med, 8000); }]]) : '')
 			+ slowLoads(p.slow_loads, dev, 'Trage laadbeurten', '8 seconden of langer, nieuwste eerst.')
 			+ slowLoads(p.recent_loads, dev, 'Laatste laadbeurten', 'Alle races, nieuwste eerst.')
 			+ '</div>';
@@ -358,7 +361,7 @@ th:first-child, td:first-child { text-align: left; }
 				var parts = all.filter(function (x) { return x !== menu; }).map(function (x) { var i = x.lastIndexOf(' '); return [x.slice(0, i), +x.slice(i + 1)]; });
 				var top = parts.reduce(function (m, x) { return x[1] > m ? x[1] : m; }, 0);
 				var steps = parts.length ? parts.map(function (x) { var t = esc(x[0]) + ' ' + (x[1] / 1000).toFixed(1).replace('.', ',') + ' s'; return x[1] === top ? '<b>' + t + '</b>' : t; }).join(' · ') : 'geen stappen (oude versie)';
-				return '<div class="load"><div><b>' + esc(LEVELS[r.lvl] || r.lvl) + '</b> · ' + secs(r.load_ms)
+				return '<div class="load"><div><b>' + esc(LEVELS[r.lvl] || r.lvl) + '</b> · ' + secs(r.load_ms) + (r.v ? ' · v' + esc(r.v) : '')
 					+ (r.nth == null ? '' : r.nth === 1 ? ' · eerste race na openen' : ' · ' + r.nth + 'e race na openen')
 					+ ' <span class="muted">' + when + '</span></div>'
 					+ '<div class="muted">' + esc(dev(r.dev) + ', ' + r.br + (r.gpu ? ' · ' + r.gpu : '')) + '</div>'
