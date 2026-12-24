@@ -22,6 +22,9 @@ gzip -9 -n -k -f build/web/index.wasm
 # 12 MB erbij per rit. Afspelen leest alleen, dus alle spelers mogen dezelfde opname delen.
 sed -i '' 's/getAudioBuffer(){return this._duplicateAudioBuffer()}/getAudioBuffer(){return this._audioBuffer}/' build/web/index.js
 grep -q 'getAudioBuffer(){return this._audioBuffer}' build/web/index.js
+# Shaders tegelijk vertalen (24-12, iPhone wachtte tot 17 s): lijst van alle shaders opnemen uit de
+# verse export, in Chrome zonder venster (zie web/shaders.js). Lukt dat niet, dan stopt het hier.
+node tools/bake_shaders.mjs build/web
 # Over het hele scherm, ook langs de Dynamic Island van de iPhone (anders zwarte balken
 # links en rechts); het spel houdt de knoppen zelf binnen het veilige gebied.
 sed -i '' 's/initial-scale=1\.0">/initial-scale=1.0, viewport-fit=cover">/' build/web/index.html
@@ -33,6 +36,9 @@ grep -q 'viewport-fit=cover' build/web/index.html
 SW=build/web/index.service.worker.js
 sed -i '' -e 's/"index\.wasm"/"index.wasm.gz"/' -e 's/"index\.html"/".\/"/' -e 's/"index\.offline\.html",//' "$SW"
 sed -i '' 's/"start_url":"\.\/index\.html"/"start_url":".\/"/' build/web/index.manifest.json
+# de shaderlijst hoort bij deze versie van het spel, dus samen bewaren
+sed -i '' 's/CACHED_FILES = \["\.\/",/&"index.shaders.js",/' "$SW"
+grep -q 'CACHED_FILES = \["\./","index.shaders.js"' "$SW"
 grep -q '"index.wasm.gz"' "$SW" && grep -q 'CACHED_FILES = \["\./"' "$SW" && ! grep -q '"index.offline.html"' "$SW"
 grep -q '"start_url":"\./"' build/web/index.manifest.json
 # pushmeldingen: tonen en openen (zie web/sw_push.js en scripts/push_notify.gd)

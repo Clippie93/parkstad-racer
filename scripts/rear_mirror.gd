@@ -28,6 +28,12 @@ func _ready() -> void:
 	# zelfde instellingen als het hoofdbeeld, zodat de voorbereide shaders ook hier passen
 	_vp.msaa_3d = get_viewport().msaa_3d
 	_vp.positional_shadow_atlas_size = get_viewport().positional_shadow_atlas_size
+	# tekent het hoofdbeeld op een lagere 3D-resolutie (telefoon), dan gebruikt Godot andere
+	# shadervarianten dan op schaal 1. Met een andere schaal dan 1 vraagt de spiegel geen tweede set
+	# (24-12: een derde minder shaders, op de iPhone seconden bij de eerste rit). Iets erboven,
+	# want eronder (0,99) wordt het spiegelbeeld wazig; het zijn maar weinig beeldpunten.
+	if get_viewport().scaling_3d_scale < 0.999:
+		_vp.scaling_3d_scale = 1.5
 	add_child(_vp)
 	_cam = Camera3D.new()
 	_cam.fov = 38.0

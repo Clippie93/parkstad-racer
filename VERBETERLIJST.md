@@ -1,5 +1,12 @@
 # Verbeterlijst gebouwen
 
+## v3.2.9 (24-12)
+- Sneller laden bij de eerste rit, vooral op de iPhone (daar tot 17,5 s): alle shaders gaan in het menu tegelijk naar de browser, in plaats van één voor één tijdens het laden (web/shaders.js; de lijst maakt tools/bake_shaders.mjs bij het publiceren, met Chrome). Past een shader niet, dan gaat het zoals vroeger. In de statistiek: "k34/3" = 34 klaargezet en gebruikt, 3 niet.
+- De spiegel gebruikt op telefoons dezelfde shaders als het hoofdbeeld (een derde minder) en is iets scherper.
+- Gemeten in WebKit op de Mac, Heerlen, meteen starten: 7,1 -> 3,5 s; na 3 s menu 2,2 s; menu helemaal klaar 1,7 s. Nog niet op een echte iPhone.
+- Nog open: nachtritten staan niet op de lijst en laden dus nog op de oude manier.
+- Statistieken: laadtijden per versie en apparaat.
+
 ## v3.2.8 (24-12)
 - Bevriezen opgelost: reed je weg terwijl het menu nog op de browser wachtte (pushmeldingen, bij de eerste keer openen tot 6 s), dan kon de webversie crashen (get_tree() op een knoop buiten de boom: "memory access out of bounds"). Gevonden bij een test: 3 van de 4 keer raak in een nagebootste trage browser, daarna 0 van de 4. Ook afgevangen bij de ranglijst (anoniem), het profiel, de testmodus en de doelen van vrij rijden. Let op bij elke await: eerst is_inside_tree(), dan pas get_tree().
 - Laden met minder dan de helft van de shaders. Aanleiding: een Windows-laptop (AMD, Chrome) deed 3,5 minuut over de eerste rit. Godot laat de browser van elk materiaal ook vier standaardversies vertalen (met alle lampsoorten en lichtkaarten) die nooit getekend worden; een klein script op de spelpagina vervangt die door een lege shader (html/head_include in export_presets.cfg). Eerste rit Heerlen: 131 -> 59 vertaalde shaders. Getest in alle 8 steden, met avond, nacht, regen, sneeuw en de arrenslee: geen enkele lege shader wordt getekend. Gemeten in Chrome op een Windows-server van GitHub (zonder grafische kaart): vertalen 51 -> 5,3 s. Op een echte laptop nog niet nagekeken.

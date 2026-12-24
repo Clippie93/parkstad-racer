@@ -64,6 +64,12 @@ func warm_shaders() -> void:
     var weak := weak_device()
     var no_shadow := battery_saver() or weak
     var key := "%s|%s|%s" % [low, weak, no_shadow]
+    # web: de browser alvast alle shaders van deze beeldstand tegelijk laten vertalen (web/shaders.js)
+    var web_set := "" if no_shadow else "high"
+    if low:
+        web_set = "" if RaceEnv.scale_3d(low, weak) > 0.999 else ("fast" if no_shadow else "low")
+    if web_set != "" and OS.has_feature("web"):
+        JavaScriptBridge.eval("window.pkShaders && window.pkShaders.start('%s')" % web_set, true)
     var skip := 0
     if shader_warm != null:
         if shader_warm.key == key:
@@ -523,9 +529,12 @@ func low_graphics() -> bool:
 # (Mali, PowerVR) meteen Snel. Uit de statistieken (21-12): zo'n chip haalt 17-27 beeldjes
 # per seconde met tot de helft haperende beeldjes. PARKSTAD_WEAK=1 alleen voor tests.
 const GFX_STEPS := ["fast", "low", "high"]
+var _bake_gfx: String = String(JavaScriptBridge.eval("window.pkBake || ''", true)) if OS.has_feature("web") else ""   # alleen voor tools/bake_shaders.mjs
 func gfx_level() -> String:
     if OS.get_environment("PARKSTAD_WEAK") == "1":
         return "fast"
+    if _bake_gfx != "":
+        return _bake_gfx
     var m := graphics_mode()
     if m != "auto":
         return m

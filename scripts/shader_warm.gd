@@ -23,7 +23,6 @@ const PER_STEP := 1          # shadersoorten per stap
 const STEP_FRAMES := 2       # beeldjes tussen twee stappen
 
 var vp: SubViewport
-var vp_mirror: SubViewport     # zelfde wereld op volle resolutie (variant van de spiegel)
 var hold: Node3D
 var todo: Array = []
 var mats: Array = []          # vasthouden: zo blijven de vertaalde shaders bestaan
@@ -166,17 +165,6 @@ func _ready() -> void:
 	cam.add_child(hold)
 	quad = QuadMesh.new()
 	quad.size = Vector2(0.4, 0.4)
-	# de spiegel tekent op volle resolutie, ook als de race lager tekent (telefoon): daar is
-	# elke shader een tweede variant. Een tweede beeld, op dezelfde wereld, met schaal 1.
-	if vp.scaling_3d_scale < 0.999:
-		vp_mirror = SubViewport.new()
-		vp_mirror.size = Vector2i(64, 64)
-		vp_mirror.world_3d = vp.find_world_3d()
-		vp_mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		add_child(vp_mirror)
-		var mcam := Camera3D.new()
-		vp_mirror.add_child(mcam)
-		mcam.current = true
 
 # Alleen als je even niets doet (22-12): elke stap laat het menu even haperen (op de Mac 70-150
 # ms per shader, op de iPhone meer), en dat voel je bij tikken, vegen of de muis bewegen. De
@@ -202,12 +190,26 @@ func _process(_delta: float) -> void:
 		# alles is één keer getekend: niet meer tekenen, wel alles vasthouden
 		stop()
 		ms = spent
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.pkWarmKlaar = 1", true)   # voor tools/bake_shaders.mjs
+		return
+	# de browser vertaalt ze op dit moment tegelijk (web/shaders.js): pas tekenen als ze klaar
+	# zijn, anders wacht het menu op elke shader apart
+	if todo[0].has("m") and web_left() > 0 and Time.get_ticks_msec() - t0 < WEB_WAIT_MS:
+		wait = 5
 		return
 	for i in PER_STEP:
 		if todo.is_empty():
 			break
 		_add(todo.pop_front())
 	wait = STEP_FRAMES
+
+# Shaders die de browser nog tegelijk aan het vertalen is (zie web/shaders.js); 0 buiten de webversie.
+const WEB_WAIT_MS := 20000
+static func web_left() -> int:
+	if not OS.has_feature("web"):
+		return 0
+	return int(JavaScriptBridge.eval("window.pkShaders ? window.pkShaders.over() : 0", true))
 
 # Eén stap: letters of een vlakje met dit materiaal in het verborgen beeld zetten.
 func _add(e: Dictionary) -> void:
@@ -271,6 +273,17 @@ func finish_for(needed: Array, tick: Callable) -> void:
 		return
 	todo = rest
 	var from := Time.get_ticks_msec()
+	# eerst alles tegelijk laten vertalen; het tekenen daarna gaat dan vlot
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.pkShaders && window.pkShaders.nu()", true)
+	var left := web_left()
+	var first := left
+	while left > 0 and Time.get_ticks_msec() - from < WEB_WAIT_MS:
+		tick.call(first - left, first + own.size())
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		left = web_left()
 	_draw(true)
 	var i := 0
 	var batch := 1
@@ -281,7 +294,7 @@ func finish_for(needed: Array, tick: Callable) -> void:
 				i += 1
 		var t := Time.get_ticks_msec()
 		await get_tree().process_frame
-		tick.call(i, own.size())
+		tick.call(first + i, first + own.size())
 		batch = mini(batch * 2, 8) if Time.get_ticks_msec() - t < FAST_MS else 1
 	await get_tree().process_frame
 	_draw(false)
@@ -297,8 +310,6 @@ func _draw(on: bool) -> void:
 	if vp != null:
 		vp.render_target_update_mode = mode
 		hold.visible = on
-	if vp_mirror != null:
-		vp_mirror.render_target_update_mode = mode
 	if not on and text_layer != null:
 		text_layer.queue_free()
 		text_layer = null
@@ -330,7 +341,11 @@ func texts_done() -> int:
 # Voor de statistiek van het laden: "menu 25/25 3100" (klaar, ms) of "menu 9/25 -" (race
 # begon voordat het klaar was).
 func status() -> String:
-	return "menu %d/%d %s" % [mats.size(), total, str(ms) if ms >= 0 else "-"]
+	# k40/2 = 40 shaders tegelijk klaargezet en gebruikt, 2 grote pasten niet (web/shaders.js)
+	var k := ""
+	if OS.has_feature("web"):
+		k = String(JavaScriptBridge.eval("window.pkShaders ? ' k' + pkShaders.stand.gebruikt + '/' + pkShaders.stand.mis : ''", true))
+	return "menu %d/%d %s%s" % [mats.size(), total, str(ms) if ms >= 0 else "-", k]
 
 func _label3d(d: Dictionary) -> Label3D:
 	var l := Label3D.new()
