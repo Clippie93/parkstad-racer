@@ -1054,7 +1054,11 @@ func _toggle_board_anon() -> void:
     # meteen syncen, dan de lijst opnieuw ophalen (met de nieuwe naam)
     Game.account.sync()
     while Game.account.busy:
+        if not is_inside_tree():
+            return
         await get_tree().process_frame
+    if not is_inside_tree():
+        return
     if Game.menu_tab == "board":
         _load_board()
 
@@ -1830,7 +1834,13 @@ func _date(unix: int) -> String:
     var d: Dictionary = Time.get_datetime_dict_from_unix_time(unix + bias * 60)
     return "%02d-%02d-%d  %02d:%02d" % [d["day"], d["month"], d["year"], d["hour"], d["minute"]]
 
+func _reload_if_open() -> void:
+    if is_inside_tree():
+        get_tree().reload_current_scene()
+
 func _reload() -> void:
+    if not is_inside_tree():
+        return
     Game.menu_tab = "profile"
     get_tree().reload_current_scene()
 
@@ -2225,7 +2235,7 @@ func _input(event: InputEvent) -> void:
             toast.text = "Testmodus aan: alle levels vrij" if on else "Testmodus uit"
             get_viewport().set_input_as_handled()
             await get_tree().create_timer(1.2).timeout
-            get_tree().reload_current_scene()
+            _reload_if_open()
 
 # Duidelijke vinkjes: uit = lichte rand, aan = geel vlak met donker vinkje.
 var _box_off: Texture2D

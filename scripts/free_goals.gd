@@ -242,6 +242,8 @@ func _done(id: String) -> void:
 			if String(sp[0]) == city:
 				paint = String(sp[1])
 		await get_tree().create_timer(2.6, false).timeout
+		if not is_inside_tree():   # intussen terug naar het menu
+			return
 		Sfx.play(race, "checkpoint", -2.0)
 		race._big("ALLE DOELEN IN %s!\nGouden ster + nieuwe lak: %s" % [String(Game.current_level()["name"]).to_upper(), paint], 4.0, GOLD)
 		if Game.all_starred():

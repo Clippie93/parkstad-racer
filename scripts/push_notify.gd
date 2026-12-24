@@ -106,6 +106,10 @@ func subscription() -> Dictionary:
 	for i in range(80):
 		if bool(_js("window.parkstadPush.checked")):
 			break
+		# al weggereden uit het menu? Dan is er geen boom meer, en get_tree() op niets laat de
+		# webversie bevriezen (24-12)
+		if not is_inside_tree():
+			return {}
 		await get_tree().create_timer(0.1, true).timeout
 	var raw = _js("window.parkstadPush.sub")
 	var d = JSON.parse_string(String(raw)) if raw != null and String(raw) != "" else null
