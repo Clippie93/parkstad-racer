@@ -37,30 +37,18 @@ func setup(result: Dictionary, route_length: float, lap_count: int, other_name: 
 	var pm: PackedFloat32Array = res["pm"]
 	var po: PackedFloat32Array = res["po"]
 	_from = maxf(pm[0], po[0])
-	var vm := _smooth(res["vm"])
-	var vo := _smooth(res["vo"])
 	var n: int = int((float(res["end"]) - _from) / STEP)
 	var top := 0.0
 	for i in n + 1:
 		var s: float = _from + i * STEP
 		var a: float = CornerCompare.time_at(pm, s)
 		var b: float = CornerCompare.time_at(po, s)
-		_me.append(_at(vm, a))
-		_other.append(_at(vo, b))
+		_me.append(_at(res["vm"], a))
+		_other.append(_at(res["vo"], b))
 		_delta.append(a - b)
 		top = maxf(top, maxf(_me[i], _other[i]))
 		_dmax = maxf(_dmax, absf(a - b))
 	_vmax = maxf(100.0, ceilf(top / 50.0) * 50.0)
-
-# Twee keer licht gladstrijken: de plekken zijn per beeldje opgeslagen, daardoor trilt de
-# snelheid een paar km/u op rechte stukken.
-static func _smooth(v: PackedFloat32Array) -> PackedFloat32Array:
-	for _k in 2:
-		var o := v.duplicate()
-		for i in range(1, v.size() - 1):
-			o[i] = (v[i - 1] + 2.0 * v[i] + v[i + 1]) * 0.25
-		v = o
-	return v
 
 # Snelheid op tijdstip t (s), tussen twee stappen in
 static func _at(v: PackedFloat32Array, t: float) -> float:

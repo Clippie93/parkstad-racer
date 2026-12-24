@@ -52,10 +52,26 @@ static func decode(text: String) -> Array:
 		out.append([Vector3(x, y, z), yaw])
 	return out
 
+# Gladstrijken: ritten van vóór 25-12-2026 zijn op trage toestellen onregelmatig opgenomen (de
+# plek tot 0,4 m ernaast, langs de rijrichting). Schuift alleen vooruit of achteruit, dus de
+# gereden lijn blijft. Een sprong (teruggezet na een val) blijft een sprong.
+static func smooth(rec: Array) -> Array:
+	var out: Array = rec.duplicate()
+	for _k in 3:
+		var src: Array = out.duplicate()
+		for i in range(1, src.size() - 1):
+			var a: Vector3 = src[i - 1][0]
+			var b: Vector3 = src[i][0]
+			var c: Vector3 = src[i + 1][0]
+			if a.distance_to(b) < 10.0 and b.distance_to(c) < 10.0:
+				var dir: Vector3 = (c - a).normalized()
+				out[i] = [b + dir * ((a + b * 2.0 + c) * 0.25 - b).dot(dir), src[i][1]]
+	return out
+
 # ---------------------------------------------------------------- afspelen
 
 func setup(rec: Array, label: String, look: Array) -> void:
-	samples = rec
+	samples = smooth(rec)
 	var tilt := Node3D.new()
 	add_child(tilt)
 	CarLook.build(tilt, look[0], look[1], look[2], look[3])

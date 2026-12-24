@@ -87,6 +87,8 @@ static func _speeds(rec: Array, p: PackedFloat32Array, from: float, to: float) -
 static func compare(r, laps: int, mine: Array, other: Array) -> Dictionary:
 	if mine.size() < 20 or other.size() < 20:
 		return {}
+	mine = Ghost.smooth(mine)
+	other = Ghost.smooth(other)
 	var pm := progress(r, mine)
 	var po := progress(r, other)
 	var end: float = minf(pm[pm.size() - 1], po[po.size() - 1])

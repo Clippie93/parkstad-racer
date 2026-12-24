@@ -158,6 +158,7 @@ var radio_label: Label
 var radio_timer := 0.0
 var late_start := false     # samen racen: pas na GO klaar met laden
 var paid := false
+var tick_clock := 0.0          # tijdrit: tijd na GO in stapjes van de natuurkunde (spookauto, opname)
 var race_clock := 0.0          # loopt door na jouw finish, voor de tijden van de anderen
 var result_cells: Array = []    # [positie, naam, tijd]-labels van de uitslag
 # Flitsklassement (eindscherm): hoogste geflitste snelheid per coureur, en wie welke
@@ -1388,6 +1389,10 @@ func _traffic() -> void:
 func _physics_process(_delta: float) -> void:
 	if loading or car == null or get_tree().paused:
 		return
+	if trial and state != State.COUNTDOWN:
+		if state == State.RACING:
+			_record_tick()
+		tick_clock += _delta
 	var res: Array = level.route.nearest(car.global_position, near_i)
 	near_i = res[1]
 	var ns: float = res[2]
@@ -1410,6 +1415,27 @@ func _physics_process(_delta: float) -> void:
 	# naast de weg: minder grip en topsnelheid, minder voor een terreinauto (offroad)
 	car.surface_grip = lerpf(OFF_GRIP, 1.0, car.offroad) if off else 1.0
 	car.surface_speed = lerpf(OFF_SPEED, 1.0, car.offroad) if off else 1.0
+
+# De rit opnemen, op de klok van de natuurkunde (tick_clock, vaste stapjes van 1/60 s): daarop
+# beweegt de auto. Eerst ging dat per beeldje op race_clock: op 30 onregelmatige beeldjes per
+# seconde hoorde de plek dan steeds bij een net ander moment (tot 0,4 m ernaast op
+# topsnelheid) en trilde de spookauto. Strafseconden verschuiven niets: die staan in elapsed.
+# Dit draait vóór de stap van de auto zelf, dus de plek hoort precies bij tick_clock.
+func _record_tick() -> void:
+	if absf(tick_clock - race_clock) > 0.25:
+		tick_clock = race_clock      # na een lange hapering weer gelijk
+	var pos: Vector3 = car.global_position
+	var yaw: float = car.global_rotation.y
+	while tick_clock >= _rec_next - 0.0001 and ghost_rec.size() < Ghost.MAX_SAMPLES:
+		var k := 1.0
+		if not _rec_prev.is_empty() and tick_clock - float(_rec_prev[0]) > 0.0001:
+			k = clampf((_rec_next - float(_rec_prev[0])) / (tick_clock - float(_rec_prev[0])), 0.0, 1.0)
+		if k >= 0.999:
+			ghost_rec.append([pos, yaw])
+		else:
+			ghost_rec.append([(_rec_prev[1] as Vector3).lerp(pos, k), lerp_angle(float(_rec_prev[2]), yaw, k)])
+		_rec_next += 1.0 / Ghost.RATE
+	_rec_prev = [tick_clock, pos, yaw]
 
 func _process(delta: float) -> void:
 	_weather_follow()
@@ -1451,7 +1477,9 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if ghost != null:
-		ghost.place(race_clock if state != State.COUNTDOWN else 0.0)
+		# op dezelfde klok als jouw auto: anders trilt hij ten opzichte van jou, en reed hij een
+		# beeldje achter (0,8 tot 2,5 m op topsnelheid)
+		ghost.place(tick_clock if state != State.COUNTDOWN else 0.0)
 	match state:
 		State.COUNTDOWN:
 			if Game.mp_active() and net_ghosts != null:
@@ -1503,23 +1531,6 @@ func _process(delta: float) -> void:
 				race_clock += e - elapsed
 				elapsed = e
 			_fall_check(delta)
-			if trial:
-				# op de echte klok (race_clock): strafseconden verschuiven de spookauto niet
-				# precies op elk tiende van een seconde, tussen het vorige en dit beeldje in:
-				# op 30 beeldjes per seconde of na een hapering stond de spookauto anders
-				# even stil en sprong hij daarna vooruit (hakkelig)
-				var pos: Vector3 = car.global_position
-				var yaw: float = car.global_rotation.y
-				while race_clock >= _rec_next and ghost_rec.size() < Ghost.MAX_SAMPLES:
-					var k := 1.0
-					if not _rec_prev.is_empty() and race_clock - float(_rec_prev[0]) > 0.0001:
-						k = clampf((_rec_next - float(_rec_prev[0])) / (race_clock - float(_rec_prev[0])), 0.0, 1.0)
-					if k >= 1.0:
-						ghost_rec.append([pos, yaw])
-					else:
-						ghost_rec.append([(_rec_prev[1] as Vector3).lerp(pos, k), lerp_angle(float(_rec_prev[2]), yaw, k)])
-					_rec_next += 1.0 / Ghost.RATE
-				_rec_prev = [race_clock, pos, yaw]
 		State.FINISHED:
 			race_clock += delta
 			result_timer -= delta
@@ -1667,7 +1678,7 @@ func _show_ghost() -> void:
 	world.add_child(ghost)
 	ghost.near_car = car
 	ghost.setup(rec, ghost_name, [Color("bfe3ff"), Color.WHITE, String(Game.Catalog.car(String(daily.get("car", "john")))["style"]), chase_num])
-	ghost.place(race_clock if state != State.COUNTDOWN else 0.0)
+	ghost.place(tick_clock if state != State.COUNTDOWN else 0.0)
 
 # Tussentijd tegen de tijd waar je tegen rijdt: "-0,84 op 4. Kees" (groen) of "+0,45" (rood).
 func _split_text(k: int) -> Array:
@@ -2048,6 +2059,7 @@ func _restart_trial() -> void:
 	last_beep = 0
 	elapsed = 0.0
 	race_clock = 0.0
+	tick_clock = 0.0
 	penalty = 0.0
 	sloop_count = 0
 	_last_bump = -10.0

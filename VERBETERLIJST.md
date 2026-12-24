@@ -1,5 +1,11 @@
 # Verbeterlijst gebouwen
 
+## Klaar, nog niet gepusht (nacht van 25 op 26-12)
+
+- **Spookauto rijdt vloeiend:** de rit wordt nu opgenomen op dezelfde vaste klok als waarop de auto beweegt, en de spookauto rijdt daar ook op. Op een haperend toestel trilde hij ten opzichte van jouw auto zo'n 44 cm per beeldje, nu 4 cm.
+- **Spookauto op de juiste plek:** hij werd steeds een beeldje te laat getekend (0,8 m op een snel toestel, ruim 2 m op een trage telefoon). Daardoor leek je sneller dan je was. De tijden zelf klopten wel.
+- Ritten die al opgeslagen zijn, worden bij het afspelen en in de analyse gladgestreken, alleen in de rijrichting.
+
 ## v3.4.0 (25-12)
 
 - **Analyse:** na een tijdrit of daguitdaging een knop "Analyse". Kaartje van de route met per bocht groen of rood, je laagste snelheid naast die van de spookauto, het tijdsverschil, en één tip over de bocht die je het meest kost. Tegen de speler boven je, je uitdager of je eigen record.
