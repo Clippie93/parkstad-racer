@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## Nog te pushen (24-12)
+- Laden met minder dan de helft van de shaders. Aanleiding: een Windows-laptop (AMD, Chrome) deed 3,5 minuut over de eerste rit. Godot laat de browser van elk materiaal ook vier standaardversies vertalen (met alle lampsoorten en lichtkaarten) die nooit getekend worden; een klein script op de spelpagina vervangt die door een lege shader (html/head_include in export_presets.cfg). Eerste rit Heerlen: 131 -> 59 vertaalde shaders. Getest in alle 8 steden, met avond, nacht, regen, sneeuw en de arrenslee: geen enkele lege shader wordt getekend. Op een echte Windows-computer nog niet gemeten.
+
 ## v3.2.7 (23-12)
 - De arrenslee vliegt nu ten opzichte van je auto en de weg, zodat je hem ook ziet als je vol gas wegrijdt of een bocht neemt. Hij komt 3 s na GO en blijft langer boven de weg. Getest met vol gas in alle 8 steden: steeds in beeld.
 
