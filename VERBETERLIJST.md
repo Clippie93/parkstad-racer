@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## v3.2.10 (24-12)
+- Uitslag met strafseconden: titel, medaille, prijzengeld en tabel zeggen nu altijd hetzelfde. Bovenaan kon 2e staan terwijl je in de tabel naar 4e zakte, omdat de tijd van wie nog reed eerst geschat werd. De uitslag ligt nu vast zodra je finisht, met een betere schatting (zijn eigen tijd over dat stuk in de vorige ronde).
+
 ## v3.2.9 (24-12)
 - Sneller laden bij de eerste rit, vooral op de iPhone (daar tot 17,5 s): alle shaders gaan in het menu tegelijk naar de browser, in plaats van één voor één tijdens het laden (web/shaders.js; de lijst maakt tools/bake_shaders.mjs bij het publiceren, met Chrome). Past een shader niet, dan gaat het zoals vroeger. In de statistiek: "k34/3" = 34 klaargezet en gebruikt, 3 niet.
 - De spiegel gebruikt op telefoons dezelfde shaders als het hoofdbeeld (een derde minder) en is iets scherper.

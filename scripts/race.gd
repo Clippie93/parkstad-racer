@@ -1307,16 +1307,16 @@ func standings() -> Array:
 		"finished": me_done, "time": elapsed + race_penalty, "lap": player_lap, "start": START_S})
 	if net_ghosts != null:
 		rows.append_array(net_ghosts.rows())
-	# Strafseconden: ben je binnen, dan telt je tijd plus straf. Wie nog rijdt, krijgt een
-	# geschatte eindtijd; is die beter dan jouw tijd met straf, dan eindigt hij voor je.
-	var use_est: bool = me_done and race_penalty > 0.0 and not Game.mp_active()
-	if use_est:
+	# Strafseconden: ben je binnen, dan telt je tijd plus straf. Wie dan nog rijdt, heeft de
+	# eindtijd die bij jouw finish is vastgezet (zie _lock_results).
+	if me_done:
 		for r in rows:
-			if not r["finished"] and not r.get("gone", false):
-				r["est"] = _est_finish(r)
+			if locked_times.has(r["name"]):
+				r["finished"] = true
+				r["time"] = locked_times[r["name"]]
 	rows.sort_custom(func(a, b):
-		var ta: float = float(a["time"]) if a["finished"] else float(a.get("est", -1.0))
-		var tb: float = float(b["time"]) if b["finished"] else float(b.get("est", -1.0))
+		var ta: float = float(a["time"]) if a["finished"] else -1.0
+		var tb: float = float(b["time"]) if b["finished"] else -1.0
 		if ta >= 0.0 and tb >= 0.0:
 			# op tijd (overal dezelfde klok, bij samen racen die van de server); de berichten
 			# van wie finishte komen niet altijd in die volgorde binnen
@@ -1722,6 +1722,7 @@ func _finish() -> void:
 		return
 	# plaats over de streep (zonder straf), dan de eindstand met straf
 	var line_pos: int = _player_pos()
+	_lock_results()
 	state = State.FINISHED
 	car.controls_enabled = false
 	finish_order.append(PLAYER_NAME)
@@ -1955,20 +1956,38 @@ func _two_columns(out: Array, widths: Array, value_right: bool) -> Control:
 		out.append(cells)
 	return row
 
-# Geschatte eindtijd van wie nog rijdt: huidige klok + resterende afstand met zijn
-# gemiddelde snelheid tot nu toe.
+# Finish je met strafseconden, dan kunnen anderen nog voor je eindigen terwijl ze nog rijden.
+# Hun eindtijd wordt daarom op dat moment berekend en ligt dan vast: plaats, medaille, prijzengeld
+# en de tabel zeggen zo altijd hetzelfde (24-12: bovenaan stond 2e, in de tabel even later 4e).
+var locked_times := {}         # naam -> eindtijd
+func _lock_results() -> void:
+	locked_times.clear()
+	if race_penalty <= 0.0 or Game.mp_active():
+		return
+	for row in standings():
+		if row["name"] != PLAYER_NAME and not row["finished"] and not row.get("gone", false):
+			locked_times[row["name"]] = _est_finish(row)
+
+# Geschatte eindtijd van wie nog rijdt: de huidige klok plus de tijd die hij over het laatste
+# stuk doet. Dat is zijn eigen tijd over hetzelfde stuk in de vorige ronde; is die er niet, dan
+# de resterende afstand met zijn gemiddelde snelheid tot nu toe.
 func _est_finish(row: Dictionary) -> float:
-	var target: float = float(laps) * level.route.length
-	var done: float = float(row["progress"]) - float(row["start"])
-	var avg: float = maxf(5.0, done / maxf(1.0, race_clock))
-	return race_clock + maxf(0.0, target - float(row["progress"])) / avg
+	var length: float = level.route.length
+	var target: float = float(laps) * length
+	var prog: float = float(row["progress"])
+	if prog - length > float(row["start"]) + 50.0:   # niet het optrekken bij de start
+		var from: float = _gap_time(String(row["name"]), prog - length)
+		var to: float = _gap_time(String(row["name"]), target - length)
+		if from >= 0.0 and to > from:
+			return race_clock + to - from
+	var avg: float = maxf(5.0, (prog - float(row["start"])) / maxf(1.0, race_clock))
+	return race_clock + maxf(0.0, target - prog) / avg
 
 func _refresh_results() -> void:
 	if result_cells.is_empty():
 		return
 	var rows: Array = standings()
-	# leider: zijn tijd, of zijn geschatte eindtijd als hij (met jouw straf) voor je eindigt
-	var leader_time: float = float(rows[0]["time"]) if rows[0]["finished"] else float(rows[0].get("est", -1.0))
+	var leader_time: float = float(rows[0]["time"]) if rows[0]["finished"] else -1.0
 	for i in range(mini(rows.size(), result_cells.size())):
 		var row: Dictionary = rows[i]
 		var me: bool = row["name"] == PLAYER_NAME
@@ -1981,11 +2000,8 @@ func _refresh_results() -> void:
 			var t: float = float(row["time"])
 			txt = Game.format_time(t) if i == 0 else "+%.3f" % (t - leader_time)
 		else:
-			var est: float = float(row.get("est", _est_finish(row)))
-			if i == 0 and row.has("est"):
-				txt = "~" + Game.format_time(est)   # geschat sneller dan jij met je straf
-			elif leader_time > 0.0:
-				txt = "~+%.1f" % (est - leader_time)
+			if leader_time > 0.0:
+				txt = "~+%.1f" % (_est_finish(row) - leader_time)
 			else:
 				txt = "ronde %d / %d" % [mini(int(row["lap"]) + 1, laps), laps]
 			grey = true
