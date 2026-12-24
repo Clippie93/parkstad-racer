@@ -27,6 +27,7 @@ const StaticMerge = preload("res://scripts/static_merge.gd")
 const Breakaway = preload("res://scripts/levels/breakaway.gd")
 const SpeedCamera = preload("res://scripts/speed_camera.gd")
 const Ghost = preload("res://scripts/ghost.gd")
+const CornerCompare = preload("res://scripts/corner_compare.gd")
 
 # De 7 tegenstanders: naam, kleur en niveau (fractie van de ideale snelheid).
 # [naam, lak, niveau, model, strepen, startnummer]
@@ -2142,7 +2143,8 @@ func _finish_trial() -> void:
 		Game.board_index = Game.current_index
 		Game.menu_tab = "board"
 		Game.go_menu()], ["Menu", Game.go_menu]]
-	_show_panel(lines, buttons)
+	buttons.insert(3, _corner_button())
+	_show_panel(lines, buttons.filter(func(b): return not b.is_empty()))
 	# deelkaartje met je beste tijd (en de tussentijden van die rit)
 	for b in panel_box.find_children("*", "Button", true, false):
 		if (b as Button).text == "Daag uit":
@@ -2199,17 +2201,19 @@ func _finish_daily() -> void:
 		lines.append(["%s voorbij!   (%.2f s sneller)" % [chase_name, -d] if d < 0.0 else "%s was %.2f s sneller" % [chase_name, d], 18, Color("7be07b") if d < 0.0 else Color("ef5a4f")])
 	if testing:
 		lines.append(["Testrit: deze tijd telt nergens mee.", 16, Color("8d96a0")])
-		_show_panel(lines, [["Opnieuw", _retry], ["Menu", Game.go_menu]])
+		var few := [["Opnieuw", _retry], _corner_button(), ["Menu", Game.go_menu]]
+		_show_panel(lines, few.filter(func(b): return not b.is_empty()))
 		return
 	if not (Game.account.enabled and not Game.account.is_off()):
 		lines.append(["Online opslaan staat uit: deze tijd komt niet in de ranglijst.", 16, Color("8d96a0")])
 	var streak: int = Game.daily_streak_all(date)
 	if streak >= 2:
 		lines.append(["%d dagen op rij gereden!" % streak, 18, Color("f3df68")])
-	_show_panel(lines, [["Opnieuw", _retry], ["Delen", func(): pass], ["Ranglijst", func():
+	var buttons := [["Opnieuw", _retry], ["Delen", func(): pass], ["Ranglijst", func():
 		Game.board_daily = true
 		Game.menu_tab = "board"
-		Game.go_menu()], ["Menu", Game.go_menu]])
+		Game.go_menu()], _corner_button(), ["Menu", Game.go_menu]]
+	_show_panel(lines, buttons.filter(func(b): return not b.is_empty()))
 	# delen: je beste tijd van vandaag (deze rit of een eerdere), met stad, auto, regel en reeks
 	var best_ms: int = roundi(elapsed * 1000.0) if record or old.is_empty() else int(old[0])
 	for b in panel_box.find_children("*", "Button", true, false):
@@ -2218,6 +2222,99 @@ func _finish_daily() -> void:
 			add_child(sh)
 			sh.setup_daily(b, {"date": date, "city": String(daily["city"]), "car": String(daily["car"]),
 				"twist": twist, "ms": best_ms, "streak": streak})
+
+# Knop "Per bocht" na een tijdrit: jouw rit naast die van de spookauto (corner_compare.gd).
+# [] als er geen rit is om mee te vergelijken. Werkt ook als de spookauto uit staat.
+func _corner_button() -> Array:
+	corner_result = CornerCompare.compare(level.route, laps, ghost_rec, Ghost.decode(chase_ghost))
+	return [] if corner_result.is_empty() else ["Per bocht", _show_corners]
+
+var corner_result := {}
+var _corner_stash: Control = null   # de uitslag, zolang de bochten in beeld zijn
+
+func _show_corners() -> void:
+	if _corner_stash != null:
+		return
+	# de uitslag zelf bewaren (verborgen): de deelknop hoort daarbij en vraagt anders opnieuw
+	# een code aan de server
+	_corner_stash = VBoxContainer.new()
+	_corner_stash.visible = false
+	add_child(_corner_stash)
+	for c in panel_box.get_children():
+		panel_box.remove_child(c)
+		_corner_stash.add_child(c)
+	var who: String = ghost_name
+	if who != "je record" and who.contains(". "):
+		who = who.get_slice(". ", 1)      # "1. Kees" -> "Kees"
+	var short_who: String = who if who == "je record" else who.get_slice(" ", 0).left(12)
+	var rows: Array = corner_result["rows"]
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 22)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var fs: int = 16 if rows.size() <= 11 else 13
+	var map := CornerCompare.new()
+	map.setup(level.route, corner_result, Vector2(360, 330))
+	box.add_child(map)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 3)
+	box.add_child(grid)
+	var cell := func(t: String, col: Color, w: float, right := true) -> void:
+		var l := Label.new()
+		l.text = t
+		l.add_theme_font_size_override("font_size", fs)
+		l.add_theme_color_override("font_color", col)
+		l.custom_minimum_size.x = w
+		if right:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		else:
+			l.clip_text = true
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		grid.add_child(l)
+	var grey := Color("9aa3ab")
+	for h in [["bocht", 44.0, true], ["na", 200.0, false], ["jij", 44.0, true], ["record" if who == "je record" else short_who, 84.0, true], ["tijd", 58.0, true]]:
+		cell.call(h[0], grey, h[1], h[2])
+	for row in rows:
+		var nr: int = row["nr"]
+		var place := "" if nr == 0 else "START"
+		if nr > 0:
+			for i in cp_s.size():
+				if cp_s[i] < float(row["corner"][0]) and i < level.checkpoints.size():
+					place = String(level.checkpoints[i]["name"])
+		cell.call("start" if nr == 0 else str(nr), Color.WHITE, 44.0)
+		cell.call(place, Color("cfd3d6"), 200.0, false)
+		cell.call("" if nr == 0 else str(roundi(row["me"][0])), Color.WHITE, 44.0)
+		cell.call("" if nr == 0 else str(roundi(row["other"][0])), Color.WHITE, 84.0)
+		cell.call(CornerCompare.dt_text(row["dt"]), CornerCompare.dt_color(row["dt"]), 58.0)
+	var tip: Array = CornerCompare.tip(corner_result, short_who)
+	_show_panel([["JOUW RIT PER BOCHT", 26, Color("f3df68")],
+		["tegen %s   -   laagste snelheid in km/u   -   groen: jij was sneller" % who, 15, grey],
+		[tip[0], 17, tip[1]]], [["Terug", _hide_corners]], box)
+
+func _hide_corners() -> void:
+	if _corner_stash == null:
+		return
+	for c in panel_box.get_children():
+		panel_box.remove_child(c)
+		c.queue_free()
+	var grid: Control = null
+	for c in _corner_stash.get_children():
+		_corner_stash.remove_child(c)
+		panel_box.add_child(c)
+		if c is GridContainer:
+			grid = c
+	_corner_stash.queue_free()
+	_corner_stash = null
+	panel_box.reset_size()
+	panel.reset_size()
+	if grid == null:
+		return
+	_place_panel(grid)
+	for b in grid.find_children("*", "Button", true, false):
+		if (b as Button).text == "Per bocht":
+			(b as Button).call_deferred("grab_focus")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loading:
@@ -2229,7 +2326,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
-		if state == State.FINISHED or state == State.TIME_UP:
+		if _corner_stash != null:
+			_hide_corners()
+		elif state == State.FINISHED or state == State.TIME_UP:
 			Game.go_menu()
 		elif pause_open:
 			_close_pause()

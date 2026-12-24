@@ -1,5 +1,9 @@
 # Verbeterlijst gebouwen
 
+## Klaar, nog niet gepusht (nacht van 24 op 25-12)
+
+- **Per bocht:** na een tijdrit of daguitdaging een knop "Per bocht". Kaartje van de route met per bocht groen of rood, je laagste snelheid naast die van de spookauto, het tijdsverschil, en één tip over de bocht die je het meest kost. Tegen de speler boven je, je uitdager of je eigen record.
+
 ## v3.3.1 (24-12)
 
 - Shaders klaarzetten: past de lijst niet bij een toestel (gezien op Android met een Mali-chip), dan stopt het spel ermee na vier missers en ruimt het alles op. Op het laadscherm hooguit 12 tegelijk, en teksten van gebruikte shaders worden eerder losgelaten.
