@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## Klaar, nog niet gepusht (nacht van 24 op 25-12)
+## v3.4.0 (25-12)
 
 - **Analyse:** na een tijdrit of daguitdaging een knop "Analyse". Kaartje van de route met per bocht groen of rood, je laagste snelheid naast die van de spookauto, het tijdsverschil, en één tip over de bocht die je het meest kost. Tegen de speler boven je, je uitdager of je eigen record.
 - **Snelheidsgrafiek** in de analyse (knop Grafiek): jouw snelheid en die van de spookauto over elkaar, met de bochtnummers en daaronder het opgelopen tijdsverschil. Vinger of muis erop: de cijfers op die plek.
