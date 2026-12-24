@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## v3.2.10 (24-12)
+## v3.3.0 (24-12)
 - Uitslag met strafseconden: titel, medaille, prijzengeld en tabel zeggen nu altijd hetzelfde. Bovenaan kon 2e staan terwijl je in de tabel naar 4e zakte, omdat de tijd van wie nog reed eerst geschat werd. De uitslag ligt nu vast zodra je finisht, met een betere schatting (zijn eigen tijd over dat stuk in de vorige ronde).
 
 ## v3.2.9 (24-12)
