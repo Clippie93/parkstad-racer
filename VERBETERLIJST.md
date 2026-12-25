@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## Klaar, nog niet gepusht (nacht van 25 op 26-12)
+## v3.4.1 (25-12)
 
 - **Spookauto rijdt vloeiend:** de rit wordt nu opgenomen op dezelfde vaste klok als waarop de auto beweegt, en de spookauto rijdt daar ook op. Op een haperend toestel trilde hij ten opzichte van jouw auto zo'n 44 cm per beeldje, nu 4 cm.
 - **Spookauto op de juiste plek:** hij werd steeds een beeldje te laat getekend (0,8 m op een snel toestel, ruim 2 m op een trage telefoon). Daardoor leek je sneller dan je was. De tijden zelf klopten wel.
