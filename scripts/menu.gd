@@ -52,6 +52,7 @@ func _ready() -> void:
     Fit.center(self)
     MenuScroll.attach(self)
     Game.web_stage("menu")
+    Game.web_ride({})
     # shaders voor de eerste race alvast voorbereiden, zodra het menu een keer getekend is
     get_tree().create_timer(0.6).timeout.connect(Game.warm_shaders)
     if OS.has_feature("web"):
@@ -80,6 +81,9 @@ func _ready() -> void:
     toast.position = Vector2(LIST_X, 670)
     add_child(toast)
     _show(Game.menu_tab if Game.menu_tab != "garage" else "race")
+    # beeld weggevallen en herladen: meteen verder met dezelfde rit
+    if Game.resume_ride():
+        return
     if not Game.challenge_seen:
         if not Game.challenge.is_empty() or Game.challenge_error != "":
             _on_challenge.call_deferred()

@@ -36,6 +36,58 @@ static func web_stage(stage: String) -> void:
     if OS.has_feature("web"):
         JavaScriptBridge.eval("window.parkstadVersion = %s; window.parkstadStage && window.parkstadStage(%s)" % [JSON.stringify(version()), JSON.stringify(stage)], true)
 
+# Webversie: welke rit er nu loopt ({} = geen). Valt het beeld weg (webglcontextlost), dan
+# herlaadt de pagina en opent het menu deze rit weer (resume_ride; zie export_presets.cfg).
+static func web_ride(ride: Dictionary) -> void:
+    if OS.has_feature("web"):
+        JavaScriptBridge.eval("window.parkstadRide = %s" % JSON.stringify("" if ride.is_empty() else JSON.stringify(ride)), true)
+
+func current_ride() -> Dictionary:
+    if mp_active():
+        return {}          # samen racen: de kamer is na herladen weg
+    var ride := {"city": String(current_level()["id"]), "free": free_ride, "trial": time_trial}
+    if not daily.is_empty():
+        ride["daily"] = daily
+    elif time_trial and not challenge.is_empty() and int(challenge["level"]) == current_index:
+        ride["challenge"] = challenge
+    return ride
+
+# Vanuit het menu, één keer: na "Het beeld viel weg" verder met dezelfde rit. True = gestart.
+var _resume_done := false
+func resume_ride() -> bool:
+    if _resume_done:
+        return false
+    _resume_done = true
+    if not OS.has_feature("web"):
+        return false
+    var v = JavaScriptBridge.eval("(function(){try{var r=sessionStorage.getItem('pr-verder')||'';sessionStorage.removeItem('pr-verder');if(r)window.parkstadResumed=true;return r}catch(e){return ''}})()", true)
+    return start_ride(JSON.parse_string(String(v))) if v != null and String(v) != "" else false
+
+func start_ride(ride) -> bool:
+    if typeof(ride) != TYPE_DICTIONARY:
+        return false
+    var day = ride.get("daily")
+    if typeof(day) == TYPE_DICTIONARY:
+        var spec := parse_daily(day)
+        if spec.is_empty():
+            return false
+        if day.has("test"):
+            spec["test"] = true
+        start_daily(spec)
+        return true
+    var i := level_index(String(ride.get("city", "")))
+    if i < 0:
+        return false
+    var ch = ride.get("challenge")
+    if typeof(ch) == TYPE_DICTIONARY and int(ch.get("level", -1)) == i:
+        ch["level"] = i          # JSON maakt er kommagetallen van
+        ch["ms"] = int(ch.get("ms", 0))
+        ch["num"] = int(ch.get("num", 0))
+        challenge = ch
+        challenge_seen = true
+    start_level(i, bool(ride.get("free", false)), bool(ride.get("trial", false)))
+    return true
+
 # Webversie: anonieme gebeurtenis voor de statistieken (zie /event in server/src/index.js):
 # geen naam, alleen een willekeurig apparaatnummer, het soort apparaat en wat er gebeurt.
 static func web_event(kind: String, data: Dictionary = {}) -> void:
@@ -1316,6 +1368,7 @@ func go_menu() -> void:
 
 
 func garage() -> void:
+    web_ride({})
     get_tree().paused = false
     get_tree().change_scene_to_file(GARAGE_SCENE)
 

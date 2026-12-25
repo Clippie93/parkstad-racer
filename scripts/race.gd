@@ -223,6 +223,7 @@ func _ready() -> void:
 		_bar_part = 0.3
 		get_viewport().disable_3d = true
 	Game.web_stage("laden: %s, level bouwen" % info["name"])
+	Game.web_ride(Game.current_ride())
 	await _loaded_step(bar, 0.04)
 	world = Node3D.new()
 	world.name = "World"

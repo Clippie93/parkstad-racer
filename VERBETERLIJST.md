@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## Klaar, nog niet gepusht (25-12)
+
+- **Beeld weg:** gooit de telefoon het beeld weg (vaak als het spel op de achtergrond staat), dan kwam er een Engelse melding en moest je zelf herladen; in de geïnstalleerde app kan dat niet. Nu een eigen scherm "Het beeld viel weg" met een knop: het spel herlaadt en opent dezelfde rit (stad, soort rit, daguitdaging of uitdaging van een vriend). Samen racen en een tweede keer binnen een minuut: terug naar het menu.
+- De melding op de server zegt nu of het spel op de achtergrond stond (hidden, hidden_ago, visible_ago in seconden).
+
 ## v3.4.1 (25-12)
 
 - **Spookauto rijdt vloeiend:** de rit wordt nu opgenomen op dezelfde vaste klok als waarop de auto beweegt, en de spookauto rijdt daar ook op. Op een haperend toestel trilde hij ten opzichte van jouw auto zo'n 44 cm per beeldje, nu 4 cm.
