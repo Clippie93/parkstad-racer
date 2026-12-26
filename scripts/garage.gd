@@ -4,6 +4,7 @@ extends Control
 const Fit = preload("res://scripts/screen_fit.gd")
 const MenuScroll = preload("res://scripts/menu_scroll.gd")
 const Header = preload("res://scripts/menu_header.gd")
+const PadNav = preload("res://scripts/pad_nav.gd")
 const Catalog = preload("res://scripts/cars_catalog.gd")
 
 var view_id := ""            # auto die je bekijkt (hoeft niet van jou te zijn)
@@ -60,6 +61,16 @@ func _ready() -> void:
     toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     add_child(toast)
     _refresh()
+    var pad := PadNav.attach(self, func(): return self)
+    pad.scroll = get_node_or_null("MenuScroll")
+    pad.on_tab = func(step: int): _leave(Header.next_tab("garage", step))
+    pad.on_back = func() -> bool:
+        _leave("race")
+        return true
+
+func _leave(tab: String) -> void:
+    Game.menu_tab = tab
+    Game.go_menu()
 
 func _build_stage() -> void:
     var env := WorldEnvironment.new()

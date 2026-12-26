@@ -3,6 +3,7 @@ extends Node3D
 # elk checkpoint geeft extra tijd, verkeer in beide richtingen, medaille bij de finish.
 # Vrij rijden (Game.free_ride): dezelfde stad, maar zonder tegenstanders, checkpoints,
 # klok of geld. De HUD toont de eerstvolgende bezienswaardigheid.
+const PadNav = preload("res://scripts/pad_nav.gd")
 const ScreenFit = preload("res://scripts/screen_fit.gd")
 const Kit = preload("res://scripts/build_kit.gd")
 const Xmas = preload("res://scripts/xmas.gd")
@@ -2360,6 +2361,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_big(_camera_button_text(), 1.0, Color("f4f6ff"))
 		get_viewport().set_input_as_handled()
 		return
+	# B op de controller is "terug" in een venster; tijdens het rijden mag hij niet pauzeren
+	if event is InputEventJoypadButton and not panel.visible and not event.is_action("pause"):
+		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		if _corner_stash != null:
 			_hide_corners()
@@ -2611,6 +2615,7 @@ func _hud() -> void:
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.visible = false
 	hud.add_child(panel)
+	PadNav.attach(hud, func(): return panel if panel.visible else null)
 	panel_box = VBoxContainer.new()
 	panel_box.add_theme_constant_override("separation", 10)
 	panel.add_child(panel_box)

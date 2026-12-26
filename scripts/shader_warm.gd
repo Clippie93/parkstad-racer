@@ -175,7 +175,8 @@ func _input(event: InputEvent) -> void:
 	if done:
 		return
 	if event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag \
-			or event is InputEventKey or event is InputEventJoypadButton:
+			or event is InputEventKey or event is InputEventJoypadButton \
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.3):
 		last_input = Time.get_ticks_msec()
 
 func _process(_delta: float) -> void:

@@ -58,6 +58,11 @@ const DEADZONE := 0.2
 
 # Zet de InputMap volgens de standaard en de eigen instellingen (keys: actie -> {"k": [..], "p": ".."}).
 static func apply(keys: Dictionary) -> void:
+	# menu's: A = kiezen, B = terug (vast; Godot 4.7 zet hier zelf geen controllerknop op)
+	for m in [["ui_accept", "b:0"], ["ui_cancel", "b:1"]]:
+		var me := pad_event(m[1])
+		if not InputMap.action_has_event(m[0], me):
+			InputMap.action_add_event(m[0], me)
 	# een vaste extra knop vervalt als je hem zelf voor iets anders gebruikt
 	var taken: Array = []
 	for a in ACTIONS:

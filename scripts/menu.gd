@@ -9,6 +9,7 @@ const MenuScroll = preload("res://scripts/menu_scroll.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const TITLE_RECT := Rect2(50, 14, 420, 70)   # titel in de kop (ontwerpcoördinaten)
 const Header = preload("res://scripts/menu_header.gd")
+const PadNav = preload("res://scripts/pad_nav.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 
 const LIST_X := 60.0
@@ -81,6 +82,17 @@ func _ready() -> void:
     toast.position = Vector2(LIST_X, 670)
     add_child(toast)
     _show(Game.menu_tab if Game.menu_tab != "garage" else "race")
+    # controller: kiezen, LB/RB = ander tabblad, B = terug naar Racen
+    var pad := PadNav.attach(self, _pad_scope)
+    pad.scroll = scroll
+    pad.on_tab = func(step: int):
+        if mode_layer == null:
+            _on_tab(Header.next_tab(Game.menu_tab, step))
+    pad.on_back = func() -> bool:
+        if mode_layer != null or Game.menu_tab == "race":
+            return false
+        _show("race")
+        return true
     # beeld weggevallen en herladen: meteen verder met dezelfde rit
     if Game.resume_ride():
         return
@@ -170,6 +182,15 @@ func _show_challenge() -> void:
     later.pressed.connect(_close_mode)
     row.add_child(later)
     go.call_deferred("grab_focus")
+
+# Waarin de controller kiest: het open venster, anders de pagina van het tabblad. Niets terwijl
+# je een nieuwe knop instelt (dan is elke knop het antwoord).
+func _pad_scope() -> Control:
+    if not _rebind.is_empty():
+        return null
+    if mode_layer != null:
+        return mode_layer
+    return {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page, "board": board_page, "help": help_page}.get(Game.menu_tab, race_page)
 
 func _on_tab(id: String) -> void:
     if id == "garage":
@@ -1337,7 +1358,7 @@ func _open_keys() -> void:
     title.size = Vector2(1280, 50)
     title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     mode_layer.add_child(title)
-    var pad_state := "Controller gevonden." if Controls.has_pad() else "Geen controller gevonden (sluit er een aan en druk op een knop)."
+    var pad_state := "Controller gevonden. In het menu: stick = kiezen, A = tikken, B = terug, LB/RB = ander tabblad." if Controls.has_pad() else "Geen controller gevonden (sluit er een aan en druk op een knop)."
     var how := "Tik op een vakje en druk op de nieuwe knop van de controller." if hand else "Klik op een vakje en druk op de nieuwe toets of knop. Esc = annuleren, Backspace = leegmaken."
     var hint := _label(how + "\n" + pad_state, 16, Color("9aa3ab"))
     hint.position = Vector2(0, 92)
@@ -2433,7 +2454,6 @@ func _together_page() -> Control:
     for c in Game.Catalog.PAINTS:
         var sw := Button.new()
         sw.custom_minimum_size = Vector2(32, 32)
-        sw.focus_mode = Control.FOCUS_NONE
         sw.pressed.connect(func():
             Game.set_mp_paint(c)
             _refresh_paint())

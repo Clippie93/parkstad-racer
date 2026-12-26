@@ -96,6 +96,13 @@ static func refresh_cash(parent: Control) -> void:
 	if l != null:
 		l.text = Game.format_money(Game.money())
 
+# Tabblad ernaast (LB/RB op de controller), rond.
+static func next_tab(id: String, step: int) -> String:
+	for i in TABS.size():
+		if TABS[i][0] == id:
+			return String(TABS[posmod(i + step, TABS.size())][0])
+	return "race"
+
 static func set_active(buttons: Array, active: String) -> void:
 	for i in buttons.size():
 		_style(buttons[i], TABS[i][0] == active)
