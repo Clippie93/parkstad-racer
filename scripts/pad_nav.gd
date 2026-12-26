@@ -11,13 +11,15 @@ const SCROLL_STEP := 90.0     # niets meer te kiezen die kant op: dan de pagina 
 var scope: Callable           # geeft het deel van het scherm waarin je nu kiest (of null)
 var on_tab := Callable()      # (stap: -1 of 1)
 var on_back := Callable()     # B, als er geen venster open is
+var on_edit := Callable()     # A op een tekstveld: schermtoetsenbord
 var scroll: Node = null       # MenuScroll van het menu
 
-var active := false           # laatste invoer kwam van een controller
+static var active := false    # laatste invoer kwam van een controller (blijft zo in een volgend scherm)
 var _held := ""
 var _next := 0.0
 var _last_scope: Control = null
 var _last_rect := Rect2()
+var _rects := {}              # per venster of pagina: wat er het laatst gekozen was
 var _ring := Rect2()
 
 static func attach(parent: Node, scope_fn: Callable) -> Control:
@@ -65,6 +67,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			on_tab.call(1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
 			return
+		if event.button_index == JOY_BUTTON_A and on_edit.is_valid() and _owner(root) is LineEdit:
+			get_viewport().set_input_as_handled()
+			on_edit.call(_owner(root))
+			return
 		if event.button_index == JOY_BUTTON_B and on_back.is_valid():
 			if on_back.call():
 				get_viewport().set_input_as_handled()
@@ -92,7 +98,12 @@ func _process(delta: float) -> void:
 		return
 	if root != _last_scope:
 		_last_scope = root
-		_last_rect = Rect2()
+		_last_rect = _rects.get(root.get_instance_id(), Rect2())
+		if _last_rect.size != Vector2.ZERO:
+			# terug uit een venster: weer op de knop waar je was
+			var back := _nearest(root)
+			if back != null:
+				back.grab_focus()
 	if _held != "":
 		_next -= delta
 		if _next <= 0.0:
@@ -108,6 +119,7 @@ func _process(delta: float) -> void:
 		_set_ring(Rect2())
 		return
 	_last_rect = f.get_global_rect()
+	_rects[root.get_instance_id()] = _last_rect
 	_set_ring(_last_rect)
 
 func _nearest(root: Control) -> Control:
@@ -156,6 +168,8 @@ static func pick(from: Rect2, dir: Vector2, items: Array, me: Control) -> Contro
 		var lo: float = maxf(r.position.dot(side), from.position.dot(side))
 		var hi: float = minf(r.end.dot(side), from.end.dot(side))
 		var off: float = maxf(0.0, lo - hi)      # 0 = recht ervoor
+		if dir.x != 0.0 and off > 40.0:
+			continue     # links en rechts blijven op dezelfde hoogte
 		var mid: float = absf((r.get_center() - from.get_center()).dot(side))
 		var score: float = maxf(gap, 0.0) + off * 3.0 + mid * 0.2
 		if score < top:

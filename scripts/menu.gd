@@ -10,6 +10,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const TITLE_RECT := Rect2(50, 14, 420, 70)   # titel in de kop (ontwerpcoördinaten)
 const Header = preload("res://scripts/menu_header.gd")
 const PadNav = preload("res://scripts/pad_nav.gd")
+const PadKeys = preload("res://scripts/pad_keys.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 
 const LIST_X := 60.0
@@ -88,6 +89,9 @@ func _ready() -> void:
     pad.on_tab = func(step: int):
         if mode_layer == null:
             _on_tab(Header.next_tab(Game.menu_tab, step))
+    pad.on_edit = func(f: LineEdit):
+        if f == together_code:
+            _pad_code()
     pad.on_back = func() -> bool:
         if mode_layer != null or Game.menu_tab == "race":
             return false
@@ -182,6 +186,25 @@ func _show_challenge() -> void:
     later.pressed.connect(_close_mode)
     row.add_child(later)
     go.call_deferred("grab_focus")
+
+# Iets invullen met de controller: schermtoetsenbord (done krijgt de tekst; B = annuleren).
+func _pad_ask(title: String, kind: String, length: int, start: String, done: Callable, auto := false) -> void:
+    _close_mode()
+    var keys := PadKeys.new()
+    mode_layer = keys
+    add_child(keys)
+    keys.setup(title, kind, length, start, auto)
+    keys.finished.connect(func(t: String):
+        _close_mode()
+        done.call(t))
+
+func _pad_code() -> void:
+    _pad_ask("Code van de kamer (4 letters)", "letters", 4, "", func(t: String):
+        together_code.text = t
+        if t.length() == 4:
+            _join_code(t)
+        else:
+            toast.text = "Een kamercode heeft 4 letters.", true)
 
 # Waarin de controller kiest: het open venster, anders de pagina van het tabblad. Niets terwijl
 # je een nieuwe knop instelt (dan is elke knop het antwoord).
@@ -1730,6 +1753,11 @@ func _show_link_code() -> void:
 
 func _ask_link_code() -> void:
     var ask := "Koppelcode van je andere apparaat (6 tekens):"
+    if PadNav.active:
+        _pad_ask(ask, "code", 6, "", func(t: String):
+            if t != "":
+                _claim(t))
+        return
     if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
         var r = JavaScriptBridge.eval("prompt(%s, '')" % JSON.stringify(ask), true)
         if r != null and String(r).strip_edges() != "":
@@ -1871,6 +1899,14 @@ func _reload() -> void:
 
 # Naam vragen voor een nieuw profiel (is_new) of om te hernoemen.
 func _ask_name(i: int, is_new: bool) -> void:
+    if PadNav.active:
+        _pad_ask("Naam voor het nieuwe profiel" if is_new else "Nieuwe naam voor dit profiel", "tekst", 16, "" if is_new else Game.profile_name(i), func(t: String):
+            if is_new:
+                Game.create_slot(i, t)
+            else:
+                Game.rename_slot(i, t)
+            _reload())
+        return
     # Op de telefoon (web) het venstertje van de browser zelf: dan komt het toetsenbord
     # gewoon tevoorschijn (in het spel zelf deed iOS dat niet).
     if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
@@ -1921,6 +1957,9 @@ func _ask_number(i: int) -> void:
             Game.set_race_number(int(t), i)
             _reload()
     var ask := "Startnummer op je auto (0 t/m 99):"
+    if PadNav.active:
+        _pad_ask(ask, "cijfers", 2, str(Game.race_number(i)), save)
+        return
     if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
         var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(ask), JSON.stringify(str(Game.race_number(i)))], true)
         if r != null:
@@ -2177,10 +2216,16 @@ de telefoon blijft koeler en gaat langer mee.", 16, Color("9aa3ab"))
     return page
 
 func _send_report(btn: Button) -> void:
+    if PadNav.active:
+        _pad_ask("Wat ging er mis? (mag ook leeg)", "tekst", 60, "", _report.bind(btn))
+        return
     var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify("Wat ging er mis? (mag ook leeg)"), JSON.stringify("")], true)
     if r == null:
         return
-    JavaScriptBridge.eval("window.parkstadReport && window.parkstadReport(%s)" % JSON.stringify(String(r).substr(0, 500)), true)
+    _report(String(r), btn)
+
+func _report(t: String, btn: Button) -> void:
+    JavaScriptBridge.eval("window.parkstadReport && window.parkstadReport(%s)" % JSON.stringify(t.substr(0, 500)), true)
     btn.text = "Verstuurd, dank je!"
     btn.disabled = true
 
@@ -2517,6 +2562,10 @@ func _new_room() -> void:
 func _join_room() -> void:
     toast.text = ""
     var code := together_code.text.strip_edges().to_upper()
+    # controller: schermtoetsenbord (op de telefoon altijd, daar is het vakje niet te kiezen)
+    if PadNav.active and (code.length() != 4 or _code_dom):
+        _pad_code()
+        return
     # op de telefoon (web) het venstertje van de browser: daar komt het toetsenbord wel
     if code.length() != 4 and OS.has_feature("web") and DisplayServer.is_touchscreen_available():
         _ask_code()
@@ -2524,6 +2573,9 @@ func _join_room() -> void:
     if code.length() != 4:
         toast.text = "Een kamercode heeft 4 letters."
         return
+    _join_code(code)
+
+func _join_code(code: String) -> void:
     together_status.text = "Verbinden met %s..." % code
     Game.net().join(code, Game.player_name())
 
@@ -2575,7 +2627,7 @@ func _process(_delta: float) -> void:
     _daily_process(_delta)
     if not _code_dom:
         return
-    var show: bool = together_page.visible and together_code.is_visible_in_tree() and not Game.in_room() and not _asking_code
+    var show: bool = together_page.visible and together_code.is_visible_in_tree() and not Game.in_room() and not _asking_code and mode_layer == null
     var place := "0"
     if show:
         # in schermcoördinaten (ook als de pagina geschaald of gescrold is)
