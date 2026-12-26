@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## v3.4.3 (26-12)
+
+- **Controller in het menu:** alles is nu met de controller te bedienen, ook de garage, het pauzemenu en het scherm na de finish. Stick of kruis = kiezen (gele rand), A = tikken, B = terug, LB/RB = ander tabblad. Godot 4.7 heeft standaard geen controllerknop op "kiezen" en "terug", daardoor deden de knoppen niets. Tijdens het rijden pauzeert B niet.
+- **Schermtoetsenbord voor de controller** (pad_keys.gd): profielnaam, startnummer, kamercode, koppelcode en de tekst bij een probleemrapport. X = wissen, Y = hoofdletters, Start = klaar. Alleen als je laatste invoer van de controller kwam; anders zoals vroeger.
+
 ## v3.4.2 (25-12)
 
 - **Beeld weg:** gooit de telefoon het beeld weg (vaak als het spel op de achtergrond staat), dan kwam er een Engelse melding en moest je zelf herladen; in de geïnstalleerde app kan dat niet. Nu een eigen scherm "Het beeld viel weg" met een knop: het spel herlaadt en opent dezelfde rit (stad, soort rit, daguitdaging of uitdaging van een vriend). Samen racen en een tweede keer binnen een minuut: terug naar het menu.
