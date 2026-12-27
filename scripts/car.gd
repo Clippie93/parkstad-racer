@@ -5,6 +5,7 @@ const Xmas = preload("res://scripts/xmas.gd")
 const TrafficCar = preload("res://scripts/traffic_car.gd")
 const NetGhostCar = preload("res://scripts/net_ghost_car.gd")
 const SfxNote = preload("res://scripts/sfx.gd")
+const Cockpit = preload("res://scripts/cockpit.gd")
 
 # Arcade physics: easy to tune without relying on a wheel simulator.
 @export var max_forward_speed := 46.0 # m/s (~166 km/u)
@@ -37,6 +38,7 @@ const CAMERA_RETURN_SPEED := 2.4
 # exponentieel). In een normale bocht loopt hij een paar graden achter; een plotselinge draai
 # door een botsing of spin volgt hij rustig, in plaats van mee het gebouw in te zwiepen.
 const CAMERA_YAW_RATE := 6.0
+const COCKPIT_LOOK := Vector3(0.0, -0.05, -1.0)   # kijkrichting op de stoel: iets omlaag
 const BUMP_MIN_SPEED := 8.0
 const SCRAPE_MIN_SPEED := 2.5
 
@@ -80,7 +82,41 @@ const CAMERA_PRESETS := {
     "drone": [Vector3(3.5, 11.0, 18.0), Vector3(0.0, 0.3, -16.0), 2.5],
 }
 
+# Binnenin (proefversie): alleen voor auto's met een eigen interieur (cockpit.gd); de andere
+# auto's krijgen dan de bumpercamera.
+var cam_inside := false
+var cockpit: Node3D
+var _outside: Array = []     # verborgen onderdelen van de buitenkant
+
+func has_cockpit() -> bool:
+    return Cockpit.has(car_style)
+
+func _set_inside(on: bool) -> void:
+    if on == cam_inside:
+        return
+    cam_inside = on
+    if on and cockpit == null:
+        cockpit = Cockpit.new()
+        tilt.add_child(cockpit)
+        cockpit.setup(self)
+    cockpit.visible = on
+    # de buitenkant weg (ook zijn schaduw: die gaf strepen op het dashboard), daarna alles
+    # terug zoals het was
+    for g in _outside:
+        if is_instance_valid(g):
+            g.visible = true
+    _outside.clear()
+    if not on:
+        return
+    for g in tilt.get_children():
+        if g != cockpit and g.visible:
+            g.visible = false
+            _outside.append(g)
+
 func set_camera_view(v: String) -> void:
+    if v == "inside" and not has_cockpit():
+        v = "hood"
+    _set_inside(v == "inside")
     var p: Array = CAMERA_PRESETS.get(v, CAMERA_PRESETS["normal"])
     cam_eye = p[0]
     cam_road_target = p[1]
@@ -162,6 +198,11 @@ func _update_camera(delta: float) -> void:
     camera_last_pos = global_position
     if not ai and Input.is_action_pressed("look_back"):
         _look_back_camera(space)
+        return
+    if cam_inside:
+        # op de stoel van de bestuurder: vast in de auto, ook als die op een helling kantelt
+        camera_yaw = global_rotation.y
+        camera.global_transform = tilt.global_transform * Transform3D(Basis.looking_at(COCKPIT_LOOK), Cockpit.eye(car_style))
         return
     if cam_hood:
         # motorkap: vast op de auto, geen vertraging en geen muurcontrole

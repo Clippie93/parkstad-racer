@@ -143,6 +143,10 @@ func place(t: float) -> void:
 	if near_car != null and is_instance_valid(near_car):
 		var d: float = near_car.global_position.distance_to(pos)
 		a = lerpf(0.85, 0.55, clampf((d - 3.0) / 12.0, 0.0, 1.0))
+		# camera binnenin en het spook rijdt door je heen: even weg, anders kijk je door zijn
+		# carrosserie naar buiten
+		if near_car.get("cam_inside") == true and d < 3.5:
+			visible = false
 	if absf(a - _shown) > 0.02:
 		_shown = a
 		for e in _mats:

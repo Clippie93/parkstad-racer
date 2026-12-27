@@ -1459,6 +1459,7 @@ func _process(delta: float) -> void:
 			_heap_last = _heap_mb()
 	if car != null:
 		speed_gauge.set_speed(car.speed_kmh())
+		speed_gauge.visible = not car.cam_inside     # binnenin zit de meter in het dashboard
 	if _big_lock > 0.0:
 		_big_lock -= delta
 	if big_timer > 0.0:
@@ -2453,6 +2454,8 @@ func _next_camera() -> void:
 		if views[i][0] == Game.camera_view():
 			cur = i
 	var v: String = String(views[(cur + 1) % views.size()][0])
+	if v == "inside" and car != null and not car.has_cockpit():
+		v = String(views[(cur + 2) % views.size()][0])
 	Game.set_camera_view(v)
 	if car != null:
 		car.set_camera_view(v)
