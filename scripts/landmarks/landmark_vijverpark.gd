@@ -82,6 +82,11 @@ func _pit() -> void:
 	wall.name = "Plaza retaining wall"
 	wall.mesh = Kit._mesh_from(wt, Kit._two_sided(Color("b9b2a2")))
 	root.add_child(wall)
+	# de keermuur is ook echt dicht (27-12): hij was alleen getekend, dus vanuit het park reed
+	# je er doorheen, onder het plein, en daar ligt geen grond
+	_blocker(Vector3((o.position.x + o.end.x) * 0.5, -2.1, PLAZA_EDGE + 0.3), Vector3(o.size.x, 3.4, 0.6))
+	for x in [(o.position.x - 7.0) * 0.5, (7.0 + o.end.x) * 0.5]:
+		_blocker(Vector3(x, -0.3, PLAZA_EDGE + 0.3), Vector3(-7.0 - o.position.x if x < 0.0 else o.end.x - 7.0, 0.56, 0.6))
 	Kit.box(root, "Plaza wall coping", Vector3((o.position.x + o.end.x) * 0.5, 0.08, PLAZA_EDGE + 0.25), Vector3(o.size.x, 0.16, 0.6), Color("cfc9bb"))
 	var c := i.get_center()
 	Kit.box(root, "Park floor", Vector3(c.x, y - 0.35, c.y), Vector3(i.size.x + 0.2, 0.7, i.size.y + 0.2), GRASS, true)
@@ -275,6 +280,18 @@ func _cascade(xc: float) -> void:
 	ramp.rotation.x = -slope
 	ramp.position = Vector3(xc, -DEPTH * 0.5, PLAZA_EDGE - 7.0) - Vector3(0, 0.15 / cos(slope), 0)
 	root.add_child(ramp)
+	# onder de trap is het dicht: van opzij kon je eronder rijden
+	var under := StaticBody3D.new()
+	under.name = "Stair underside"
+	var ucs := CollisionShape3D.new()
+	var wedge := ConvexPolygonShape3D.new()
+	var pts := PackedVector3Array()
+	for x in [xc - 7.2, xc + 7.2]:
+		pts.append_array([Vector3(x, -0.3, PLAZA_EDGE), Vector3(x, -DEPTH - 0.2, PLAZA_EDGE), Vector3(x, -DEPTH - 0.2, PLAZA_EDGE - 14.0)])
+	wedge.points = pts
+	ucs.shape = wedge
+	under.add_child(ucs)
+	root.add_child(under)
 	# de buitenste leuningen houden je op de trap (anders rijd je er 3,5 m naast af)
 	for sx in [-1.0, 1.0]:
 		var rail := StaticBody3D.new()
