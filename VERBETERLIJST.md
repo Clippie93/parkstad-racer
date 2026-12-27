@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## Nog niet live
+## v3.5.0 (27-12)
 - **Camera Binnenin, proefversie (27-12, jouw idee):** op de stoel van de bestuurder, met een stuur dat meedraait, een werkende snelheidsmeter in het dashboard, stijlen, dakrand, een stukje motorkap in lakkleur en met kerst een wiebelend kerstmannetje op het dashboard. Alleen voor het model van John (ook de Special); de andere auto's slaan deze stand over. De spiegel valt samen met de dakrand. Tekent minder dan de gewone camera. Bevalt het op de telefoon, dan de andere zeven modellen: elk een eigen regel in `STYLES` in `scripts/cockpit.gd` (Rolduc klassiek met ronde klok, busje met groot plat stuur, Buitenring R met racestuur en digitaal scherm).
 
 ## v3.4.3 (26-12)
