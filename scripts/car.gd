@@ -82,7 +82,7 @@ const CAMERA_PRESETS := {
     "drone": [Vector3(3.5, 11.0, 18.0), Vector3(0.0, 0.3, -16.0), 2.5],
 }
 
-# Binnenin (proefversie): alleen voor auto's met een eigen interieur (cockpit.gd); de andere
+# Binnenin: alleen voor auto's met een eigen interieur (cockpit.gd); de andere
 # auto's krijgen dan de bumpercamera.
 var cam_inside := false
 var cockpit: Node3D

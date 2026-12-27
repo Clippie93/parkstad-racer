@@ -1,5 +1,8 @@
 # Verbeterlijst gebouwen
 
+## Nog niet live
+- **Camera Binnenin voor alle auto's (27-12):** elk model heeft een eigen interieur (`STYLES` en `_console` in `scripts/cockpit.gd`). Estate: hout, beige en een navigatiescherm. GT en Super: laag, drie extra klokjes, stuur met platte onderkant. Rolduc: dashboard in lakkleur, crème klok en dun crème stuur. Rally: rolkooi, schakelaars en een routeboek. Ranger: hoog, luchthapper op de motorkap, kompas en handgreep. Koempel: grote voorruit, groot stuur, koffiebeker en pakbon, geen motorkap in beeld. Buitenring R: in het midden, racestuur, digitaal scherm met groeiende balk, wielkasten naast de neus. De stand heet nu gewoon "Binnenin".
+
 ## v3.5.0 (27-12)
 - **Camera Binnenin, proefversie (27-12, jouw idee):** op de stoel van de bestuurder, met een stuur dat meedraait, een werkende snelheidsmeter in het dashboard, stijlen, dakrand, een stukje motorkap in lakkleur en met kerst een wiebelend kerstmannetje op het dashboard. Alleen voor het model van John (ook de Special); de andere auto's slaan deze stand over. De spiegel valt samen met de dakrand. Tekent minder dan de gewone camera. Bevalt het op de telefoon, dan de andere zeven modellen: elk een eigen regel in `STYLES` in `scripts/cockpit.gd` (Rolduc klassiek met ronde klok, busje met groot plat stuur, Buitenring R met racestuur en digitaal scherm).
 
