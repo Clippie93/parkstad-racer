@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## Nog niet live
+## v3.5.2 (28-12)
 - **Vijverpark in Brunssum dicht (27-12, gevonden door je zoontje):** de keermuur tussen het park en het Lindeplein was alleen getekend. Vanuit het park reed je er doorheen en viel je van de map. Nu is de muur echt, en onder de trap is het ook dicht. Nagereden met 320 testritten langs de hele rand: eerst 26 keer eraf, nu 0.
 
 ## v3.5.1 (27-12)
