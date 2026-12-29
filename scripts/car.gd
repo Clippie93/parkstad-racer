@@ -406,7 +406,13 @@ func _physics_process(delta: float) -> void:
     velocity.y = -1.0 if is_on_floor() else velocity.y - 20.0 * delta
     var pos_before := global_position
     move_and_slide()
-    _tilt_to_ground(delta)
+    # tegenstanders ver van de camera: het kantelen van hun beeld maar één op de vier stappen
+    # (alleen uiterlijk; vier stralen naar de grond per auto per stap)
+    _tilt_skip = (_tilt_skip + 1) % 4
+    if not ai or _near_camera():
+        _tilt_to_ground(delta)
+    elif _tilt_skip == 0:
+        _tilt_to_ground(delta * 4.0)
     if camera != null:
         _update_camera(delta)
     _resolve_collisions(forward)
@@ -420,6 +426,12 @@ func _physics_process(delta: float) -> void:
 const TILT_WHEELS := [Vector3(-0.8, 0, -1.55), Vector3(0.8, 0, -1.55), Vector3(-0.8, 0, 1.55), Vector3(0.8, 0, 1.55)]
 var tilt: Node3D
 var _tilt_query: PhysicsRayQueryParameters3D
+var _tilt_skip := 0
+const TILT_NEAR := 60.0
+func _near_camera() -> bool:
+    var cam := get_viewport().get_camera_3d()
+    return cam == null or cam.global_position.distance_squared_to(global_position) < TILT_NEAR * TILT_NEAR
+
 func _tilt_to_ground(delta: float) -> void:
     if tilt == null:
         return

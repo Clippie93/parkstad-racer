@@ -66,7 +66,9 @@ func progress() -> float:
 func _physics_process(delta: float) -> void:
     if race == null or car == null:
         return
-    var res: Array = route.nearest(car.global_position, hint)
+    # een klein stukje van de route rond de vorige plek is genoeg (per stap schuift hij hooguit
+    # een meter op); eerst zocht elke tegenstander 60 keer per seconde 81 stukjes af
+    var res: Array = route.nearest(car.global_position, hint, 6)
     hint = res[1]
     var ns: float = res[2]
     # over de finishlijn (s springt van het einde naar het begin) = nieuwe ronde
@@ -76,6 +78,8 @@ func _physics_process(delta: float) -> void:
         elif ns > s + route.length * 0.5:
             lap -= 1
     s = ns
+    _here = route.pos_at(s)
+    _here_dir = route.dir_at(s)
     route_offset = float(res[0])
     var off: bool = float(res[0]) > float(race.level.road_hw) + race.OFF_ROAD_MARGIN
     car.off_road = off
@@ -210,10 +214,12 @@ func _traffic_limit(v: float) -> float:
         if beside >= 0.0:
             limit = minf(limit, beside - 4.0)
     var blocked := false
+    var reach: float = 21.0 + v * 0.9     # verder weg telt hieronder toch niet mee
+    var here: Vector3 = car.global_position
     for o in race.obstacles():
-        if o == car or _aside(o):
+        var rel: Vector3 = o.global_position - here
+        if rel.length_squared() > reach * reach or o == car or _aside(o):
             continue
-        var rel: Vector3 = o.global_position - car.global_position
         var ahead: float = rel.dot(fwd)
         var side: float = rel.dot(right)
         if ahead > 0.0 and ahead < 18.0 + v * 0.9 and absf(side) < 2.3:
@@ -249,19 +255,30 @@ func _traffic_limit(v: float) -> float:
 # langs de raaklijn, dan op dat stuk weg opnieuw (twee keer), zodat een tegenligger verderop
 # in een bocht ook in de strook staat. Eerst keken ze recht vooruit: in bochten zagen ze een
 # tegenligger dan te laat en botsten ze frontaal.
+var _here := Vector3.ZERO       # route.pos_at(s) en route.dir_at(s) van deze stap
+var _here_dir := Vector3.FORWARD
 func _road_rel(p: Vector3, l: float) -> Vector2:
-    var ahead: float = (p - route.pos_at(s)).dot(route.dir_at(s))
+    var ahead: float = (p - _here).dot(_here_dir)
     for k in 2:
         var at: float = s + ahead
-        var c: Vector3 = route.pos_at(at) + route.right_at(at) * l
-        ahead += (p - c).dot(route.dir_at(at))
+        var dir: Vector3 = route.dir_at(at)
+        var c: Vector3 = route.pos_at(at) + dir.cross(Vector3.UP).normalized() * l
+        ahead += (p - c).dot(dir)
     var at2: float = s + ahead
     var side: float = (p - route.pos_at(at2)).dot(route.right_at(at2)) - l
     return Vector2(ahead, side)
 
+# Hemelsbreed al te ver om binnen reach meter over de weg te liggen? Scheelt het dure
+# _road_rel voor bijna al het verkeer (langs de weg is het nooit korter dan hemelsbreed).
+func _too_far(p: Vector3, reach: float) -> bool:
+    var r: float = reach + 12.0
+    return p.distance_squared_to(_here) > r * r
+
 # Komt er in strook l binnen de inhaalafstand een tegenligger aan?
 func _oncoming_in(l: float, v: float) -> bool:
     for o in race.obstacles():
+        if _too_far(o.global_position, ONCOMING_GAP * 0.6 + v * ONCOMING_T):
+            continue
         if o == car or _aside(o) or not (o.has_method("setup") and o.get("oncoming") == true):
             continue
         var rr: Vector2 = _road_rel(o.global_position, l)
@@ -274,9 +291,9 @@ func _oncoming_in(l: float, v: float) -> bool:
 
 # Snelheid van een auto in strook l vlak naast je (-1 als daar niemand rijdt).
 func _beside_speed(l: float) -> float:
-    var center: Vector3 = route.pos_at(s) + route.right_at(s) * l
-    var fwd: Vector3 = route.dir_at(s)
-    var right: Vector3 = route.right_at(s)
+    var fwd: Vector3 = _here_dir
+    var right: Vector3 = fwd.cross(Vector3.UP).normalized()
+    var center: Vector3 = _here + right * l
     for o in race.obstacles():
         if o == car or _aside(o):
             continue
@@ -290,7 +307,7 @@ func _lane_clear(l: float, v: float) -> bool:
     if l < 0.0 and not race.level.can_overtake(s):
         return false
     for o in race.obstacles():
-        if o == car or _aside(o):
+        if _too_far(o.global_position, ONCOMING_GAP + v * ONCOMING_T) or o == car or _aside(o):
             continue
         var rr: Vector2 = _road_rel(o.global_position, l)
         var ahead: float = rr.x
@@ -310,7 +327,7 @@ func _lane_speed(l: float, v: float) -> float:
         return -1.0
     var best: float = 99.0
     for o in race.obstacles():
-        if o == car or _aside(o):
+        if _too_far(o.global_position, ONCOMING_GAP + v * ONCOMING_T) or o == car or _aside(o):
             continue
         var rr: Vector2 = _road_rel(o.global_position, l)
         var ahead: float = rr.x

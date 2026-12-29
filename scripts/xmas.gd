@@ -9,6 +9,7 @@ extends RefCounted
 # sterren en draadjes van een level zitten samen in drie MultiMeshes (drie tekenopdrachten).
 # Eerst was elk lampje een eigen mesh: 10-14% meer tekenopdrachten in Heerlen.
 const Kit = preload("res://scripts/build_kit.gd")
+const CarMerge = preload("res://scripts/car_merge.gd")
 
 const BULB_COLORS := [Color("ff3b30"), Color("ffd23f"), Color("3fa9ff"), Color("ffffff"), Color("3fdc6a")]
 const GARLAND_EVERY := 90.0     # m tussen de lichtsnoeren boven de straat
@@ -275,3 +276,4 @@ static func hat(car: Node3D, roof: Vector3) -> void:
 	ball.material_override = Kit.mat(Color("f4f4f4"))
 	ball.position = Vector3(0, 0.74, 0)
 	cone.add_child(ball)
+	CarMerge.merge(h, h.get_children())

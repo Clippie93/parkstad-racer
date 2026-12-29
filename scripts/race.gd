@@ -1209,6 +1209,9 @@ func _slipstream(delta: float) -> void:
 	if police != null and is_instance_valid(police.car):
 		racers.append(police.car)
 	var others: Array = obstacles()
+	var at := PackedVector3Array()
+	for b in others:
+		at.append(b.global_position if is_instance_valid(b) else Vector3.INF)
 	var hard_race := _hard_slip()
 	for a in racers:
 		var target := 0.0
@@ -1216,13 +1219,17 @@ func _slipstream(delta: float) -> void:
 		if va > 15.0:
 			var fwd: Vector3 = -a.global_transform.basis.z
 			var right: Vector3 = a.global_transform.basis.x
-			for b in others:
-				if b == a or not is_instance_valid(b):
+			var here: Vector3 = a.global_position
+			for i in at.size():
+				if here.distance_squared_to(at[i]) > (SLIP_RANGE + 5.0) * (SLIP_RANGE + 5.0):
+					continue      # te ver weg, wat hij ook doet
+				var b = others[i]
+				if b == a:
 					continue
 				# alleen achter iets dat dezelfde kant op rijdt
 				if (-b.global_transform.basis.z).dot(fwd) < 0.8:
 					continue
-				var rel: Vector3 = b.global_position - a.global_position
+				var rel: Vector3 = at[i] - here
 				var ahead: float = rel.dot(fwd)
 				if ahead < 3.0 or ahead > SLIP_RANGE or absf(rel.dot(right)) > 2.0:
 					continue
@@ -1239,7 +1246,17 @@ func catch_up_boost() -> float:
 		k = maxf(k, float(level.hard_catch_up))
 	return k
 
+# Eén lijst per natuurkundestap: elke tegenstander vraagt hem een paar keer per stap op.
+var _obst: Array = []
+var _obst_tick := -1
 func obstacles() -> Array:
+	var tick := Engine.get_physics_frames()
+	if tick != _obst_tick:
+		_obst_tick = tick
+		_obst = _all_obstacles()
+	return _obst
+
+func _all_obstacles() -> Array:
 	var out: Array = [car]
 	for d in rivals:
 		out.append(d.car)

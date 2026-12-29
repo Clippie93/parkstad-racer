@@ -74,7 +74,7 @@ func setup(rec: Array, label: String, look: Array) -> void:
 	samples = smooth(rec)
 	var tilt := Node3D.new()
 	add_child(tilt)
-	CarLook.build(tilt, look[0], look[1], look[2], look[3])
+	CarLook.build(tilt, look[0], look[1], look[2], look[3], false)
 	# doorzichtig maken via het materiaal (GeometryInstance3D.transparency werkt niet in de
 	# renderer van de webversie); elk materiaal één keer gekopieerd
 	var copies := {}

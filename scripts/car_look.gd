@@ -9,6 +9,7 @@ extends RefCounted
 # Elke auto krijgt lak, twee racestrepen, een startnummer op deuren en dak, velgen,
 # koplampen, achterlichten, spiegels en een uitlaat. Voorkant = lokaal -Z.
 const Kit = preload("res://scripts/build_kit.gd")
+const CarMerge = preload("res://scripts/car_merge.gd")
 
 # Profielen in (z, y): z van voor (-) naar achter (+), y omhoog.
 const STYLES := {
@@ -79,7 +80,10 @@ static func paint(color: Color) -> StandardMaterial3D:
     m.cull_mode = BaseMaterial3D.CULL_DISABLED
     return m
 
-static func build(car: Node3D, body: Color, stripe: Color, style: String, number: int) -> void:
+# merged: de losse onderdelen samenvoegen (zie car_merge.gd). Uit voor de doorzichtige
+# spookauto: samengevoegd kloppen voor en achter niet meer in een doorzichtige auto.
+static func build(car: Node3D, body: Color, stripe: Color, style: String, number: int, merged := true) -> void:
+    var had: Array = car.get_children()
     var st: Dictionary = STYLES.get(style, STYLES["hatch"])
     var lak := paint(body)
     var glass := StandardMaterial3D.new()
@@ -138,6 +142,8 @@ static func build(car: Node3D, body: Color, stripe: Color, style: String, number
         for x in [-0.6, 0.6]:
             Kit.box(car, "Spoiler post", Vector3(x, 0.98, rear - 0.2), Vector3(0.05, 0.22, 0.08), dark.albedo_color)
         Kit.box(car, "Spoiler wing", Vector3(0, 1.1, rear - 0.18), Vector3(1.7, 0.05, 0.32), Color.WHITE, false, paint(stripe))
+    if merged:
+        CarMerge.merge(car, car.get_children().filter(func(c): return not had.has(c)))
 
 # Extrudeert een (z, y)-profiel over de breedte; de breedte mag naar boven toe smaller worden.
 static func _loft(parent: Node3D, n: String, prof: Array, hw_bottom: float, hw_top: float, mat: Material) -> void:
