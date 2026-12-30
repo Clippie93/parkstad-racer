@@ -320,6 +320,7 @@ func _race_page() -> Control:
 var daily_btn: Button
 var _daily_main: Label
 var _daily_right: Label
+var _daily_cap: Label
 var _test_taps := 0
 var _test_tap_at := 0
 var _daily_spec := {}
@@ -396,6 +397,7 @@ func _daily_banner(at: Vector2) -> Button:
         l.mouse_filter = Control.MOUSE_FILTER_IGNORE
         b.add_child(l)
     daily_btn = b
+    _daily_cap = cap
     _daily_main = main
     _daily_right = right
     b.pressed.connect(func():
@@ -448,6 +450,8 @@ func _daily_update() -> void:
     var top := ("Jouw tijd %s" % Game.format_time(float(best[0]) / 1000.0)) if not best.is_empty() else "Nog niet gereden"
     if _daily_rank != "":
         top += "  ·  " + _daily_rank
+    var month := Game.month_line()
+    _daily_cap.text = "UITDAGING VAN DE DAG" + ("" if month == "" else "   ·   Je staat " + month)
     var streak: int = Game.daily_streak_all(String(_daily_spec["date"]))
     var bottom := _daily_left()
     if streak > 0 and best.is_empty():
@@ -524,6 +528,8 @@ func _open_daily() -> void:
         lines.append(["%d dagen op rij gereden!" % streak + ("   (langste reeks: %d)" % longest if longest > streak else ""), 18, Color("f3df68")])
     elif longest >= 2:
         lines.append(["Je langste reeks: %d dagen op rij. Begin vandaag een nieuwe!" % longest, 18, Color("f3df68")])
+    var month := Game.month_line()
+    lines.append([("Je staat %s." % month) if month != "" else "Elke dag telt mee voor de kampioen van de maand: zie Ranglijst > Daguitdaging.", 16, Color("cfd3d6")])
     lines.append(["Nieuwe uitdaging om middernacht (%s)" % _daily_left(), 16, Color("8d96a0")])
     if not Game.account.enabled or Game.account.is_off():
         lines.append(["Online opslaan staat uit: je tijd komt niet in de ranglijst (zet het aan bij Profiel).", 16, Color("ef5a4f")])
@@ -896,6 +902,20 @@ func _gold_star(radius: float, border: float) -> Polygon2D:
     star.add_child(edge)
     return star
 
+# Kroontje van de kampioen van vorige maand (24 breed).
+func _crown() -> Polygon2D:
+    var c := Polygon2D.new()
+    var pts := PackedVector2Array([Vector2(-10, 8), Vector2(-12, -6), Vector2(-5, 0), Vector2(0, -9), Vector2(5, 0), Vector2(12, -6), Vector2(10, 8)])
+    c.polygon = pts
+    c.color = Color("f2c94c")
+    var edge := Line2D.new()
+    pts.append(pts[0])
+    edge.points = pts
+    edge.width = 1.5
+    edge.default_color = Color("7a5a10")
+    c.add_child(edge)
+    return c
+
 # Rechtsboven op het bord: de doelen van vrij rijden (3/7), of een gouden ster als alles gehaald is.
 func _goal_badge(btn: Control, id: String) -> void:
     var g: int = Game.goals_count(id)
@@ -1063,11 +1083,11 @@ func _board_page() -> Control:
         kinds.add_child(k)
         _board_kinds.append([k, bool(kd[0]), bool(kd[1])])
     var periods := _board_group(page, "PERIODE", Vector2(LIST_X + 450.0, y))
-    for pr in [["all", "Aller tijden"], ["week", "Deze week"]]:
+    for pr in [["all", "Aller tijden"], ["week", "Deze week"], ["month", "Maand"]]:
         var t := _card_button(String(pr[1]), func():
             board_period = String(pr[0])
             _load_board())
-        t.custom_minimum_size = Vector2(150, 40)
+        t.custom_minimum_size = Vector2(118, 40)
         _board_toggle_look(t)
         periods.add_child(t)
         _board_tabs.append([t, String(pr[0])])
@@ -1156,12 +1176,18 @@ func _load_board() -> void:
         c[0].disabled = board_daily
         if board_daily:
             c[0].button_pressed = false
+    if board_period == "month" and not board_daily:
+        board_period = "all"
     for t in _board_tabs:
-        t[0].text = ({"all": "Vandaag", "week": "Gisteren"} if board_daily else {"all": "Aller tijden", "week": "Deze week"})[t[1]]
+        t[0].visible = board_daily or t[1] != "month"
+        t[0].text = ({"all": "Vandaag", "week": "Gisteren", "month": "Maand"} if board_daily else {"all": "Aller tijden", "week": "Deze week", "month": ""})[t[1]]
     _board_what.text = ("Races tegen de anderen, met je eigen auto, op elk niveau (staat achter de naam)" if board_race
         else "Tijdritten: alleen tegen de klok, zonder verkeer, iedereen in dezelfde auto")
     if board_daily:
-        _load_daily_board()
+        if board_period == "month":
+            _load_month_board()
+        else:
+            _load_daily_board()
         return
     _update_board_anon()
     var list := _board_list
@@ -1188,7 +1214,7 @@ func _load_board() -> void:
     for row in top:
         var me: bool = bool(row.get("me", false))
         mine_shown = mine_shown or me
-        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", "")), bool(row.get("star", false))))
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", "")), bool(row.get("star", false)), bool(row.get("crown", false))))
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()
@@ -1251,7 +1277,7 @@ func _load_daily_board() -> void:
     for row in top:
         var me: bool = bool(row.get("me", false))
         mine_shown = mine_shown or me
-        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", "")), bool(row.get("star", false))))
+        list.add_child(_board_row(int(row.get("rank", 0)), String(row.get("name", "")), int(row.get("num", 0)), int(row.get("ms", 0)), me, String(row.get("info", "")), bool(row.get("star", false)), bool(row.get("crown", false))))
     var me_data = data.get("me")
     if typeof(me_data) == TYPE_DICTIONARY and not mine_shown:
         var gap := Control.new()
@@ -1272,6 +1298,75 @@ func _load_daily_board() -> void:
     list.add_child(f)
     if scroll != null and Game.menu_tab == "board":
         _fit_page.call_deferred("board")
+
+# Stand van de maand: punten uit de daguitdagingen, met de kampioen van vorige maand.
+func _load_month_board() -> void:
+    _update_board_anon()
+    var list := _board_list
+    for c in list.get_children():
+        c.queue_free()
+    var wait := _board_note("Stand ophalen...")
+    list.add_child(wait)
+    _board_what.text = "Kampioen van de maand"
+    _board_req += 1
+    var req := _board_req
+    var data: Dictionary = await Game.account.month()
+    if req != _board_req or not is_instance_valid(list):
+        return
+    wait.queue_free()
+    if data.is_empty():
+        list.add_child(_board_note("Geen verbinding met de ranglijst. Probeer het later opnieuw."))
+        return
+    _fill_month(list, data)
+    if scroll != null and Game.menu_tab == "board":
+        _fit_page.call_deferred("board")
+
+func _fill_month(list: Control, data: Dictionary) -> void:
+    var rules := "Per dag: 1 punt als je de daguitdaging rijdt, en 1 punt voor elke speler die je verslaat. Je beste %d dagen tellen." % int(data.get("best_of", 20))
+    if data.has("starts"):
+        var from := String(data["starts"])
+        _board_what.text = "Kampioen van %s" % Game.month_name(from)
+        list.add_child(_board_note("Begint op %d %s: dan staat iedereen op nul!" % [int(from.substr(8, 2)), Game.month_name(from)]))
+        list.add_child(_board_note(rules))
+        list.add_child(_board_note("De winnaar krijgt een mijnpenning en een maand lang een kroontje op de ranglijsten."))
+        return
+    var name := Game.month_name(String(data["month"]))
+    _board_what.text = "Kampioen van %s: de stand tot nu toe" % name
+    var ch = data.get("champion")
+    if typeof(ch) == TYPE_DICTIONARY:
+        var who := "jij" if bool(ch.get("me", false)) else (String(ch.get("name", "")) if String(ch.get("name", "")) != "" else "Anoniem")
+        _board_what.text += "   ·   Kampioen van %s: %s!" % [Game.month_name(String(ch["month"])), who]
+    var top: Array = data.get("top", [])
+    if top.is_empty():
+        list.add_child(_board_note("Nog niemand gereden in %s. Wie pakt de eerste punten?" % name))
+    var mine_shown := false
+    for row in top:
+        var me: bool = bool(row.get("me", false))
+        mine_shown = mine_shown or me
+        list.add_child(_board_row(int(row["rank"]), String(row.get("name", "")), int(row.get("num", 0)), 0, me, _month_info(row),
+            bool(row.get("star", false)), bool(row.get("crown", false)), _points(int(row["points"]))))
+    var md = data.get("me")
+    var foot := rules
+    if typeof(md) == TYPE_DICTIONARY and not mine_shown:
+        list.add_child(_board_row(int(md["rank"]), Game.account.board_name(Game.slot), Game.race_number(), 0, true, _month_info(md),
+            Game.all_starred(), false, _points(int(md["points"]))))
+    elif typeof(md) != TYPE_DICTIONARY:
+        foot = ("Online opslaan staat uit: zet het aan bij Profiel om mee te doen." if not Game.account.enabled or Game.account.is_off()
+            else "Jij staat er nog niet in: rijd de daguitdaging van vandaag.") + " " + rules
+    var f := _board_note(foot)
+    f.add_theme_font_size_override("font_size", 16)
+    list.add_child(f)
+
+func _points(n: int) -> String:
+    return "%d %s" % [n, "punt" if n == 1 else "punten"]
+
+func _month_info(d: Dictionary) -> String:
+    var days: int = int(d.get("days", 0))
+    var wins: int = int(d.get("wins", 0))
+    var t := "%d %s" % [days, "dag" if days == 1 else "dagen"]
+    if wins > 0:
+        t += "  ·  %d %s" % [wins, "dagzege" if wins == 1 else "dagzeges"]
+    return t
 
 # Je eigen tijdrit delen: "Versla mijn tijd!" met een plaatje en een link (ook zonder verbinding).
 func _board_share(list: Control, race: bool) -> void:
@@ -1304,7 +1399,8 @@ func _board_note(text: String) -> Label:
     l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     return l
 
-func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := "", starred := false) -> Control:
+# right: tekst rechts in plaats van de tijd (punten). crown: kampioen van vorige maand.
+func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := "", starred := false, crown := false, right := "") -> Control:
     var row := PanelContainer.new()
     var sb := StyleBoxFlat.new()
     sb.bg_color = Color("f3df68") if me else (Color("1a2230") if rank % 2 == 1 else Color("141b26"))
@@ -1324,17 +1420,19 @@ func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := ""
     var n := _label(("#%d  " % num) + (name if name != "" else "Anoniem"), 20, ink if name != "" or me else Color("8d96a0"))
     n.clip_text = true
     h.add_child(n)
-    if starred:       # alle doelen in alle steden gehaald: ster direct achter de naam
+    if starred or crown:       # ster (alle doelen in alle steden) en kroontje direct achter de naam
         var full: float = n.get_theme_font("font").get_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
         n.custom_minimum_size.x = minf(ceilf(full) + 4.0, 420.0)
         var hold := Control.new()
-        hold.custom_minimum_size = Vector2(22, 0)
+        hold.custom_minimum_size = Vector2(22 + 26 * int(starred and crown), 0)
         hold.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        var star := _gold_star(10.0, 1.5)
-        if me:        # je eigen regel is geel: donkerder, anders valt hij weg
-            star.color = Color("c77700")
-        star.position = Vector2(10, 16)
-        hold.add_child(star)
+        var x := 10.0
+        for sign in ([_crown()] if crown else []) + ([_gold_star(10.0, 1.5)] if starred else []):
+            if me:        # je eigen regel is geel: donkerder, anders valt hij weg
+                sign.color = Color("c77700")
+            sign.position = Vector2(x, 16)
+            hold.add_child(sign)
+            x += 26.0
         h.add_child(hold)
     else:
         n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1342,7 +1440,7 @@ func _board_row(rank: int, name: String, num: int, ms: int, me: bool, info := ""
         var inf := _label(info, 15, Color("3a3320") if me else Color("8d96a0"))
         inf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         h.add_child(inf)
-    var t := _label(Game.format_time(float(ms) / 1000.0), 20, ink)
+    var t := _label(right if right != "" else Game.format_time(float(ms) / 1000.0), 20, ink)
     t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     t.custom_minimum_size = Vector2(130, 0)
     h.add_child(t)
@@ -2273,7 +2371,7 @@ func _help_page() -> Control:
     var cols := [
         ["De race", "Top 3 = medaille. Finale vrij: win 4 steden of rij 4x tijdritgoud.\n\nRij langs alle checkpoints, op volgorde. Ze staan vlak voor de bezienswaardigheden.\n\nStrafseconden komen bij je eindtijd: een fietser, scooter of motorrijder raken kost de eerste keer 5 s, daarna 10 s; aangehouden worden 5 s.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders, met 7 doelen per stad (lijst in het pauzemenu). Alles gehaald: een gouden ster en een speciale lakkleur.\n\nUitdaging van de dag (onder de borden): elke dag een andere stad, auto en draai, met een eigen ranglijst.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden: boete en 5 strafseconden.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
-        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: één ronde, alleen jij tegen de klok, zonder tegenstanders, verkeer, fietsers of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
+        ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: één ronde, alleen jij tegen de klok, zonder tegenstanders, verkeer, fietsers of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nKampioen van de maand: 1 punt per dag dat je de daguitdaging rijdt, plus 1 voor elke speler die je verslaat. Je beste 20 dagen tellen."],
         ["Geld en garage", "Mijnpenningen: verzamelprijzen voor alles wat je rijdt, met vier rangen. Tik bovenin op Penningen.\n\nPrijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: geld. Door rood: kleine bonus. Niemand geraakt en niet aangehouden: bonus Netjes gereden.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
     ]
     help_box = VBoxContainer.new()

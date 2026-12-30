@@ -215,6 +215,23 @@ if (ADMIN) {
 	await call("POST", "/admin/close-days", ADMIN, { at: noon + 3 * 86400000 });
 	check((await wins(k4, "pidE1")).wins === 1, "dagzege: telt één keer, lege dagen geven niets");
 	check((await call("GET", "/export", k4.body.token)).body.daily_wins.length === 1, "dagzege: staat in inzage");
+	// maandstand (met --var MONTHS_FROM:<deze maand>); profielen van hetzelfde account tellen niet als verslagen
+	const mo = async (k, pid, at) => (await call("GET", "/month/parkstad-dag?pid=" + pid, k && k.body.token)).body;
+	let ms = await mo(k4, "pidE1");
+	if (!ms.starts) {
+		check(ms.month === dy.body.date.slice(0, 7) && ms.total === 3 && ms.top.map((x) => x.points).join() === "2,1,1", "maand: 1 punt + 1 per ander account");
+		check(ms.me.rank === 1 && ms.me.wins === 1 && ms.top[0].me && ms.champion === null, "maand: eigen plek");
+		ms = await mo(k3, "pidD1");
+		check(ms.me.rank === 2 && ms.me.behind === 1 && ms.me.behind_name === "E", "maand: achter wie");
+		check((await wins(k3, "pidD1")).month.rank === 2 && (await mo(null, "x")).me === null, "maand: ook bij de daguitdaging, en zonder account");
+		// maand voorbij: kampioen (het kroontje geldt de maand erna)
+		await call("POST", "/admin/close-days", ADMIN, { at: noon + 40 * 86400000 });
+		check((await wins(k4, "pidE1")).champ === 1 && (await wins(k3, "pidD1")).champ === 0, "maand: kampioen");
+		check((await call("GET", "/export", k4.body.token)).body.month_wins[0].points === 2, "maand: staat in inzage");
+	} else {
+		console.log("(maandstand niet getest: start met --var MONTHS_FROM:" + dy.body.date.slice(0, 7) + ")");
+	}
+	check((await call("GET", "/month/iets")).status === 404, "maand: onbekend spel");
 	await call("POST", "/score/parkstad-dag/forget", k4.body.token, { pid: "pidE1" });
 	check((await wins(k4, "pidE1")).wins === 0, "dagzege: profiel gewist");
 	await call("POST", "/delete", k4.body.token);
@@ -284,6 +301,39 @@ if (pk.status === 200) {
 		check(run.body.sent === 0 && run.body.skipped === 1 && got.length === 0, "push: geen daguitdaging als je vandaag al reed");
 		run = await call("POST", "/admin/push-run", ADMIN, { kind: "reeks", at: Date.parse(dy.body.date + "T12:00:00Z") + 86400000 });
 		check(run.body.sent === 1 && got.length === 1 && got[0].msg.title === "Je reeks: 1 dag op rij", "push: herinnering met reeks");
+	}
+	if (ADMIN) {
+		// voorbijgegaan: alleen wie zakt, hooguit één per dag, niet 's nachts, niet als het niet meer klopt
+		const day = 86400000, noon = Date.parse(dy.body.date + "T11:00:00Z");
+		const run = async (at) => { got.length = 0; return (await call("POST", "/admin/push-run", ADMIN, { kind: "voorbij", at })).body.sent; };
+		const kq = await call("POST", "/account");
+		const rit = (k, pid, level, ms, name) => call("POST", "/score/parkstad-tijdrit", k.body.token, { pid, level, ms, name, num: 2 });
+		await rit(kp, "pidP1", "landgraaf", 70000, "P");
+		await call("POST", "/push/parkstad", kp.body.token, sub("/a", ["voorbij"], "pidP1"));
+		got.length = 0;
+		await rit(kq, "pidQ1", "landgraaf", 71000, "Joost");
+		check(await run(noon) === 0, "voorbij: langzamer geeft niets");
+		got.length = 0;
+		await rit(kq, "pidQ1", "landgraaf", 69800, "Joost");
+		await new Promise((ok) => setTimeout(ok, 400));
+		let msg = got.find((x) => x.path === "/a");          // overdag gaat hij meteen
+		if (!msg) {
+			await run(noon);
+			msg = got[0];
+		}
+		check(msg && msg.msg.title === "Joost is je voorbij!" && msg.msg.body.startsWith("Tijdrit Landgraaf: 1:09.80, dat is 0,20 s sneller"), "voorbij: melding");
+		await rit(kq, "pidQ1", "landgraaf", 69000, "Joost");
+		check(await run(noon) === 0, "voorbij: niet nog eens als hij al voor je stond");
+		await rit(kp, "pidP1", "kerkrade", 80000, "P");
+		await rit(kq, "pidQ1", "kerkrade", 79000, "");
+		check(await run(noon) === 0, "voorbij: hooguit één per dag");
+		check(await run(noon + day - 9 * 3600000) === 0, "voorbij: niet 's nachts");
+		check(await run(noon + day - 3 * 3600000) === 1 && got[0].msg.title === "Iemand is je voorbij!", "voorbij: de volgende ochtend, anoniem");
+		await rit(kp, "pidP1", "heerlen", 90000, "P");
+		await rit(kq, "pidQ1", "heerlen", 89000, "Joost");
+		await rit(kp, "pidP1", "heerlen", 88000, "P");
+		check(await run(noon + 2 * day - 3 * 3600000) === 0, "voorbij: plek al teruggepakt = geen melding");
+		await call("POST", "/delete", kq.body.token);
 	}
 	check((await call("POST", "/push/parkstad", kp.body.token, sub("/a", [], "pidP1"))).body.off, "push: niets aan = afgemeld");
 	await call("POST", "/push/parkstad", kp.body.token, sub("/a", ["dag"], "pidP1"));

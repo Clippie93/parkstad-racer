@@ -59,6 +59,11 @@
 //                                  Nederlandse tijd; "ends" = ms tot de volgende). Tijden van de dag:
 //                                  spel "parkstad-dag", level = datum ("2026-12-08"); insturen kan
 //                                  alleen voor vandaag (en nog 20 minuten na middernacht voor gisteren).
+//                                  Met token en pid ook "me": reeks, dagen, dagzeges, keren maandkampioen
+//                                  en je plek in de maand.
+//   GET  /month/<spel>?pid=<pid> -> {"month","total","best_of","top":[{rank,name,num,points,days,wins,star,crown,me}],
+//                                  "me":{rank,points,days,wins,behind,behind_name},"champion":{month,name,num,points,me}},
+//                                  of {"month","starts"} zolang de eerste maand nog moet beginnen
 //   GET  /daily/<spel>/plan?days=14 -> {"days":[{date,city,car,twist}, ...]}  vandaag en de dagen
 //                                  erna (max 30), om uitdagingen vooraf te testen
 //   POST /admin/hide            <- {"account"}  namen van dat account verbergen (nog eens: weer tonen)
@@ -213,6 +218,10 @@ const SCORES_PER_HOUR = 3000;    // insturen per IP per uur (idem)
 //   "omgekeerd" omgekeerde besturing (vanaf 2027 in het rooster; op 1 april altijd, met de John)
 const DAILY = "parkstad-dag";
 const WINS_FROM = "2026-12-30";   // dagzeges (mijnpenning) tellen vanaf deze dag
+// Kampioen van de maand (30-12): per dag 1 punt voor rijden en 1 punt voor elke andere speler
+// (ander account) die langzamer was. Je beste MONTH_BEST dagen tellen.
+const MONTHS_FROM = "2027-01";
+const MONTH_BEST = 20;
 const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
 const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
 const DAILY_TWISTS_V1 = ["", "palen", "flits", "handrem", "verkeer", "rondes"];   // tot en met 9-12-2026
@@ -241,10 +250,13 @@ const DAILY_GRACE = 20 * 60 * 1000;
 // Pushmeldingen (zie push.js). Per abonnement (één browser of beginschermapp) kies je:
 //   "reeks"  om PUSH_STREAK_HOUR als je vandaag de daguitdaging nog niet reed en een reeks hebt
 //   "dag"    om PUSH_DAY_HOUR: de uitdaging van vandaag
+//   "voorbij" zodra iemand je tijd verslaat (tijdrit of daguitdaging): hooguit één keer per dag
+//            en niet 's nachts (dan om PASSED_FROM), zie passedRun
 // De cron (elk heel uur, zie wrangler.toml) kijkt welk uur het in Nederland is.
 const PUSH_STREAK_HOUR = 19;
 const PUSH_DAY_HOUR = 8;
-const PUSH_KINDS = ["reeks", "dag"];
+const PUSH_KINDS = ["reeks", "dag", "voorbij"];
+const PASSED_FROM = 9, PASSED_TO = 22;    // tussen deze uren
 const PUSH_PER_ACCOUNT = 10;
 const PUSH_URL = "https://cliffwings.nl/parkstad-racer/";
 const CITY_NAMES = { heerlen: "Heerlen", kerkrade: "Kerkrade", landgraaf: "Landgraaf", brunssum: "Brunssum", simpelveld: "Simpelveld",
@@ -399,6 +411,18 @@ function dailyBase(date, day) {
 // Dag ervoor ("2026-12-08" -> "2026-12-07").
 function prevDay(date) {
 	return new Date(Date.parse(date + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
+}
+
+function prevMonth(month) {
+	return prevDay(month + "-01").slice(0, 7);
+}
+
+// 76370 -> "1:16.37"
+function msText(ms) {
+	const c = Math.round(ms / 10);
+	const m = Math.floor(c / 6000);
+	const s = ((c % 6000) / 100).toFixed(2);
+	return m > 0 ? `${m}:${s.padStart(5, "0")}` : s;
 }
 
 function nextDay(date) {
@@ -573,6 +597,11 @@ export class Accounts extends DurableObject {
 		// dagzeges: wie de daguitdaging won (zie closeDays)
 		sql.exec("CREATE TABLE IF NOT EXISTS wins (game TEXT, level TEXT, account TEXT, pid TEXT, PRIMARY KEY (game, level))");
 		sql.exec("CREATE INDEX IF NOT EXISTS wins_account ON wins (account, pid)");
+		// maandkampioenen (zonder naam: die komt uit de tijden, zodat anoniem ook anoniem blijft)
+		sql.exec("CREATE TABLE IF NOT EXISTS champs (game TEXT, month TEXT, account TEXT, pid TEXT, points INTEGER, PRIMARY KEY (game, month))");
+		// wie er nog een melding "voorbij" krijgt: één per abonnement, de laatste telt
+		sql.exec("CREATE TABLE IF NOT EXISTS passed (endpoint TEXT PRIMARY KEY, game TEXT, level TEXT, account TEXT, pid TEXT, t INTEGER)");
+		try { sql.exec("ALTER TABLE pushes ADD COLUMN passed_day TEXT DEFAULT ''"); } catch (e) { /* bestaat al */ }
 		if (sql.exec("SELECT v FROM meta WHERE k = 'tijdrit_1ronde'").toArray().length === 0) {
 			sql.exec("DELETE FROM scores WHERE game = 'parkstad-tijdrit'");
 			sql.exec("INSERT INTO meta (k, v) VALUES ('tijdrit_1ronde', '1')");
@@ -593,7 +622,9 @@ export class Accounts extends DurableObject {
 		const total = sql.exec("SELECT COUNT(*) AS n FROM scores WHERE game = ? AND level = ? AND period = ?", game, level, key).one().n;
 		const rows = sql.exec("SELECT account, pid, ms, name, num, info, star FROM scores WHERE game = ? AND level = ? AND period = ? ORDER BY ms, t LIMIT 10",
 			game, level, key).toArray();
+		const champ = this.reigning(now);
 		const top = rows.map((r, i) => ({ rank: i + 1, name: show(r), num: r.num, ms: r.ms, info: r.info || "", star: !!r.star,
+			crown: !!champ && champ.account === r.account && champ.pid === r.pid,
 			me: !!account && r.account === account && r.pid === pid }));
 		let me = null;
 		if (account && pid) {
@@ -624,8 +655,161 @@ export class Accounts extends DurableObject {
 				const w = sql.exec("SELECT account, pid FROM scores WHERE game = ? AND level = ? AND period = 'all' ORDER BY ms, t LIMIT 1", DAILY, d).one();
 				sql.exec("INSERT OR IGNORE INTO wins (game, level, account, pid) VALUES (?, ?, ?, ?)", DAILY, d, w.account, w.pid);
 			}
+			const month = d.slice(0, 7);
+			if (nextDay(d).slice(0, 7) !== month && month >= this.monthsFrom()) {
+				const list = this.standings(month, now, true);
+				if (new Set(list.map((x) => x.account)).size >= 2) {
+					sql.exec("INSERT OR IGNORE INTO champs (game, month, account, pid, points) VALUES (?, ?, ?, ?, ?)",
+						DAILY, month, list[0].account, list[0].pid, list[0].points);
+				}
+			}
 		}
 		sql.exec("INSERT INTO meta (k, v) VALUES ('dagzege', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", prevDay(open));
+	}
+
+	monthsFrom() {
+		return this.env.MONTHS_FROM || MONTHS_FROM;      // tests op de eigen computer beginnen eerder
+	}
+
+	// Kampioen van de vorige maand (draagt deze maand het kroontje), of undefined.
+	reigning(now) {
+		return this.ctx.storage.sql.exec("SELECT * FROM champs WHERE game = ? AND month = ?", DAILY, prevMonth(nlDate(now).slice(0, 7))).toArray()[0];
+	}
+
+	// Stand van een maand, de beste eerst. Vandaag telt al mee. Leest alle dagtijden van die maand,
+	// dus een minuut bewaard (en meteen vernieuwd als er een dagtijd binnenkomt).
+	standings(month, now, fresh = false) {
+		const c = this.monthCache;
+		if (!fresh && c && c.month === month && now - c.t < 60000) {
+			return c.list;
+		}
+		const days = new Map();
+		for (const r of this.ctx.storage.sql.exec(`SELECT level, account, pid, ms, t, name, num, star FROM scores
+			WHERE game = ? AND level >= ? AND level <= ? AND period = 'all'`, DAILY, month + "-01", month + "-31")) {
+			if (!days.has(r.level)) {
+				days.set(r.level, []);
+			}
+			days.get(r.level).push(r);
+		}
+		const all = new Map();
+		for (const rows of days.values()) {
+			rows.sort((a, b) => a.ms - b.ms || a.t - b.t);
+			const slower = new Set();       // accounts met een tijd achter deze
+			for (let i = rows.length - 1; i >= 0; i--) {
+				const r = rows[i];
+				const beaten = slower.size - (slower.has(r.account) ? 1 : 0);
+				slower.add(r.account);
+				const key = r.account + "/" + r.pid;
+				if (!all.has(key)) {
+					all.set(key, { account: r.account, pid: r.pid, name: r.name, num: r.num, star: !!r.star, got: [], wins: 0, last: 0 });
+				}
+				const p = all.get(key);
+				p.got.push(1 + beaten);
+				p.last = Math.max(p.last, r.t);
+				if (i === 0 && slower.size >= 2) {
+					p.wins++;
+				}
+			}
+		}
+		const list = [...all.values()].map((p) => ({ account: p.account, pid: p.pid, name: p.name, num: p.num, star: p.star,
+			points: p.got.sort((a, b) => b - a).slice(0, MONTH_BEST).reduce((a, b) => a + b, 0), days: p.got.length, wins: p.wins, last: p.last }));
+		// gelijk: meeste dagzeges, dan meeste dagen, dan wie er het eerst was
+		list.sort((a, b) => b.points - a.points || b.wins - a.wins || b.days - a.days || a.last - b.last);
+		this.monthCache = { month, t: now, list };
+		return list;
+	}
+
+	// Naam zoals anderen hem mogen zien ("" = anoniem).
+	shown(account, name) {
+		return this.ctx.storage.sql.exec("SELECT account FROM hidden WHERE account = ?", account).toArray().length > 0
+			|| blockedName(name, this.extraWords()) ? "" : name;
+	}
+
+	// Je plek in de stand van een maand, en wie er direct boven je staat.
+	monthMe(list, account, pid) {
+		const i = list.findIndex((x) => x.account === account && x.pid === pid);
+		if (i < 0) {
+			return null;
+		}
+		const x = list[i], up = list[i - 1];
+		return { rank: i + 1, points: x.points, days: x.days, wins: x.wins, behind: up ? up.points - x.points : 0,
+			behind_name: up ? this.shown(up.account, up.name) : "" };
+	}
+
+	month(account, pid, now) {
+		this.closeDays(now);
+		const month = nlDate(now).slice(0, 7);
+		if (month < this.monthsFrom()) {
+			return { month, starts: this.monthsFrom() + "-01", best_of: MONTH_BEST };
+		}
+		const list = this.standings(month, now);
+		const champ = this.reigning(now);
+		const is = (x, y) => !!y && x.account === y.account && x.pid === y.pid;
+		const me = { account, pid };
+		const out = { month, best_of: MONTH_BEST, total: list.length, me: account ? this.monthMe(list, account, pid) : null, champion: null,
+			top: list.slice(0, 10).map((x, i) => ({ rank: i + 1, name: this.shown(x.account, x.name), num: x.num, points: x.points,
+				days: x.days, wins: x.wins, star: x.star, crown: is(x, champ), me: !!account && is(x, me) })) };
+		if (champ) {
+			const n = this.ctx.storage.sql.exec("SELECT name, num FROM scores WHERE account = ? AND pid = ? AND game = ? ORDER BY t DESC LIMIT 1",
+				champ.account, champ.pid, DAILY).toArray()[0] || { name: "", num: 0 };
+			out.champion = { month: champ.month, name: this.shown(champ.account, n.name), num: n.num, points: champ.points, me: !!account && is(champ, me) };
+		}
+		return out;
+	}
+
+	// Iemand reed een betere tijd (was old, of null bij de eerste): wie "voorbij" aan heeft staan en
+	// daardoor een plek zakt, krijgt een melding. Geeft terug of er iets te versturen is.
+	notePassed(game, level, account, pid, ms, old, now) {
+		const sql = this.ctx.storage.sql;
+		let any = false;
+		for (const p of sql.exec("SELECT endpoint, account, pid FROM pushes WHERE (',' || kinds || ',') LIKE '%,voorbij,%'").toArray()) {
+			if (p.account === account) {
+				continue;
+			}
+			const s = sql.exec("SELECT ms, t FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+				p.account, p.pid, game, level).toArray()[0];
+			const was = !old || (s && (s.ms < old.ms || (s.ms === old.ms && s.t < old.t)));     // stond eerst voor
+			if (s && was && s.ms > ms) {
+				sql.exec("INSERT OR REPLACE INTO passed (endpoint, game, level, account, pid, t) VALUES (?, ?, ?, ?, ?, ?)",
+					p.endpoint, game, level, account, pid, now);
+				any = true;
+			}
+		}
+		return any;
+	}
+
+	// Meldingen "X is je voorbij" die nog klaarstaan: hooguit één per dag per abonnement en alleen
+	// overdag. Klopt het niet meer (je pakte je plek al terug, de dag is om), dan vervalt hij.
+	async passedRun(now) {
+		const sql = this.ctx.storage.sql;
+		const h = nlHour(now), date = nlDate(now);
+		if (!this.env.VAPID_PUBLIC || !this.env.VAPID_PRIVATE || h < PASSED_FROM || h >= PASSED_TO) {
+			return 0;
+		}
+		let sent = 0;
+		for (const w of sql.exec("SELECT * FROM passed").toArray()) {
+			const row = sql.exec("SELECT * FROM pushes WHERE endpoint = ?", w.endpoint).toArray()[0];
+			const time = (a, p) => sql.exec("SELECT ms, name FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+				a, p, w.game, w.level).toArray()[0];
+			const mine = row && time(row.account, row.pid), other = time(w.account, w.pid);
+			const old = now - w.t > 24 * 3600 * 1000 || (w.game === DAILY && w.level !== date);
+			if (!mine || !other || old || other.ms >= mine.ms || !row.kinds.split(",").includes("voorbij")) {
+				sql.exec("DELETE FROM passed WHERE endpoint = ?", w.endpoint);
+				continue;
+			}
+			if (row.passed_day === date) {
+				continue;           // vandaag al een gehad: morgen, als het dan nog klopt
+			}
+			// eerst afvinken: tijdens het versturen kan er een nieuw verzoek tussendoor komen
+			sql.exec("DELETE FROM passed WHERE endpoint = ?", w.endpoint);
+			sql.exec("UPDATE pushes SET passed_day = ? WHERE endpoint = ?", date, w.endpoint);
+			const where = w.game === DAILY ? `Daguitdaging in ${CITY_NAMES[dailyOf(w.level).city]}` : `Tijdrit ${CITY_NAMES[w.level] || w.level}`;
+			const status = await this.pushOne(row, { title: `${this.shown(w.account, other.name) || "Iemand"} is je voorbij!`,
+				body: `${where}: ${msText(other.ms)}, dat is ${((mine.ms - other.ms) / 1000).toFixed(2).replace(".", ",")} s sneller dan jij. Pak je je plek terug?`,
+				url: PUSH_URL, tag: "voorbij" }, now);
+			sent += Number(status >= 200 && status < 300);
+		}
+		return sent;
 	}
 
 	// Dagen waarop dit profiel de daguitdaging reed.
@@ -777,6 +961,9 @@ export class Accounts extends DurableObject {
 				out.me = streaks(days, today.date);
 				// voor de mijnpenningen: gereden dagen en dagzeges
 				out.me.days = days.size;
+				out.me.champ = sql.exec("SELECT COUNT(*) AS n FROM champs WHERE account = ? AND pid = ? AND game = ?", account, q.get("pid"), DAILY).one().n;
+				const month = today.date.slice(0, 7);
+				out.me.month = month >= this.monthsFrom() ? this.monthMe(this.standings(month, now), account, q.get("pid")) : null;
 				out.me.wins = sql.exec("SELECT COUNT(*) AS n FROM wins WHERE account = ? AND pid = ? AND game = ?", account, q.get("pid"), DAILY).one().n;
 				// je beste tijd van vandaag (ook als je op een ander apparaat reed)
 				const mine = sql.exec("SELECT ms, splits FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
@@ -789,6 +976,13 @@ export class Accounts extends DurableObject {
 				}
 			}
 			return json(out);
+		}
+		const mo = path.match(/^\/month\/([a-z0-9-]{1,32})$/);
+		if (mo && method === "GET") {
+			if (mo[1] !== DAILY) {
+				return json({ error: "onbekend spel" }, 404);
+			}
+			return json(this.month(await this.who(tok, now), q.get("pid") || "", now));
 		}
 		const dp = path.match(/^\/daily\/([a-z0-9-]{1,32})\/plan$/);
 		if (dp && method === "GET") {
@@ -993,6 +1187,8 @@ export class Accounts extends DurableObject {
 				sql.exec("DELETE FROM shares WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				sql.exec("DELETE FROM ghosts WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				sql.exec("DELETE FROM wins WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
+				sql.exec("DELETE FROM champs WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
+				this.monthCache = null;
 				return json({ ok: true });
 			}
 			const level = String(data.level || "");
@@ -1026,6 +1222,8 @@ export class Accounts extends DurableObject {
 			// oudere versies van het spel sturen geen ster mee: dan blijft hij zoals hij was
 			const star = typeof data.star === "boolean" ? Number(data.star)
 				: sql.exec("SELECT COALESCE(MAX(star), 0) AS s FROM scores WHERE account = ? AND pid = ? AND game = ?", account, pid, game).one().s;
+			const before = sql.exec("SELECT ms, t FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
+				account, pid, game, level).toArray()[0];
 			for (const period of game === DAILY ? ["all"] : ["all", isoWeek(now)]) {
 				const cur = sql.exec("SELECT ms FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = ?",
 					account, pid, game, level, period).toArray()[0];
@@ -1036,6 +1234,11 @@ export class Accounts extends DurableObject {
 			}
 			// naam, startnummer en ster gelden voor alle tijden van dit profiel
 			sql.exec("UPDATE scores SET name = ?, num = ?, star = ? WHERE account = ? AND pid = ? AND game = ?", name, num, star, account, pid, game);
+			this.monthCache = null;
+			if ((game === DAILY || game === "parkstad-tijdrit") && (!before || ms < before.ms)
+				&& this.notePassed(game, level, account, pid, ms, before, now)) {
+				this.ctx.waitUntil(this.passedRun(now));
+			}
 			// oude weken opruimen (na een half jaar)
 			sql.exec("DELETE FROM scores WHERE period != 'all' AND t < ?", now - 183 * 24 * 3600 * 1000);
 			// dagelijkse uitdagingen: tijden na een jaar weg, spookritten na een week
@@ -1109,6 +1312,8 @@ export class Accounts extends DurableObject {
 					name: r.name || "(anoniem)", number: r.num, star: !!r.star, set: iso(r.t) })),
 			daily_wins: sql.exec("SELECT game, level, pid FROM wins WHERE account = ? ORDER BY level", id).toArray()
 				.map((r) => ({ game: r.game, date: r.level, profile: r.pid })),
+			month_wins: sql.exec("SELECT game, month, pid, points FROM champs WHERE account = ? ORDER BY month", id).toArray()
+				.map((r) => ({ game: r.game, month: r.month, profile: r.pid, points: r.points })),
 			names_hidden: sql.exec("SELECT account FROM hidden WHERE account = ?", id).toArray().length > 0,
 			challenges: sql.exec("SELECT code, game, level, pid, ms, name, num, t FROM shares WHERE account = ? ORDER BY t", id).toArray()
 				.map((r) => ({ code: r.code, game: r.game, level: r.level, profile: r.pid, time_ms: r.ms,
@@ -1200,8 +1405,12 @@ export class Accounts extends DurableObject {
 		const date = nlDate(now);
 		if (!force) {
 			this.closeDays(now);
+			await this.passedRun(now);
 			const h = nlHour(now);
 			kind = h === PUSH_STREAK_HOUR ? "reeks" : h === PUSH_DAY_HOUR ? "dag" : "";
+		}
+		if (kind === "voorbij") {
+			return { sent: await this.passedRun(now), kind };
 		}
 		if (!PUSH_KINDS.includes(kind)) {
 			return { sent: 0 };
@@ -1243,10 +1452,11 @@ export class Accounts extends DurableObject {
 
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts", "pushes", "wins"]) {
+		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts", "pushes", "wins", "champs", "passed"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);
+		this.monthCache = null;
 	}
 
 	newLink(account, now) {

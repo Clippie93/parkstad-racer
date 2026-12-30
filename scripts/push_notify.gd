@@ -13,6 +13,7 @@ extends Node
 signal changed(message: String)
 
 const KINDS := [["reeks", "Herinnering voor je reeks", "om 19:00, alleen als je die dag nog niet gereden hebt"],
+	["voorbij", "Iemand is je voorbij", "in een tijdrit of de daguitdaging, hooguit 1 per dag"],
 	["dag", "Uitdaging van de dag", "om 8:00: welke stad, auto en regel"]]
 
 var button: Button = null      # "Meldingen aan": daar ligt de knop van de browser overheen

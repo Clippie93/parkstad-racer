@@ -35,9 +35,9 @@ static func build(at: Vector2, width: float) -> Control:
 	for s in P.SECRETS:
 		page.add_child(_secret(s, _pos(at, i, w), w))
 		i += 1
-	# laatste vakje: waarvoor je het doet
-	var tip := _label("Elke rang geeft geld:\n€250, €500, €1.000, €2.500.\nEerste keer Opzichter:\nspeciale lak in de garage.", 15, Color("8d96a0"))
-	tip.position = _pos(at, i, w) + Vector2(14, 12)
+	# onderaan: waarvoor je het doet
+	var tip := _label("Elke rang geeft geld: € 250, € 500, € 1.000 en € 2.500. Je eerste keer Opzichter: een speciale lak in de garage.", 15, Color("8d96a0"))
+	tip.position = _pos(at, i, w) + Vector2(4, -4)
 	page.add_child(tip)
 	return page
 

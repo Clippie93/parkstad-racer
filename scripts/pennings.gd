@@ -30,6 +30,7 @@ const LIST := [
 	["reeks", "Dagen op rij", "Langste reeks daguitdagingen", [3, 7, 30, 100]],
 	["dagzege", "Dagzeges", "Eerste, met minstens 2 spelers", [1, 10, 25, 50]],
 	["vlaai", "Vlaaien", "Gevonden bij vrij rijden", [10, 25, 50, 80]],
+	["maand", "Maandkampioen", "Meeste punten in een maand", [1, 3, 6, 12]],
 	["ster", "Gouden sterren", "Gebieden met alle doelen", [1, 3, 5, 8]],
 ]
 const SECRETS := [

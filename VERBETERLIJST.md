@@ -1,5 +1,10 @@
 # Verbeterlijst gebouwen
 
+## Nog niet live
+- **Kampioen van de maand** (30-12, begint 1 januari 2027): per daguitdaging 1 punt plus 1 punt per speler die je verslaat, je beste 20 dagen tellen. Stand bij Ranglijst > Daguitdaging > Maand en in de balk op Racen. De winnaar krijgt de penning Maandkampioen en de maand erna een kroontje op de ranglijsten.
+- **Melding "iemand is je voorbij"** (tijdrit en daguitdaging): zelf aanzetten bij Meldingen, hooguit één per dag, tussen 9 en 22 uur, en alleen als het dan nog klopt.
+- Bij het live zetten eerst de accountserver.
+
 ## v3.6.0 (30-12)
 - **Mijnpenningen** (30-12, jouw idee): 12 penningen met vier rangen (Sleper, Houwer, Meesterhouwer, Opzichter) en 3 geheime, samen 51. Pil bovenin beeld als je er een haalt (tijdens een race of tijdrit pas na de finish), knop Penningen bovenin het menu, eigen pagina met hoe ver je bent. Geld per rang en de lak Steenkoolzwart bij je eerste Opzichter. Telt mee over je apparaten.
   - Vlaaien, doelen, goud, daguitdagingen en je reeks tellen met terugwerkende kracht; ritten, zeges, ontsnappen en netjes rijden vanaf nu.

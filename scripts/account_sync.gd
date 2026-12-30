@@ -367,6 +367,12 @@ func daily() -> Dictionary:
 		return {}
 	return r["body"]
 
+# Stand van de maand (punten uit de daguitdagingen), of {} zonder verbinding.
+func month() -> Dictionary:
+	await _flush()
+	var r: Dictionary = await _call(HTTPClient.METHOD_GET, "/month/%s?pid=%s" % [DAILY_BOARD, pid(game.slot).uri_encode()])
+	return r["body"] if r["status"] == 200 and typeof(r["body"]) == TYPE_DICTIONARY else {}
+
 # Uitdagingen van vandaag en de komende dagen (om vooraf te testen): lijst van {date, city, car, twist}.
 func daily_plan(days: int = 14) -> Array:
 	if not enabled:

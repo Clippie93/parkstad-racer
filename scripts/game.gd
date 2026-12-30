@@ -1289,7 +1289,7 @@ func record_daily(date: String, time: float, splits: Array, ghost: String) -> bo
 func adopt_daily(info: Dictionary) -> void:
     var me = info.get("me")
     if typeof(me) == TYPE_DICTIONARY:
-        _penning_daily(int(me.get("days", 0)), int(me.get("best_streak", 0)), int(me.get("wins", 0)))
+        _penning_daily(int(me.get("days", 0)), int(me.get("best_streak", 0)), int(me.get("wins", 0)), int(me.get("champ", 0)))
     if typeof(me) != TYPE_DICTIONARY or int(me.get("ms", 0)) <= 0:
         return
     var date := String(info.get("date", ""))
@@ -1359,11 +1359,12 @@ func secret_penning(id: String) -> void:
         _save()
         check_pennings()
 
-func _penning_daily(days: int, streak: int, wins: int) -> void:
+func _penning_daily(days: int, streak: int, wins: int, champ: int = 0) -> void:
     var a := _count_max("dagen", days)
     var b := _count_max("reeks", streak)
     var c := _count_max("dagzege", wins)
-    if a or b or c:
+    var e := _count_max("maand", champ)
+    if a or b or c or e:
         _save()
         check_pennings()
 
@@ -1448,6 +1449,26 @@ func check_pennings() -> bool:
     if first and penning_overseer():
         _pill.queue.append([4, false, "NIEUWE LAK VRIJGESPEELD", "Steenkoolzwart, in de garage", 0, 0])
     return true
+
+const MONTHS := ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+# "2027-01" of "2027-01-15" -> "januari"
+static func month_name(date: String) -> String:
+    return MONTHS[clampi(int(date.substr(5, 2)) - 1, 0, 11)]
+
+# Je plek deze maand: "2e in januari met 14 punten, 3 achter Joost", of "" als er niets is.
+func month_line() -> String:
+    var me = daily_info.get("me")
+    if typeof(me) != TYPE_DICTIONARY or typeof(me.get("month")) != TYPE_DICTIONARY:
+        return ""
+    var m: Dictionary = me["month"]
+    var p: int = int(m.get("points", 0))
+    var t := "%de in %s met %d %s" % [int(m.get("rank", 0)), month_name(String(daily_info.get("date", ""))), p, "punt" if p == 1 else "punten"]
+    if int(m.get("rank", 0)) > 1:
+        var who := String(m.get("behind_name", ""))
+        if who == "":
+            who = "nummer %d" % (int(m["rank"]) - 1)
+        t += (", gelijk met " if int(m.get("behind", 0)) == 0 else ", %d achter " % int(m.get("behind", 0))) + who
+    return t
 
 # Langste reeks ooit (volgens de server, of de huidige als die langer is).
 func daily_best_streak(today: String) -> int:
