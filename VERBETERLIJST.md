@@ -1,9 +1,9 @@
 # Verbeterlijst gebouwen
 
-## Nog niet live
+## v3.6.0 (30-12)
 - **Mijnpenningen** (30-12, jouw idee): 12 penningen met vier rangen (Sleper, Houwer, Meesterhouwer, Opzichter) en 3 geheime, samen 51. Pil bovenin beeld als je er een haalt (tijdens een race of tijdrit pas na de finish), knop Penningen bovenin het menu, eigen pagina met hoe ver je bent. Geld per rang en de lak Steenkoolzwart bij je eerste Opzichter. Telt mee over je apparaten.
   - Vlaaien, doelen, goud, daguitdagingen en je reeks tellen met terugwerkende kracht; ritten, zeges, ontsnappen en netjes rijden vanaf nu.
-  - Dagzeges houdt de accountserver bij (tabel `wins`, vanaf 30-12, alleen met minstens twee spelers). **Eerst de accountserver live zetten, dan het spel.**
+  - Dagzeges houdt de accountserver bij (tabel `wins`, vanaf 30-12, alleen met minstens twee spelers).
 
 ## v3.5.3 (30-12)
 - **Races veel soepeler op trage telefoons (29-12):** een race haperde op Android (12-24 beeldjes per seconde) terwijl een tijdrit op dezelfde telefoon 31-43 haalde: het lag aan de zeven tegenstanders. Elke auto (ook die van jou en de politie) bestaat nu uit 5 vormen in plaats van zo'n 70 losse onderdelen (`car_merge.gd`): samen 507 -> 63 tekenopdrachten. En de tegenstanders rekenen zuiniger (niet meer alles afzoeken wat toch te ver weg is): ongeveer een derde tot 40% minder rekenwerk per stap. Ze rijden exact hetzelfde: in alle acht levels 4 minuten vergeleken, 0,00 m verschil. Webversie met 8x vertraagde processor: Heerlen 6-10 -> 31-39, finale 5-8 -> 17-20 beeldjes per seconde. Op een echte Android nog te bevestigen in de statistieken.
