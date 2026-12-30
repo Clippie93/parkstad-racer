@@ -18,6 +18,7 @@ extends Node
 # deleted (profielen die hier gewist zijn). Elk profiel heeft een vaste "pid".
 
 signal changed   # status veranderd (menu)
+const Pennings = preload("res://scripts/pennings.gd")
 signal merged    # er kwam iets binnen: profielen hier zijn veranderd
 
 const GAME := "parkstad"
@@ -659,6 +660,10 @@ static func merge_key(sec: String, key: String, l, s, b):
 		var bv := _num(b)
 		var lv := _num(l, bv)    # niet hier: hier niets veranderd
 		return var_to_str(maxi(0, int(_num(s) + lv - bv)))
+	# mijnpenningen: ritten van beide apparaten bij elkaar
+	if sec == "count" and Pennings.ADD.has(key):
+		var bc := _num(b)
+		return var_to_str(maxi(0, int(_num(s) + _num(l, bc) - bc)))
 	if sec == "profile" and key == "owned":
 		var out: Array = []
 		for side in [s, l]:
@@ -668,7 +673,8 @@ static func merge_key(sec: String, key: String, l, s, b):
 					if not out.has(c):
 						out.append(c)
 		return var_to_str(out)
-	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades" or sec == "goals":
+	if (sec == "profile" and key == "last") or sec == "medal" or sec == "upgrades" or sec == "goals" or sec == "penning" \
+			or (sec == "count" and not Pennings.ADD.has(key)):
 		return l if s == null or (l != null and _num(l) > _num(s)) else s
 	if sec == "best" or sec == "trial" or sec == "trial1":
 		var lt := _num(l)

@@ -68,6 +68,7 @@ const SPECIAL_PAINTS := [
     ["voerendaal", "Kasteelzandsteen", Color("d8c49a")],
     ["beekdaelen", "Terborgh-terracotta", Color("c4623a")],
     ["finale", "Parkstad-goud", Color("c9a227")],
+    ["opzichter", "Steenkoolzwart", Color("14161a")],     # eerste mijnpenning als Opzichter (pennings.gd)
 ]
 
 static func car(id: String) -> Dictionary:

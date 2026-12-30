@@ -212,6 +212,7 @@ const SCORES_PER_HOUR = 3000;    // insturen per IP per uur (idem)
 //   "snel"      flitsen verplicht: bij elke flitser een minimumsnelheid (anders rit ongeldig)
 //   "omgekeerd" omgekeerde besturing (vanaf 2027 in het rooster; op 1 april altijd, met de John)
 const DAILY = "parkstad-dag";
+const WINS_FROM = "2026-12-30";   // dagzeges (mijnpenning) tellen vanaf deze dag
 const DAILY_CITIES = ["heerlen", "kerkrade", "landgraaf", "brunssum", "simpelveld", "voerendaal", "beekdaelen", "finale"];
 const DAILY_CARS = ["john", "estate", "gt", "rolduc", "rally", "ranger", "koempel", "super", "special", "buitenring"];
 const DAILY_TWISTS_V1 = ["", "palen", "flits", "handrem", "verkeer", "rondes"];   // tot en met 9-12-2026
@@ -400,6 +401,10 @@ function prevDay(date) {
 	return new Date(Date.parse(date + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
 }
 
+function nextDay(date) {
+	return new Date(Date.parse(date + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
+}
+
 // Reeks: zoveel dagen op rij gereden tot en met vandaag (of gisteren, als je vandaag nog niet
 // reed), en de langste reeks ooit, uit de gereden dagen (Set van datums).
 function streaks(days, today) {
@@ -565,6 +570,9 @@ export class Accounts extends DurableObject {
 		sql.exec("CREATE INDEX IF NOT EXISTS tokens_account ON tokens (account)");
 		sql.exec("CREATE INDEX IF NOT EXISTS identities_account ON identities (account)");
 		sql.exec("CREATE INDEX IF NOT EXISTS pushes_account ON pushes (account)");
+		// dagzeges: wie de daguitdaging won (zie closeDays)
+		sql.exec("CREATE TABLE IF NOT EXISTS wins (game TEXT, level TEXT, account TEXT, pid TEXT, PRIMARY KEY (game, level))");
+		sql.exec("CREATE INDEX IF NOT EXISTS wins_account ON wins (account, pid)");
 		if (sql.exec("SELECT v FROM meta WHERE k = 'tijdrit_1ronde'").toArray().length === 0) {
 			sql.exec("DELETE FROM scores WHERE game = 'parkstad-tijdrit'");
 			sql.exec("INSERT INTO meta (k, v) VALUES ('tijdrit_1ronde', '1')");
@@ -598,6 +606,26 @@ export class Accounts extends DurableObject {
 			}
 		}
 		return { period: key === "all" ? "all" : "week", week, total, top, me };
+	}
+
+	// Dagen waarvoor geen tijd meer kan binnenkomen afsluiten: de snelste krijgt de dagzege, als
+	// er minstens twee spelers (accounts) reden. Meestal één gelezen rij: de laatst afgesloten dag.
+	closeDays(now) {
+		const sql = this.ctx.storage.sql;
+		const open = nlDate(now - DAILY_GRACE);      // deze dag en later staan nog open
+		const last = sql.exec("SELECT v FROM meta WHERE k = 'dagzege'").toArray()[0];
+		let d = last ? nextDay(last.v) : WINS_FROM;
+		if (d >= open) {
+			return;
+		}
+		for (; d < open; d = nextDay(d)) {
+			const n = sql.exec("SELECT COUNT(DISTINCT account) AS n FROM scores WHERE game = ? AND level = ? AND period = 'all'", DAILY, d).one().n;
+			if (n >= 2) {
+				const w = sql.exec("SELECT account, pid FROM scores WHERE game = ? AND level = ? AND period = 'all' ORDER BY ms, t LIMIT 1", DAILY, d).one();
+				sql.exec("INSERT OR IGNORE INTO wins (game, level, account, pid) VALUES (?, ?, ?, ?)", DAILY, d, w.account, w.pid);
+			}
+		}
+		sql.exec("INSERT INTO meta (k, v) VALUES ('dagzege', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", prevDay(open));
 	}
 
 	// Dagen waarop dit profiel de daguitdaging reed.
@@ -744,7 +772,12 @@ export class Accounts extends DurableObject {
 			const out = { ...today, ends: dailyEnds(now), yesterday: dailyOf(nlDate(now + dailyEnds(now) - 36 * 3600 * 1000)) };
 			const account = await this.who(tok, now);
 			if (account && q.get("pid")) {
-				out.me = streaks(this.dailyDays(account, q.get("pid")), today.date);
+				this.closeDays(now);
+				const days = this.dailyDays(account, q.get("pid"));
+				out.me = streaks(days, today.date);
+				// voor de mijnpenningen: gereden dagen en dagzeges
+				out.me.days = days.size;
+				out.me.wins = sql.exec("SELECT COUNT(*) AS n FROM wins WHERE account = ? AND pid = ? AND game = ?", account, q.get("pid"), DAILY).one().n;
 				// je beste tijd van vandaag (ook als je op een ander apparaat reed)
 				const mine = sql.exec("SELECT ms, splits FROM scores WHERE account = ? AND pid = ? AND game = ? AND level = ? AND period = 'all'",
 					account, q.get("pid"), DAILY, today.date).toArray()[0];
@@ -784,6 +817,14 @@ export class Accounts extends DurableObject {
 			}
 			// at: doen alsof het dan is (tests: een reeks van gisteren)
 			return json(await this.pushRun(Number(data && data.at) || now, String((data && data.kind) || ""), true));
+		}
+		if (path === "/admin/close-days" && method === "POST") {
+			if (!admin) {
+				return json({ error: "geen toegang" }, 401);
+			}
+			// at: doen alsof het dan is (alleen voor tests op de eigen computer)
+			this.closeDays(Number(data && data.at) || now);
+			return json({ ok: true });
 		}
 		if (path === "/admin/blockword" && method === "POST") {
 			if (!admin) {
@@ -951,6 +992,7 @@ export class Accounts extends DurableObject {
 				sql.exec("DELETE FROM scores WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				sql.exec("DELETE FROM shares WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				sql.exec("DELETE FROM ghosts WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
+				sql.exec("DELETE FROM wins WHERE account = ? AND pid = ? AND game = ?", account, pid, game);
 				return json({ ok: true });
 			}
 			const level = String(data.level || "");
@@ -1065,6 +1107,8 @@ export class Accounts extends DurableObject {
 			leaderboard: sql.exec("SELECT game, level, period, pid, ms, name, num, star, t FROM scores WHERE account = ? ORDER BY game, level, period", id).toArray()
 				.map((r) => ({ game: r.game, level: r.level, period: r.period, profile: r.pid, time_ms: r.ms,
 					name: r.name || "(anoniem)", number: r.num, star: !!r.star, set: iso(r.t) })),
+			daily_wins: sql.exec("SELECT game, level, pid FROM wins WHERE account = ? ORDER BY level", id).toArray()
+				.map((r) => ({ game: r.game, date: r.level, profile: r.pid })),
 			names_hidden: sql.exec("SELECT account FROM hidden WHERE account = ?", id).toArray().length > 0,
 			challenges: sql.exec("SELECT code, game, level, pid, ms, name, num, t FROM shares WHERE account = ? ORDER BY t", id).toArray()
 				.map((r) => ({ code: r.code, game: r.game, level: r.level, profile: r.pid, time_ms: r.ms,
@@ -1155,6 +1199,7 @@ export class Accounts extends DurableObject {
 		}
 		const date = nlDate(now);
 		if (!force) {
+			this.closeDays(now);
 			const h = nlHour(now);
 			kind = h === PUSH_STREAK_HOUR ? "reeks" : h === PUSH_DAY_HOUR ? "dag" : "";
 		}
@@ -1198,7 +1243,7 @@ export class Accounts extends DurableObject {
 
 	forget(account) {
 		const sql = this.ctx.storage.sql;
-		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts", "pushes"]) {
+		for (const t of ["tokens", "saves", "links", "identities", "scores", "hidden", "shares", "ghosts", "pushes", "wins"]) {
 			sql.exec(`DELETE FROM ${t} WHERE account = ?`, account);
 		}
 		sql.exec("DELETE FROM accounts WHERE id = ?", account);

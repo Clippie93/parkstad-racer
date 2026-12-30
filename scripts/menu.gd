@@ -10,6 +10,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const TITLE_RECT := Rect2(50, 14, 420, 70)   # titel in de kop (ontwerpcoördinaten)
 const Header = preload("res://scripts/menu_header.gd")
 const PadNav = preload("res://scripts/pad_nav.gd")
+const PenningPage = preload("res://scripts/penning_page.gd")
 const PadKeys = preload("res://scripts/pad_keys.gd")
 const TouchControls = preload("res://scripts/touch_controls.gd")
 
@@ -32,6 +33,7 @@ var settings_page: Control
 var profile_page: Control
 var board_page: Control
 var together_page: Control
+var penning_page: Control
 var together_status: Label
 var together_players: Label
 var together_code: LineEdit
@@ -78,6 +80,9 @@ func _ready() -> void:
     add_child(board_page)
     together_page = _together_page()
     add_child(together_page)
+    penning_page = PenningPage.build(Vector2(LIST_X, Header.CONTENT_Y), LIST_W)
+    add_child(penning_page)
+    _check_pennings.call_deferred()
     Game.play_menu_music()
     toast = _label("", 18, Color("f3df68"))
     toast.position = Vector2(LIST_X, 670)
@@ -213,7 +218,24 @@ func _pad_scope() -> Control:
         return null
     if mode_layer != null:
         return mode_layer
-    return {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page, "board": board_page, "help": help_page}.get(Game.menu_tab, race_page)
+    return {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page, "board": board_page, "help": help_page, "penning": penning_page}.get(Game.menu_tab, race_page)
+
+# Mijnpenningen: wat er intussen verdiend is uitreiken, en knop en pagina bijwerken.
+func _check_pennings() -> void:
+    if Game.check_pennings():
+        Header.refresh_cash(self)
+    _rebuild_pennings()
+
+func _rebuild_pennings() -> void:
+    Header.refresh_pennings(self)
+    if penning_page == null:
+        return
+    var idx := penning_page.get_index()
+    penning_page.queue_free()
+    penning_page = PenningPage.build(Vector2(LIST_X, Header.CONTENT_Y), LIST_W)
+    penning_page.visible = Game.menu_tab == "penning"
+    add_child(penning_page)
+    move_child(penning_page, idx)
 
 func _on_tab(id: String) -> void:
     if id == "garage":
@@ -230,6 +252,9 @@ func _show(id: String) -> void:
     profile_page.visible = id == "profile"
     together_page.visible = id == "together"
     board_page.visible = id == "board"
+    penning_page.visible = id == "penning"
+    if id == "penning":
+        _rebuild_pennings()
     if id == "board":
         _load_board()
     if id == "together":
@@ -249,7 +274,7 @@ func _fit_page(id: String) -> void:
     await get_tree().process_frame
     if Game.menu_tab != id:
         return
-    var page: Control = {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page, "board": board_page}.get(id, null)
+    var page: Control = {"race": race_page, "settings": settings_page, "profile": profile_page, "together": together_page, "board": board_page, "penning": penning_page}.get(id, null)
     if page == null:
         return
     var bottom := 0.0
@@ -390,6 +415,8 @@ func _load_daily() -> void:
         return
     Game.daily_info = d
     Game.adopt_daily(d)
+    _check_pennings()
+    Header.refresh_cash(self)
     _daily_spec = spec
     _daily_end = Time.get_ticks_msec() + int(d.get("ends", 0))
     _daily_main.text = _daily_title(spec)
@@ -1683,6 +1710,7 @@ func _google_login() -> void:
 
 # Er kwam iets binnen van een ander apparaat: profielkaarten opnieuw opbouwen.
 func _rebuild_profiles() -> void:
+    _check_pennings()
     Header.refresh_who(self)
     Header.refresh_cash(self)
     if profile_page == null or _dialog_open():
@@ -2246,7 +2274,7 @@ func _help_page() -> Control:
         ["De race", "Top 3 = medaille. Finale vrij: win 4 steden of rij 4x tijdritgoud.\n\nRij langs alle checkpoints, op volgorde. Ze staan vlak voor de bezienswaardigheden.\n\nStrafseconden komen bij je eindtijd: een fietser, scooter of motorrijder raken kost de eerste keer 5 s, daarna 10 s; aangehouden worden 5 s.\n\nVlak achter een andere auto rijd je harder (slipstream).\n\nVrij rijden: zonder klok en tegenstanders, met 7 doelen per stad (lijst in het pauzemenu). Alles gehaald: een gouden ster en een speciale lakkleur.\n\nUitdaging van de dag (onder de borden): elke dag een andere stad, auto en draai, met een eigen ranglijst.\n\nNiveau, besturing en camera kies je bij Instellingen. Telefoon warm? Zet daar Batterij sparen aan."],
         ["Politie", "Geflitst (niet op Makkelijk) of een fietser, scooter of motorrijder aangereden? Dan komt de politie achter je aan.\n\nZet hij je klem tot je bijna stilstaat: aangehouden: boete en 5 strafseconden.\n\nRaak je hem kwijt: ontsnapt, bonus.\n\nRijd je te roekeloos (door rood, aanrijdingen), dan staakt de meldkamer de achtervolging: geen bonus.\n\nPolitie uitzetten kan bij Instellingen."],
         ["Tijdrit en ranglijst", "Tik op een stad > Tijdrit: één ronde, alleen jij tegen de klok, zonder tegenstanders, verkeer, fietsers of politie. Iedereen rijdt in dezelfde John Hatchback zonder upgrades, dus alleen je rijden telt.\n\nBij elk checkpoint zie je je tussentijd tegen de speler direct boven je in de ranglijst (of je eigen record): groen is sneller, rood langzamer.\n\nDe online ranglijst (tab Ranglijst) heeft per stad een lijst voor tijdritten en een voor races (met je eigen auto; achter de naam staan niveau en auto), aller tijden en per week. Daar kies je ook of je er anoniem of met je naam in staat.\n\nTijdritten geven geen geld en geen medailles."],
-        ["Geld en garage", "Prijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: geld. Door rood: kleine bonus. Niemand geraakt en niet aangehouden: bonus Netjes gereden.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
+        ["Geld en garage", "Mijnpenningen: verzamelprijzen voor alles wat je rijdt, met vier rangen. Tik bovenin op Penningen.\n\nPrijzengeld per plaats: meer in latere steden en op Moeilijk.\n\nFlitspaal omver: geld. Door rood: kleine bonus. Niemand geraakt en niet aangehouden: bonus Netjes gereden.\n\nIn de garage: auto's, upgrades en lak. Je startnummer kies je bij Profiel."],
     ]
     help_box = VBoxContainer.new()
     help_box.position = Vector2(LIST_X, Header.CONTENT_Y)

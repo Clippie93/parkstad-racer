@@ -2,6 +2,7 @@ extends RefCounted
 # Gedeelde kop van het menu en de garage: titel, geld en een rij tabbladen.
 # Alle tabs horen bij het menu, behalve "garage": dat is een eigen scène.
 const Sfx = preload("res://scripts/sfx.gd")
+const Disc = preload("res://scripts/penning_disc.gd")
 const Xmas = preload("res://scripts/xmas.gd")
 
 const TABS := [["race", "Racen"], ["board", "Ranglijst"], ["together", "Multiplayer"], ["garage", "Garage"], ["profile", "Profiel"], ["help", "Uitleg"], ["settings", "Instellingen"]]
@@ -47,6 +48,30 @@ static func build(parent: Control, active: String, on_tab: Callable) -> Array:
 	who.size = Vector2(360, 22)
 	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	parent.add_child(who)
+	# mijnpenningen: knop met hoeveel je er hebt (eigen pagina in het menu)
+	var pen := Button.new()
+	pen.name = "Pennings"
+	pen.position = Vector2(806, 32)
+	pen.custom_minimum_size = Vector2(196, 40)
+	pen.focus_mode = Control.FOCUS_NONE
+	pen.add_theme_font_size_override("font_size", 17)
+	pen.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for st in ["normal", "hover", "pressed"]:
+		var ps := StyleBoxFlat.new()
+		ps.bg_color = Color("2c3a4e") if st == "hover" else Color("1e2938")
+		ps.set_corner_radius_all(20)
+		ps.set_border_width_all(2)
+		ps.border_color = Color("c98a4b")
+		ps.content_margin_right = 16
+		pen.add_theme_stylebox_override(st, ps)
+	pen.pressed.connect(func():
+		Sfx.play(parent, "click", -8.0)
+		on_tab.call("penning"))
+	var disc := Disc.make(1, str(Game.race_number()), 32.0)
+	disc.position = Vector2(5, 4)
+	pen.add_child(disc)
+	parent.add_child(pen)
+	refresh_pennings(parent)
 	var line := ColorRect.new()
 	line.color = YELLOW
 	line.position = Vector2(-3000, BAR_Y + TAB_H)
@@ -95,6 +120,11 @@ static func refresh_cash(parent: Control) -> void:
 	var l := parent.get_node_or_null("Cash") as Label
 	if l != null:
 		l.text = Game.format_money(Game.money())
+
+static func refresh_pennings(parent: Control) -> void:
+	var b := parent.get_node_or_null("Pennings") as Button
+	if b != null:
+		b.text = "Penningen  %d" % Game.penning_total()
 
 # Tabblad ernaast (LB/RB op de controller), rond.
 static func next_tab(id: String, step: int) -> String:

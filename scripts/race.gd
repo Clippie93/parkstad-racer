@@ -1785,6 +1785,22 @@ func _finish() -> void:
 	buttons.append(["Menu", Game.go_menu])
 	_show_panel(lines, buttons, _results_tabs())
 	_refresh_results()
+	_count_race(pos == 1)
+	if pos == 1 and _clean() and Game.difficulty() == 2:
+		Game.secret_penning("gluckauf")
+
+# Mijnpenningen (pennings.gd): een uitgereden race telt, gewonnen en netjes gereden ook.
+func _count_race(won: bool) -> void:
+	var ids := ["race"]
+	if won:
+		ids.append("win")
+	if _clean():
+		ids.append("netjes")
+	Game.count_up(ids)
+
+# De pil van een mijnpenning wacht tot je klaar bent (niet bij vrij rijden).
+func pill_wait() -> bool:
+	return not Game.free_ride and (state == State.RACING or state == State.COUNTDOWN)
 
 func _player_pos() -> int:
 	var rows: Array = standings()
@@ -1806,8 +1822,11 @@ func _penalty_lines(line_pos: int, pos: int) -> Array:
 
 # Netjes gereden: geen fietser, scooter of motorrijder geraakt en niet aangehouden.
 const CLEAN_BONUS := 200
+func _clean() -> bool:
+	return race_penalty <= 0.0 and rider_hits == 0
+
 func _clean_bonus() -> void:
-	if race_penalty <= 0.0 and rider_hits == 0:
+	if _clean():
 		cash_clean = CLEAN_BONUS
 
 # Samen racen: plaats onder de spelers, prijzengeld zoals in de single player, geen
@@ -1832,6 +1851,11 @@ func _finish_mp() -> void:
 	lines.append_array(_payout(pos))
 	_show_panel(lines, [["Terug naar de kamer", _back_to_room]], _results_tabs())
 	_refresh_results()
+	# winnen telt alleen als er iemand anders meereed
+	var others: int = net_ghosts.rows().filter(func(r): return not r.get("ai", false)).size()
+	_count_race(pos == 1 and others > 0)
+	if others > 0:
+		Game.secret_penning("koempel")
 
 func _back_to_room() -> void:
 	Game.menu_tab = "together"
@@ -2184,6 +2208,7 @@ func _finish_trial() -> void:
 			var sh := Share.new()
 			add_child(sh)
 			sh.setup(b, id)
+	Game.count_up(["tijdrit"])
 
 # Na een gewonnen race of een nieuwe gouden tijdrit: hoe ver je bent met de finale (die
 # open gaat bij Game.FINALE_NEED overwinningen of gouden tijdritten), of dat hij nu open is.
@@ -3357,6 +3382,7 @@ func police_escaped(earned := true) -> void:
 	if state != State.RACING:
 		return
 	cash_escape += POLICE_ESCAPE_BONUS
+	Game.count_up(["politie"])
 	Sfx.play(self, "coin", -5.0)
 	_big("ONTSNAPT!\n+%s" % Game.format_money(POLICE_ESCAPE_BONUS), 2.0, Color("7be07b"), false, true)
 

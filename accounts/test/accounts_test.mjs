@@ -201,6 +201,24 @@ check(st.body.me && st.body.me.streak === 1 && st.body.me.best_streak === 1 && s
 st = await call("GET", "/daily/parkstad-dag?pid=pidX", k3.body.token);
 check(st.body.me.streak === 0 && st.body.me.today === false, "dag: geen reeks zonder ritten");
 check((await call("GET", "/daily/parkstad-dag?pid=pidD1")).body.me === undefined, "dag: reeks alleen met token");
+// mijnpenningen: gereden dagen en dagzeges
+check(st.body.me.days === 0 && st.body.me.wins === 0, "dag: niets gereden, geen zeges");
+if (ADMIN) {
+	const wins = async (k, pid) => (await call("GET", "/daily/parkstad-dag?pid=" + pid, k.body.token)).body.me;
+	const k4 = await call("POST", "/account");
+	check((await call("POST", "/admin/close-days", k3.body.token, {})).status === 401, "dagzege: alleen admin sluit af");
+	check((await wins(k3, "pidD1")).days === 1 && (await wins(k3, "pidD1")).wins === 0, "dagzege: vandaag nog open");
+	await call("POST", "/score/parkstad-dag", k4.body.token, { pid: "pidE1", level: dy.body.date, ms: 89000, name: "E", num: 5 });
+	const noon = Date.parse(dy.body.date + "T12:00:00Z");
+	await call("POST", "/admin/close-days", ADMIN, { at: noon + 86400000 });
+	check((await wins(k4, "pidE1")).wins === 1 && (await wins(k3, "pidD1")).wins === 0, "dagzege: de snelste, met twee spelers");
+	await call("POST", "/admin/close-days", ADMIN, { at: noon + 3 * 86400000 });
+	check((await wins(k4, "pidE1")).wins === 1, "dagzege: telt één keer, lege dagen geven niets");
+	check((await call("GET", "/export", k4.body.token)).body.daily_wins.length === 1, "dagzege: staat in inzage");
+	await call("POST", "/score/parkstad-dag/forget", k4.body.token, { pid: "pidE1" });
+	check((await wins(k4, "pidE1")).wins === 0, "dagzege: profiel gewist");
+	await call("POST", "/delete", k4.body.token);
+}
 // pushmeldingen: een nep-pushdienst op 8799 ontsleutelt de berichten (eigen uitwerking van
 // RFC 8291 met node:crypto) en controleert de VAPID-handtekening
 const pk = await call("GET", "/push/key");

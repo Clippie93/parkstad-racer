@@ -770,7 +770,7 @@ func _mark_deleted(i: int) -> void:
 # In de browser (webexport) schrijft Godot user:// naar de IndexedDB van de site, dus dit
 # bestand blijft daar ook gewoon bewaard.
 const SLOTS := 3
-const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo", "trial1", "trialsplit1", "goals"]
+const PROFILE_SECTIONS := ["profile", "best", "medal", "upgrades", "paint", "settings", "trial", "trialsplit", "bestinfo", "trial1", "trialsplit1", "goals", "count", "penning"]
 var slot := 1
 
 func _sec(name: String, i: int = -1) -> String:
@@ -1157,6 +1157,7 @@ func set_goal_done(city: String, goal: String) -> bool:
         return false
     _cfg.set_value(_sec("goals"), city + "_" + goal, 1)
     add_money(GOAL_MONEY)     # slaat ook op
+    check_pennings()
     return true
 
 func vlaai_found(city: String, k: int) -> bool:
@@ -1165,6 +1166,7 @@ func vlaai_found(city: String, k: int) -> bool:
 func set_vlaai_found(city: String, k: int) -> void:
     _cfg.set_value(_sec("goals"), city + "_vlaai%d" % k, 1)
     _save()
+    check_pennings()
 
 func vlaai_count(city: String) -> int:
     var n := 0
@@ -1192,6 +1194,8 @@ func all_starred(i: int = -1) -> bool:
 
 # Speciale lak: vrijgespeeld met alle doelen van die stad.
 func special_paint_unlocked(city: String) -> bool:
+    if city == Pennings.PAINT:
+        return penning_overseer() or test_mode()
     return city_starred(city) or test_mode()
 
 func start_level(i: int, free: bool = false, trial: bool = false) -> void:
@@ -1270,6 +1274,7 @@ func record_daily(date: String, time: float, splits: Array, ghost: String) -> bo
     if not old.is_empty() and int(old[0]) <= ms:
         return false
     _cfg.set_value(DAILY_SEC, k, [ms, splits, ghost])
+    _penning_daily(daily_runs(slot).size(), daily_streak_all(date), 0)
     # oude dagen opruimen (alleen de spookrit; de dag zelf telt mee voor je reeks)
     for key in _cfg.get_section_keys(DAILY_SEC):
         var v = _cfg.get_value(DAILY_SEC, key)
@@ -1283,6 +1288,8 @@ func record_daily(date: String, time: float, splits: Array, ghost: String) -> bo
 # niet "Nog niet gereden" zegt en je reeks klopt.
 func adopt_daily(info: Dictionary) -> void:
     var me = info.get("me")
+    if typeof(me) == TYPE_DICTIONARY:
+        _penning_daily(int(me.get("days", 0)), int(me.get("best_streak", 0)), int(me.get("wins", 0)))
     if typeof(me) != TYPE_DICTIONARY or int(me.get("ms", 0)) <= 0:
         return
     var date := String(info.get("date", ""))
@@ -1325,6 +1332,122 @@ func daily_streak_all(today: String) -> int:
             s += 1          # vandaag net gereden, de server weet het nog niet
         n = maxi(n, s)
     return n
+
+# ---------------------------------------------------------------- mijnpenningen (pennings.gd)
+const Pennings = preload("res://scripts/pennings.gd")
+var _pill: CanvasLayer = null
+
+func _count(id: String) -> int:
+    return int(_cfg.get_value(_sec("count"), id, 0))
+
+# Een gereden race, tijdrit, ontsnapping ... erbij. Meer tegelijk mag: ["race", "win"].
+func count_up(ids: Array) -> void:
+    for id in ids:
+        _cfg.set_value(_sec("count"), id, _count(id) + 1)
+    _save()
+    check_pennings()
+
+# Tellers die niet optellen maar een stand zijn (geheime penning, dagen, reeks, dagzeges).
+func _count_max(id: String, n: int) -> bool:
+    if n <= _count(id):
+        return false
+    _cfg.set_value(_sec("count"), id, n)
+    return true
+
+func secret_penning(id: String) -> void:
+    if _count_max(id, 1):
+        _save()
+        check_pennings()
+
+func _penning_daily(days: int, streak: int, wins: int) -> void:
+    var a := _count_max("dagen", days)
+    var b := _count_max("reeks", streak)
+    var c := _count_max("dagzege", wins)
+    if a or b or c:
+        _save()
+        check_pennings()
+
+func penning_value(id: String) -> int:
+    var n := 0
+    match id:
+        "vlaai":
+            for lv in LEVELS:
+                n += vlaai_count(String(lv["id"]))
+        "ster":
+            for lv in LEVELS:
+                n += int(city_starred(String(lv["id"])))
+        "goudrit":
+            for lv in LEVELS:
+                n += int(trial_medal(String(lv["id"])) >= 3)
+        "goudrace":
+            for lv in LEVELS:
+                for d in range(DIFFICULTIES.size()):
+                    n += int(best_medal(String(lv["id"]), d) >= 3)
+        "garage":
+            n = 1
+            for c in Catalog.CARS:
+                if not owns(String(c["id"])):
+                    n = 0
+        "dagen":
+            n = maxi(_count(id), daily_runs(slot).size())
+        _:
+            n = _count(id)
+    return n
+
+# Hoogste rang die is uitgereikt (0 = nog geen). Een geheime penning heeft alleen rang 1.
+func penning_rank(id: String) -> int:
+    return clampi(int(_cfg.get_value(_sec("penning"), id, 0)), 0, Pennings.RANKS.size() - 1)
+
+func penning_total() -> int:
+    var n := 0
+    for d in Pennings.LIST:
+        n += penning_rank(String(d[0]))
+    for s in Pennings.SECRETS:
+        n += mini(penning_rank(String(s[0])), 1)
+    return n
+
+func penning_overseer() -> bool:
+    for d in Pennings.LIST:
+        if penning_rank(String(d[0])) >= 4:
+            return true
+    return false
+
+# Nieuwe rangen uitreiken: opslaan, geld erbij en de pil bovenin beeld.
+func check_pennings() -> bool:
+    var fresh: Array = []     # [rang, geheim, kop, tekst, geld, aantal]
+    var paid := 0
+    var first := not penning_overseer()
+    for d in Pennings.LIST:
+        var id := String(d[0])
+        var had: int = penning_rank(id)
+        var rank: int = Pennings.rank_for(d[3], penning_value(id))
+        if rank <= had:
+            continue
+        var money := 0
+        for r in range(had + 1, rank + 1):
+            money += int(Pennings.REWARD[r])
+        _cfg.set_value(_sec("penning"), id, rank)
+        paid += money
+        fresh.append([rank, false, "MIJNPENNING  ·  %s" % String(Pennings.RANKS[rank]).to_upper(),
+            "%s: %d" % [String(d[1]), int(d[3][rank - 1])], money, rank - had])
+    for s in Pennings.SECRETS:
+        var id := String(s[0])
+        # testmodus: auto's zijn dan gratis, dus dan geen Verzamelaar
+        if penning_rank(id) > 0 or penning_value(id) <= 0 or (id == "garage" and test_mode()):
+            continue
+        _cfg.set_value(_sec("penning"), id, 1)
+        paid += Pennings.SECRET_REWARD
+        fresh.append([1, true, "GEHEIME MIJNPENNING  ·  %s" % String(s[1]).to_upper(), String(s[2]), Pennings.SECRET_REWARD, 1])
+    if fresh.is_empty():
+        return false
+    add_money(paid)           # slaat ook op
+    if _pill == null:
+        _pill = load("res://scripts/penning_pill.gd").new()
+        add_child(_pill)
+    _pill.add(fresh)
+    if first and penning_overseer():
+        _pill.queue.append([4, false, "NIEUWE LAK VRIJGESPEELD", "Steenkoolzwart, in de garage", 0, 0])
+    return true
 
 # Langste reeks ooit (volgens de server, of de huidige als die langer is).
 func daily_best_streak(today: String) -> int:

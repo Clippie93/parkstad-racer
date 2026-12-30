@@ -264,8 +264,8 @@ func _fill_info() -> void:
         var sb := StyleBoxFlat.new()
         sb.bg_color = col if open else col.darkened(0.75)
         sb.set_corner_radius_all(15)
-        if not open:
-            sb.border_color = Color("4f5966")
+        if not open or col.get_luminance() < 0.12:      # zwart: anders valt hij weg tegen de achtergrond
+            sb.border_color = Color("4f5966") if not open else Color("aab2ba")
             sb.set_border_width_all(1)
         sw.add_theme_stylebox_override("normal", sb)
         var sh := sb.duplicate()
@@ -286,14 +286,15 @@ func _fill_info() -> void:
                 _refresh()
                 toast.text = String(sp[1])
             else:
-                toast.text = "%s: haal alle doelen bij vrij rijden in %s" % [String(sp[1]), lv_name])
+                toast.text = ("%s: haal je eerste mijnpenning als Opzichter" % String(sp[1])) if city == Game.Pennings.PAINT else "%s: haal alle doelen bij vrij rijden in %s" % [String(sp[1]), lv_name])
         specials.add_child(sw)
-    info_box.add_child(_label("Speciale lak (doelen vrij rijden)", 14, Color("9aa3ab")))
+    info_box.add_child(_label("Speciale lak (doelen en penningen)", 14, Color("9aa3ab")))
     info_box.add_child(specials)
 
 func _buy_car() -> void:
     if Game.buy_car(view_id):
         toast.text = "Gekocht: %s!" % Catalog.car(view_id)["name"]
+        Game.check_pennings()
     _refresh()
 
 func _buy_upgrade(kind: String) -> void:
