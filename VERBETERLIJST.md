@@ -1,6 +1,6 @@
 # Verbeterlijst gebouwen
 
-## Nog niet live
+## v3.5.3 (30-12)
 - **Races veel soepeler op trage telefoons (29-12):** een race haperde op Android (12-24 beeldjes per seconde) terwijl een tijdrit op dezelfde telefoon 31-43 haalde: het lag aan de zeven tegenstanders. Elke auto (ook die van jou en de politie) bestaat nu uit 5 vormen in plaats van zo'n 70 losse onderdelen (`car_merge.gd`): samen 507 -> 63 tekenopdrachten. En de tegenstanders rekenen zuiniger (niet meer alles afzoeken wat toch te ver weg is): ongeveer een derde tot 40% minder rekenwerk per stap. Ze rijden exact hetzelfde: in alle acht levels 4 minuten vergeleken, 0,00 m verschil. Webversie met 8x vertraagde processor: Heerlen 6-10 -> 31-39, finale 5-8 -> 17-20 beeldjes per seconde. Op een echte Android nog te bevestigen in de statistieken.
 
 ## v3.5.2 (28-12)
